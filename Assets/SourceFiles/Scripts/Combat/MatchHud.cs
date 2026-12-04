@@ -1,0 +1,245 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+
+/// In-match HUD: crosshair, health, ammo, live scoreboard, kill feed, respawn and end-of-match screens.
+public class MatchHud : MonoBehaviour
+{
+    MatchManager match;
+    TMP_Text healthText, ammoText, scoreText, feedText, statusText, endTitle, endBody;
+    Image healthFill;
+    CanvasGroup endOverlay, statusGroup;
+    Image feedBackdrop;
+    float nextRefresh;
+
+    static readonly Color Ink = new Color(0.93f, 0.93f, 0.88f);
+    static readonly Color Dim = new Color(0.62f, 0.64f, 0.60f);
+    static readonly Color Amber = new Color(0.93f, 0.79f, 0.33f);
+
+    public void Build(MatchManager m)
+    {
+        match = m;
+
+        var canvasGo = new GameObject("MatchHUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        canvasGo.transform.SetParent(transform, false);
+        var canvas = canvasGo.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 10;
+        var scaler = canvasGo.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+
+        // ---- crosshair ----
+        var dot = Img(canvasGo.transform, "Dot", new Vector2(4, 4), Vector2.zero);
+        dot.color = new Color(1f, 1f, 1f, 0.85f);
+        for (int i = 0; i < 4; i++)
+        {
+            var tick = Img(canvasGo.transform, "Tick" + i, i % 2 == 0 ? new Vector2(2, 12) : new Vector2(12, 2), Vector2.zero);
+            tick.color = new Color(1f, 1f, 1f, 0.55f);
+            tick.rectTransform.anchoredPosition = i switch
+            {
+                0 => new Vector2(0, 16), 1 => new Vector2(0, -16),
+                2 => new Vector2(-16, 0), _ => new Vector2(16, 0)
+            };
+        }
+
+        // ---- health, bottom left ----
+        var hBarBg = Img(canvasGo.transform, "HealthBarBg", new Vector2(320, 14), Vector2.zero);
+        hBarBg.color = new Color(0.15f, 0.16f, 0.17f, 0.9f);
+        hBarBg.rectTransform.anchorMin = hBarBg.rectTransform.anchorMax = new Vector2(0f, 0f);
+        hBarBg.rectTransform.pivot = new Vector2(0f, 0f);
+        hBarBg.rectTransform.anchoredPosition = new Vector2(48, 48);
+
+        var fill = Img(hBarBg.rectTransform, "HealthFill", Vector2.zero, Vector2.zero);
+        var frt = fill.rectTransform;
+        frt.anchorMin = new Vector2(0f, 0f); frt.anchorMax = new Vector2(1f, 1f);
+        frt.offsetMin = new Vector2(2, 2); frt.offsetMax = new Vector2(-2, -2);
+        fill.type = Image.Type.Filled;
+        fill.fillMethod = Image.FillMethod.Horizontal;
+        fill.color = new Color(0.75f, 0.24f, 0.20f);
+        healthFill = fill;
+
+        healthText = Txt(canvasGo.transform, "Health", "100", 44, TextAlignmentOptions.Left, Ink);
+        Anchor(healthText.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(48, 72), new Vector2(200, 60));
+
+        // ---- ammo, bottom right ----
+        ammoText = Txt(canvasGo.transform, "Ammo", "30 / 30", 44, TextAlignmentOptions.Right, Ink);
+        Anchor(ammoText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-48, 48), new Vector2(300, 60));
+
+        var scoreBackdrop = Panel(canvasGo.transform, "ScoreBackdrop", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-30f, -26f), new Vector2(400f, 260f), 0.42f);
+        scoreBackdrop.rectTransform.pivot = new Vector2(1f, 1f);
+        feedBackdrop = Panel(canvasGo.transform, "FeedBackdrop", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -26f), new Vector2(470f, 150f), 0.34f);
+        feedBackdrop.rectTransform.pivot = new Vector2(0f, 1f);
+
+        // ---- scoreboard, top right ----
+        scoreText = Txt(canvasGo.transform, "Scores", "", 26, TextAlignmentOptions.TopRight, Ink);
+        Anchor(scoreText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-48, -40), new Vector2(420, 300));
+
+        // ---- kill feed, top left ----
+        feedText = Txt(canvasGo.transform, "Feed", "", 22, TextAlignmentOptions.TopLeft, Dim);
+        Anchor(feedText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48, -40), new Vector2(620, 180));
+
+        // ---- respawn notice ----
+        statusText = Txt(canvasGo.transform, "Status", "", 40, TextAlignmentOptions.Center, Amber);
+        Anchor(statusText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(700, 60));
+
+        // ---- end of match ----
+        var endGo = new GameObject("EndOverlay", typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+        endGo.transform.SetParent(canvasGo.transform, false);
+        var ert = (RectTransform)endGo.transform;
+        ert.anchorMin = Vector2.zero; ert.anchorMax = Vector2.one;
+        ert.offsetMin = Vector2.zero; ert.offsetMax = Vector2.zero;
+        endGo.GetComponent<Image>().color = new Color(0.02f, 0.025f, 0.03f, 0.94f);
+        endOverlay = endGo.GetComponent<CanvasGroup>();
+
+        endTitle = Txt(endGo.transform, "EndTitle", "MATCH OVER", 84, TextAlignmentOptions.Center, Ink);
+        Anchor(endTitle.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 300), new Vector2(1200, 100));
+
+        endBody = Txt(endGo.transform, "EndBody", "", 30, TextAlignmentOptions.Center, Dim);
+        Anchor(endBody.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -60), new Vector2(1000, 500));
+
+        var btnGo = new GameObject("BackToMenu", typeof(RectTransform), typeof(Image), typeof(Button));
+        btnGo.transform.SetParent(endGo.transform, false);
+        var brt = (RectTransform)btnGo.transform;
+        brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f);
+        brt.sizeDelta = new Vector2(340, 66);
+        brt.anchoredPosition = new Vector2(0, -360);
+        var bimg = btnGo.GetComponent<Image>();
+        bimg.color = new Color(0.12f, 0.13f, 0.14f);
+        var btn = btnGo.GetComponent<Button>();
+        btn.targetGraphic = bimg;
+        btn.onClick.AddListener(match.LeaveToMenu);
+        var blabel = Txt(btnGo.transform, "Label", "MAIN MENU", 26, TextAlignmentOptions.Center, Ink);
+        Anchor(blabel.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        blabel.fontStyle = FontStyles.Bold;
+
+        endOverlay.alpha = 0f;
+        endOverlay.blocksRaycasts = false;
+        endOverlay.interactable = false;
+
+        Refresh();
+    }
+
+    // ---------- helpers ----------
+    static Image Img(Transform parent, string name, Vector2 size, Vector2 pos)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = size;
+        rt.anchoredPosition = pos;
+        var img = go.GetComponent<Image>();
+        img.raycastTarget = false;
+        return img;
+    }
+
+    static TMP_Text Txt(Transform parent, string name, string text, float size, TextAlignmentOptions align, Color color)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        var t = go.AddComponent<TextMeshProUGUI>();
+        if (TMP_Settings.defaultFontAsset != null) t.font = TMP_Settings.defaultFontAsset;
+        t.text = text;
+        t.fontSize = size;
+        t.alignment = align;
+        t.color = color;
+        t.raycastTarget = false;
+        t.outlineWidth = 0.18f;                       // readable over bright backrooms wallpaper
+        t.outlineColor = new Color32(0, 0, 0, 190);
+        return t;
+    }
+
+    static Image Panel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, Vector2 size, float alpha)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = anchorMin; rt.anchorMax = anchorMax;
+        rt.pivot = new Vector2(anchorMin.x, anchorMin.y);
+        rt.anchoredPosition = pos; rt.sizeDelta = size;
+        var img = go.GetComponent<Image>();
+        img.color = new Color(0.03f, 0.035f, 0.04f, alpha);
+        img.raycastTarget = false;
+        return img;
+    }
+
+    static void Anchor(RectTransform rt, Vector2 min, Vector2 max, Vector2 pos, Vector2 size)
+    {
+        rt.anchorMin = min; rt.anchorMax = max;
+        rt.pivot = new Vector2(min.x, min.y);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+    }
+
+    // ---------- per frame ----------
+    void Update()
+    {
+        if (match == null) return;
+
+        var p = match.PlayerCombatant;
+        if (p != null)
+        {
+            healthText.text = Mathf.CeilToInt(p.health).ToString();
+            healthFill.fillAmount = Mathf.Clamp01(p.health / p.maxHealth);
+            healthFill.color = p.health > 40f ? new Color(0.75f, 0.24f, 0.20f) : new Color(0.9f, 0.15f, 0.1f);
+
+            var w = p.GetComponent<PlayerCombat>();
+            if (w != null)
+                ammoText.text = (w.Reloading ? "RELOADING" : w.Ammo.ToString()) + " / " + w.Magazine
+                                + "\n<size=20><color=#9aa093>" + w.HeldName + "   [1/2]</color></size>";
+
+            bool dead = !p.Alive;
+            statusText.text = dead ? "RESPAWNING  ·  " + Mathf.CeilToInt(match.respawnDelay) + "s" : "";
+        }
+
+        if (Time.time >= nextRefresh)
+        {
+            nextRefresh = Time.time + 0.2f;
+            Refresh();
+        }
+    }
+
+    void Refresh()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("<size=20><color=#9aa093>FREE FOR ALL   ·   FIRST TO " + match.scoreLimit + "</color></size>");
+        foreach (var c in match.Standings())
+        {
+            if (c == null) continue;
+            string who = c.isPlayer ? "<color=#EDC954>" + c.displayName + "</color>" : c.displayName;
+            string dead = c.Alive ? "" : "  <size=18><color=#777></color></size>";
+            sb.AppendLine(who + "   " + c.kills + dead);
+        }
+        scoreText.text = sb.ToString();
+
+        var feed = new System.Text.StringBuilder();
+        foreach (var kv in match.KillFeed)
+            if (Time.time - kv.Value < 7f) feed.AppendLine(kv.Key);
+        feedText.text = feed.ToString();
+        if (feedBackdrop != null) feedBackdrop.enabled = feed.Length > 0;
+    }
+
+    public void ShowEnd()
+    {
+        endOverlay.alpha = 1f;
+        endOverlay.blocksRaycasts = true;
+        endOverlay.interactable = true;
+
+        var w = match.Winner;
+        endTitle.text = w != null && w.isPlayer ? "VICTORY" : "MATCH OVER";
+        endTitle.color = w != null && w.isPlayer ? Amber : Ink;
+
+        var sb = new System.Text.StringBuilder();
+        string who = w == null ? "NOBODY" : (w.isPlayer ? "YOU WIN" : w.displayName + " WINS");
+        sb.AppendLine(who + " WITH " + (w != null ? w.kills : 0) + " KILLS\n");
+        foreach (var c in match.Standings())
+            if (c != null) sb.AppendLine(c.displayName + "   " + c.kills + " / " + c.deaths);
+        sb.AppendLine("\nESC  ·  main menu");
+        endBody.text = sb.ToString();
+
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+}
