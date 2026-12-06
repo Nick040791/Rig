@@ -11,7 +11,7 @@ public static class PlayerPrefabBuilder
     const string TexDst = "Assets/Characters/NicholasTactical/Textures";
     const string MatPath = "Assets/Characters/NicholasTactical/Nicholas_Tactical.mat";
     const string PrefabPath = "Assets/Resources/NicholasTacticalPlayer.prefab";
-    const string ControllerPath = "Assets/Animations/BotLocomotion.controller";
+    const string ControllerPath = "Assets/Animations/NicholasTactical.controller";
 
     public static string Run()
     {
@@ -50,8 +50,6 @@ public static class PlayerPrefabBuilder
 
         root.AddComponent<PlayerMotor>();
         root.AddComponent<PlayerCombat>();
-        root.AddComponent<GripTuner>();
-        // WeaponHold must sit on the Animator's GameObject, so it is added to the model below
 
         var aim = new GameObject("AimPoint");
         aim.transform.SetParent(root.transform, false);
@@ -88,7 +86,7 @@ public static class PlayerPrefabBuilder
         fillL.shadows = LightShadows.None;
         var anim = model.GetComponentInChildren<Animator>();
         if (anim == null) anim = model.AddComponent<Animator>();
-        if (model.GetComponent<WeaponHold>() == null) model.AddComponent<WeaponHold>();
+        if (anim.GetComponent<TacticalCharacterAnimation>() == null) anim.gameObject.AddComponent<TacticalCharacterAnimation>();
         var ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
         if (ctrl != null) anim.runtimeAnimatorController = ctrl;
         anim.applyRootMotion = false;

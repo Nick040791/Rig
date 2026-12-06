@@ -7,15 +7,31 @@ using TMPro;
 public class MatchHud : MonoBehaviour
 {
     MatchManager match;
+    Combatant standalonePlayer;
     TMP_Text healthText, ammoText, scoreText, feedText, statusText, endTitle, endBody;
     Image healthFill;
-    CanvasGroup endOverlay, statusGroup;
+    CanvasGroup endOverlay, statusGroup, crosshairGroup, hitMarkerGroup;
+    RectTransform[] crosshairTicks;
     Image feedBackdrop;
+    Image[] hitMarkerTicks;
     float nextRefresh;
 
     static readonly Color Ink = new Color(0.93f, 0.93f, 0.88f);
     static readonly Color Dim = new Color(0.62f, 0.64f, 0.60f);
     static readonly Color Amber = new Color(0.93f, 0.79f, 0.33f);
+
+    public void BuildStandalone(Combatant playerCombatant)
+    {
+        standalonePlayer = playerCombatant;
+        Build(null);
+        if (scoreText != null && scoreText.transform.parent != null)
+        {
+            var sbd = scoreText.transform.parent.Find("ScoreBackdrop");
+            if (sbd != null) sbd.gameObject.SetActive(false);
+            scoreText.gameObject.SetActive(false);
+        }
+        if (feedBackdrop != null) feedBackdrop.enabled = false;
+    }
 
     public void Build(MatchManager m)
     {
@@ -30,18 +46,37 @@ public class MatchHud : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);
 
-        // ---- crosshair ----
-        var dot = Img(canvasGo.transform, "Dot", new Vector2(4, 4), Vector2.zero);
-        dot.color = new Color(1f, 1f, 1f, 0.85f);
+        // ---- crosshair + hitmarker ----
+        var chRoot = new GameObject("Crosshair", typeof(RectTransform), typeof(CanvasGroup));
+        chRoot.transform.SetParent(canvasGo.transform, false);
+        var chRt = (RectTransform)chRoot.transform;
+        chRt.anchorMin = chRt.anchorMax = new Vector2(0.5f, 0.5f);
+        chRt.sizeDelta = Vector2.zero;
+        crosshairGroup = chRoot.GetComponent<CanvasGroup>();
+
+        var dotOutline = Img(chRoot.transform, "DotOutline", new Vector2(7, 7), Vector2.zero);
+        dotOutline.color = new Color(0f, 0f, 0f, 0.55f);
+        var dot = Img(chRoot.transform, "Dot", new Vector2(4, 4), Vector2.zero);
+        dot.color = new Color(1f, 1f, 1f, 0.95f);
+        crosshairTicks = new RectTransform[0];
+
+        var hmRoot = new GameObject("HitMarker", typeof(RectTransform), typeof(CanvasGroup));
+        hmRoot.transform.SetParent(canvasGo.transform, false);
+        var hmRt = (RectTransform)hmRoot.transform;
+        hmRt.anchorMin = hmRt.anchorMax = new Vector2(0.5f, 0.5f);
+        hmRt.sizeDelta = Vector2.zero;
+        hitMarkerGroup = hmRoot.GetComponent<CanvasGroup>();
+        hitMarkerGroup.alpha = 0f;
+        hitMarkerTicks = new Image[4];
         for (int i = 0; i < 4; i++)
         {
-            var tick = Img(canvasGo.transform, "Tick" + i, i % 2 == 0 ? new Vector2(2, 12) : new Vector2(12, 2), Vector2.zero);
-            tick.color = new Color(1f, 1f, 1f, 0.55f);
-            tick.rectTransform.anchoredPosition = i switch
-            {
-                0 => new Vector2(0, 16), 1 => new Vector2(0, -16),
-                2 => new Vector2(-16, 0), _ => new Vector2(16, 0)
-            };
+            var hTick = Img(hmRoot.transform, "HM" + i, new Vector2(2, 11), Vector2.zero);
+            hTick.color = Amber;
+            hitMarkerTicks[i] = hTick;
+            float ang = 45f + i * 90f;
+            float rad = ang * Mathf.Deg2Rad;
+            hTick.rectTransform.anchoredPosition = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * 12f;
+            hTick.rectTransform.localRotation = Quaternion.Euler(0f, 0f, ang - 90f);
         }
 
         // ---- health, bottom left ----
@@ -109,7 +144,7 @@ public class MatchHud : MonoBehaviour
         bimg.color = new Color(0.12f, 0.13f, 0.14f);
         var btn = btnGo.GetComponent<Button>();
         btn.targetGraphic = bimg;
-        btn.onClick.AddListener(match.LeaveToMenu);
+        if (match != null) btn.onClick.AddListener(match.LeaveToMenu);
         var blabel = Txt(btnGo.transform, "Label", "MAIN MENU", 26, TextAlignmentOptions.Center, Ink);
         Anchor(blabel.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         blabel.fontStyle = FontStyles.Bold;
@@ -176,9 +211,9 @@ public class MatchHud : MonoBehaviour
     // ---------- per frame ----------
     void Update()
     {
-        if (match == null) return;
+        if (match == null && standalonePlayer == null) return;
 
-        var p = match.PlayerCombatant;
+        var p = match != null ? match.PlayerCombatant : standalonePlayer;
         if (p != null)
         {
             healthText.text = Mathf.CeilToInt(p.health).ToString();
@@ -187,14 +222,52 @@ public class MatchHud : MonoBehaviour
 
             var w = p.GetComponent<PlayerCombat>();
             if (w != null)
+            {
+                string lightTag = w.FlashlightOn ? "<color=#EDC954>LIGHT ON</color>" : "LIGHT";
                 ammoText.text = (w.Reloading ? "RELOADING" : w.Ammo.ToString()) + " / " + w.Magazine
-                                + "\n<size=20><color=#9aa093>" + w.HeldName + "   [1/2]</color></size>";
+                                + "\n<size=18><color=#9aa093>" + w.HeldName + "  [1/2] · [Q/E] LEAN · [F] " + lightTag + " · [V] VIEW</color></size>";
+            }
+
+            if (crosshairGroup != null)
+            {
+                var cam = Camera.main != null ? Camera.main.GetComponent<OverShoulderCamera>() : null;
+                var anim = p.GetComponentInChildren<TacticalCharacterAnimation>();
+                var motor = p.GetComponent<PlayerMotor>();
+                float ads = anim != null ? anim.AimBlend : 0f;
+                float ads1P = (cam != null && cam.firstPerson) ? ads : 0f;
+                crosshairGroup.alpha = !p.Alive ? 0f : Mathf.Clamp01(1f - ads1P * 1.15f);
+
+                if (crosshairTicks != null && crosshairTicks.Length == 4)
+                {
+                    float spd = motor != null ? motor.PlanarSpeed : 0f;
+                    float rec = anim != null ? anim.Recoil : 0f;
+                    float gap = Mathf.Lerp(16f, 9f, ads) + spd * 2.2f + rec * 10f;
+                    crosshairTicks[0].anchoredPosition = new Vector2(0f, gap);
+                    crosshairTicks[1].anchoredPosition = new Vector2(0f, -gap);
+                    crosshairTicks[2].anchoredPosition = new Vector2(-gap, 0f);
+                    crosshairTicks[3].anchoredPosition = new Vector2(gap, 0f);
+                }
+            }
+
+            if (hitMarkerGroup != null && w != null)
+            {
+                float hmAge = Time.time - w.LastHitMarkerTime;
+                float hmDuration = w.LastHitWasKill ? 0.28f : 0.16f;
+                hitMarkerGroup.alpha = hmAge < hmDuration ? Mathf.Clamp01(1f - hmAge / hmDuration) : 0f;
+                float hmScale = w.LastHitWasKill ? 1.45f : (w.LastHitWasHeadshot ? 1.20f : 1f);
+                hitMarkerGroup.transform.localScale = Vector3.one * hmScale;
+                if (hitMarkerTicks != null)
+                {
+                    Color hmColor = w.LastHitWasKill ? new Color(1f, 0.28f, 0.18f) : (w.LastHitWasHeadshot ? new Color(1f, 0.88f, 0.45f) : Amber);
+                    foreach (var hm in hitMarkerTicks) if (hm != null) hm.color = hmColor;
+                }
+            }
 
             bool dead = !p.Alive;
-            statusText.text = dead ? "RESPAWNING  ·  " + Mathf.CeilToInt(match.respawnDelay) + "s" : "";
+            statusText.text = (dead && match != null) ? "RESPAWNING  ·  " + Mathf.CeilToInt(match.respawnDelay) + "s" : "";
         }
 
-        if (Time.time >= nextRefresh)
+        if (match != null && Time.time >= nextRefresh)
         {
             nextRefresh = Time.time + 0.2f;
             Refresh();
@@ -203,6 +276,7 @@ public class MatchHud : MonoBehaviour
 
     void Refresh()
     {
+        if (match == null) return;
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("<size=20><color=#9aa093>FREE FOR ALL   ·   FIRST TO " + match.scoreLimit + "</color></size>");
         foreach (var c in match.Standings())

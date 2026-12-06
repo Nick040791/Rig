@@ -1,0 +1,4 @@
+W slip=0.873 travel=11.955 ratio=0.07 hipErr=3.2 chestErr=26.9 headErr=-16.0
+A slip=8.499 travel=10.318 ratio=0.82 hipErr=3.3 chestErr=26.9 headErr=-15.9
+D slip=7.213 travel=9.999 ratio=0.72 hipErr=3.2 chestErr=27.0 headErr=-16.3
+ADS W slip=5.501 travel=7.191 ratio=0.77 hipErr=3.3 chestErr=26.7 headErr=-16.4

@@ -17,6 +17,10 @@ public class MatchManager : MonoBehaviour
     public int scoreLimit = 25;
     public float respawnDelay = 3f;
     public GameObject botPrefab;
+    public bool duelMode;
+    public int duelScoreLimit = 5;
+    public Transform duelPlayerSpawn;
+    public Transform duelBotSpawn;
 
     public readonly List<Combatant> Combatants = new List<Combatant>();
     public bool MatchOver { get; private set; }
@@ -34,12 +38,20 @@ public class MatchManager : MonoBehaviour
     {
         I = this;
         botPrefab = bot;
-        scoreLimit = SessionConfig.ScoreLimit;
+        scoreLimit = duelMode ? duelScoreLimit : SessionConfig.ScoreLimit;
         BuildSpawnPoints(player);
+        if (duelMode)
+        {
+            spawnPoints.Clear();
+            if (duelPlayerSpawn != null) spawnPoints.Add(duelPlayerSpawn.position);
+            if (duelBotSpawn != null) spawnPoints.Add(duelBotSpawn.position);
+        }
 
         {
             // the rig in the scene is only a spawn marker now; the match spawns the real character
-            Vector3 startPos = player != null ? player.position : new Vector3(0f, 0.15f, 0f);
+            Vector3 startPos = duelMode && duelPlayerSpawn != null
+                ? duelPlayerSpawn.position
+                : (player != null ? player.position : new Vector3(0f, 0.15f, 0f));
             if (player != null) player.gameObject.SetActive(false);
 
             var playerPrefab = Resources.Load<GameObject>("NicholasTacticalPlayer") ?? Resources.Load<GameObject>("InsurgentPlayer");
@@ -65,19 +77,22 @@ public class MatchManager : MonoBehaviour
                 if (ots != null)
                 {
                     ots.target = pgo.transform;
-                    ots.fov = 55f;
-                    if (mainCam != null) mainCam.transform.position = startPos + Vector3.up * 1.5f - pgo.transform.forward * 2f;
+                    ots.SnapYawToTarget();
+                    if (mainCam != null) mainCam.transform.position = startPos + Vector3.up * 1.54f - pgo.transform.forward * 1.95f;
                 }
             }
         }
 
         for (int i = 0; i < botCount; i++)
         {
-            var pos = PickSpawn();
-            var go = Instantiate(botPrefab, pos, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+            var pos = duelMode && duelBotSpawn != null ? duelBotSpawn.position + Vector3.up * 0.15f : PickSpawn();
+            Quaternion spawnRot = duelMode && duelPlayerSpawn != null && duelBotSpawn != null
+                ? Quaternion.LookRotation((duelPlayerSpawn.position - duelBotSpawn.position).normalized, Vector3.up)
+                : Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+            var go = Instantiate(botPrefab, pos, spawnRot);
             go.name = "Bot_" + (i + 1);
             var c = go.GetComponent<Combatant>();
-            c.displayName = "INSURGENT-" + (i + 1);
+            c.displayName = duelMode ? "NICHOLAS-" + (i + 1) : "INSURGENT-" + (i + 1);
             c.match = this;
             c.spawnPos = pos;
             Combatants.Add(c);
@@ -150,12 +165,12 @@ public class MatchManager : MonoBehaviour
 
         if (victim.isPlayer)
         {
-            // stay put as a death cam instead of dropping the view through the level
+            // Keep the body visible for the authored death animation. The camera
+            // stays at the death spot; respawn re-enables control below.
             var motor = victim.GetComponent<PlayerMotor>();
             if (motor != null) motor.enabled = false;
             var pc = victim.GetComponent<PlayerCombat>();
             if (pc != null) pc.enabled = false;
-            foreach (var r in victim.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
         }
         victim.gameObject.SetActive(true);
         StartCoroutine(RespawnRoutine(victim));
@@ -176,6 +191,9 @@ public class MatchManager : MonoBehaviour
         var pos = PickSpawn();
         if (!c.isPlayer) c.gameObject.SetActive(true);
         c.ResetState(pos);
+        c.GetComponentInChildren<TacticalCharacterAnimation>(true)?.ResetAfterDeath();
+        var brain = c.GetComponent<BotBrain>();
+        if (brain != null) brain.enabled = true;
 
         if (c.isPlayer)
         {
@@ -185,7 +203,11 @@ public class MatchManager : MonoBehaviour
             var pc = c.GetComponent<PlayerCombat>();
             if (pc != null) pc.enabled = true;
             var cam = Camera.main;
-            if (cam != null) cam.transform.position = pos + Vector3.up * 1.5f - cam.transform.forward * 2f;
+            if (cam != null)
+            {
+                cam.transform.position = pos + Vector3.up * 1.54f - cam.transform.forward * 1.95f;
+                cam.GetComponent<OverShoulderCamera>()?.SnapYawToTarget();
+            }
         }
     }
 

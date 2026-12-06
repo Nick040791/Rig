@@ -122,6 +122,7 @@ public static class BotPrefabBuilder
         anim.runtimeAnimatorController = ctrl;
         anim.applyRootMotion = false;
         if (anim.avatar == null) anim.avatar = LoadAvatar();
+        if (anim.GetComponent<FootstepReceiver>() == null) anim.gameObject.AddComponent<FootstepReceiver>();
 
         Transform hand = anim.avatar != null ? anim.GetBoneTransform(HumanBodyBones.RightHand) : null;
         if (hand == null)

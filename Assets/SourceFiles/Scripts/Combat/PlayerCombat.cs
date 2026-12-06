@@ -4,65 +4,91 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 #endif
 
-/// Player weapons: M4A1, P90, M1911. 1/2/3, mouse wheel or pad shoulder switches, R reloads.
+/// Player tactical weapons: P90 & M1911, cinematic dual-beam flashlight (F / T / D-pad Up),
+/// dedicated muzzle/impact FX (never attached to Player root!), and synthesized tactical audio.
+[DefaultExecutionOrder(11)]
 public class PlayerCombat : MonoBehaviour
 {
     public class WeaponSpec
     {
-        public string name, model;      // model = Resources path
+        public string name, model;
         public float damage, interval, reload, spread;
         public int mag;
-        public Vector3 mountPos, mountEuler, muzzlePos;
-        // two-handed pose targets (player space) and the first-person viewmodel placement
-        public Vector3 gripHip, gripAim, supportHip, supportAim, viewPos, viewEuler;
-        public float hipTilt;      // muzzle angle below level when not aiming
-        public float handRoll;     // wrist roll about the bore so the palm grips the grip properly
-        public float supportRoll;  // left wrist roll so the palm faces up under the grip
-        public Vector3 wristFix;        // forearm→hand bind offset for the shooting hand, degrees
-        public Vector3 supportWristFix; // same for the support hand — tuned separately
+        public Vector3 mountEuler, muzzlePos;
 
-        public WeaponSpec(string name, string model, float damage, float interval, int mag, float reload, float spread,
-                          Vector3 mountPos, Vector3 mountEuler, Vector3 muzzlePos,
-                          Vector3 gripHip, Vector3 gripAim, Vector3 supportHip, Vector3 supportAim,
-                          Vector3 viewPos, Vector3 viewEuler, float hipTilt = 0f, float handRoll = 90f, float supportRoll = -90f, Vector3 wristFix = default, Vector3 supportWristFix = default)
+        public Vector3 sightCanonical;
+        public float eyeRelief1P;
+        public Vector3 hipOffset1P;
+        public Vector3 hipOffset3P;
+        public Vector3 adsOffset3P;
+
+        public Vector3 gripInHand, gripCanonical, gripEulerOffset;
+        public Vector3 supportInHand, supportCanonical, supportEulerOffset;
+        public float adsLift;
+
+        // Legacy fields preserved for editor/tuner compatibility
+        public Vector3 mountPos, gripHip, gripAim, supportHip, supportAim, viewPos, viewEuler;
+        public float hipTilt, handRoll, supportRoll;
+        public Vector3 wristFix, supportWristFix;
+
+        public WeaponSpec(
+            string name, string model, float damage, float interval, int mag, float reload, float spread,
+            Vector3 mountEuler, Vector3 muzzlePos,
+            Vector3 sightCanonical, float eyeRelief1P,
+            Vector3 hipOffset1P, Vector3 hipOffset3P, Vector3 adsOffset3P,
+            Vector3 gripInHand, Vector3 gripCanonical, Vector3 gripEulerOffset,
+            Vector3 supportInHand, Vector3 supportCanonical, Vector3 supportEulerOffset,
+            float adsLift)
         {
             this.name = name; this.model = model; this.damage = damage; this.interval = interval;
             this.mag = mag; this.reload = reload; this.spread = spread;
-            this.mountPos = mountPos; this.mountEuler = mountEuler; this.muzzlePos = muzzlePos;
-            this.gripHip = gripHip; this.gripAim = gripAim;
-            this.supportHip = supportHip; this.supportAim = supportAim;
-            this.viewPos = viewPos; this.viewEuler = viewEuler; this.hipTilt = hipTilt; this.handRoll = handRoll; this.supportRoll = supportRoll; this.wristFix = wristFix;
-            this.supportWristFix = supportWristFix == default ? wristFix : supportWristFix;
+            this.mountEuler = mountEuler; this.muzzlePos = muzzlePos;
+            this.sightCanonical = sightCanonical; this.eyeRelief1P = eyeRelief1P;
+            this.hipOffset1P = hipOffset1P; this.hipOffset3P = hipOffset3P; this.adsOffset3P = adsOffset3P;
+            this.gripInHand = gripInHand; this.gripCanonical = gripCanonical; this.gripEulerOffset = gripEulerOffset;
+            this.supportInHand = supportInHand; this.supportCanonical = supportCanonical; this.supportEulerOffset = supportEulerOffset;
+            this.adsLift = adsLift;
         }
     }
 
     public static readonly WeaponSpec[] Loadout =
     {
-        // P90: two hands, long gun, sits out from the body
-        new WeaponSpec("P90", "Weapons/P90", 18f, 0.075f, 50, 2.2f, 1.3f,
-            new Vector3(0f, 0.02f, 0.02f), Vector3.zero, new Vector3(0f, 0.02f, 0.42f),
-            new Vector3(0.18f, 1.22f, 0.30f), new Vector3(0.12f, 1.46f, 0.32f),
-            new Vector3(0.12f, 1.24f, 0.56f), new Vector3(0.04f, 1.48f, 0.58f),
-            new Vector3(0.19f, -0.21f, 0.55f), new Vector3(0f, -90f, 0f), -22f),
+        new WeaponSpec(
+            "P90", "Weapons/P90", 105f, 0.075f, 50, 1.75f, 1.05f,
+            Vector3.zero,
+            new Vector3(-0.0013f, 0.045f, 0.172f),
+            new Vector3(-0.0019f, 0.1640f, 0.0149f), 0.22f,
+            new Vector3(0.115f, -0.042f, 0.285f),
+            new Vector3(0.175f, 0.095f, 0.275f),
+            new Vector3(0.165f, 0.255f, 0.265f),
+            new Vector3(-0.018f, 0.024f, 0.068f),
+            new Vector3(-0.001f, -0.024f, -0.032f),
+            new Vector3(12f, 0f, 0f),
+            new Vector3(0.014f, 0.020f, 0.062f),
+            new Vector3(-0.006f, -0.028f, 0.062f),
+            new Vector3(14f, 12f, -8f),
+            0.17f),
 
-        // M1911: compact, held closer, support hand tucks under the grip
-        // M1911 — tuned in the grip editor. See GRIP_NOTES.md for what each value means.
-        // grip hip 1.159/0.428, aim 1.617/0.439, support aim 1.671/0.771, tilt 30,
-        // wristFix (7.527, 1.673, -88.655), supportWristFix (-4.254, 29.164, 27.481),
-        // rolls 105.709 / -93.582, mount (-0.022, 0.091, -0.031)
-        new WeaponSpec("M1911", "Weapons/M1911", 34f, 0.200f, 8, 1.5f, 0.7f,
-            new Vector3(-0.022f, 0.091f, -0.031f), new Vector3(0f, -90f, 0f), new Vector3(0f, 0.02f, 0.24f),
-            new Vector3(0.19f, 1.159f, 0.428f), new Vector3(0.10f, 1.617f, 0.439f),
-            new Vector3(0.14f, 1.10f, 0.40f), new Vector3(0.06f, 1.671f, 0.771f),
-            new Vector3(0.15f, -0.16f, 0.32f), new Vector3(0f, -90f, 0f),
-            30f, 105.709f, -93.582f,
-            new Vector3(7.527f, 1.673f, -88.655f), new Vector3(-4.254f, 29.164f, 27.481f)),
+        new WeaponSpec(
+            "M1911", "Weapons/M1911", 145f, 0.190f, 8, 1.60f, 0.60f,
+            new Vector3(0f, -90f, 0f),
+            new Vector3(0.142f, 0.076f, -0.0087f),
+            new Vector3(0.0087f, 0.0952f, -0.0341f), 0.38f,
+            new Vector3(0.105f, -0.052f, 0.345f),
+            new Vector3(0.160f, 0.115f, 0.335f),
+            new Vector3(0.145f, 0.265f, 0.415f),
+            new Vector3(-0.018f, 0.020f, 0.068f),
+            new Vector3(0.0087f, -0.004f, -0.036f),
+            new Vector3(14f, 0f, 0f),
+            new Vector3(0.018f, 0.018f, 0.064f),
+            new Vector3(-0.004f, -0.010f, -0.020f),
+            new Vector3(14f, 22f, -10f),
+            0.12f),
     };
-
 
     public float range = 120f;
     public LayerMask hitMask = ~0;
-    public Transform muzzle;               // set per weapon
+    public Transform muzzle;
 
     public int Index { get; private set; }
     public WeaponSpec Current => Loadout[Index];
@@ -71,35 +97,98 @@ public class PlayerCombat : MonoBehaviour
     public bool Reloading => reloadAt > 0f && Time.time < reloadAt;
     public string HeldName => heldWeapon;
     public Transform HeldTransform => held != null ? held.transform : null;
+    public bool FlashlightOn => tacticalLightOn;
+    public float LastHitMarkerTime { get; private set; } = -10f;
+    public bool LastHitWasKill { get; private set; }
+    public bool LastHitWasHeadshot { get; private set; }
 
     int ammo;
     float nextShot, reloadAt = -1f, nextSwitchAt;
-    Light flash;
+    bool shotPending;
+
+    // Dedicated detached FX objects (NEVER attached directly to Player root transform!)
+    GameObject fxContainer;
+    Light muzzleFlashLight;
+    Light impactFlashLight;
     LineRenderer tracer;
+    ParticleSystem impactBurst;
     float tracerOffAt;
+
+    // Cinematic dual-beam tactical flashlight + subtle volumetric haze cone
+    GameObject flashlightRig;
+    Light spotHotspot;
+    Light spotSpill;
+    Transform beamConeTransform;
+    Renderer bezelGlowRenderer;
+    bool tacticalLightOn = true; // Ready for low-light Backrooms play immediately; toggleable on F / T / D-pad Up
+
+    static Mesh cachedBeamMesh;
+    static Material cachedBeamMat;
+    static Material cachedBezelMat;
+
+    // Synthesized tactical weapon & gear audio
+    AudioSource weaponAudio;
+    static AudioClip sfxP90Shot, sfxPistolShot, sfxFlashlightClick, sfxReload, sfxHitTick, sfxKill;
+
     GameObject held;
     string heldWeapon;
     Transform socket;
-    Transform handBone;
+    TacticalCharacterAnimation characterAnim;
+    PlayerMotor motor;
 
     void Awake()
     {
-        // a GameObject can only hold one Light; reuse it instead of AddComponent returning null
-        flash = GetComponent<Light>();
-        if (flash == null) flash = gameObject.AddComponent<Light>();
-        flash.type = LightType.Point; flash.range = 6f; flash.intensity = 0f;
-        flash.color = new Color(1f, 0.85f, 0.55f);
+        // Safety cleanup: if an older prefab/scene attached a Light directly to Player root, remove it!
+        var strayRootLight = GetComponent<Light>();
+        if (strayRootLight != null) Destroy(strayRootLight);
 
-        var t = new GameObject("Tracer");
+        fxContainer = new GameObject("PlayerCombatFX");
+
+        var mfGo = new GameObject("MuzzleFlashLight");
+        mfGo.transform.SetParent(fxContainer.transform, false);
+        muzzleFlashLight = mfGo.AddComponent<Light>();
+        muzzleFlashLight.type = LightType.Point;
+        muzzleFlashLight.range = 7.5f;
+        muzzleFlashLight.intensity = 0f;
+        muzzleFlashLight.color = new Color(1f, 0.82f, 0.48f);
+        muzzleFlashLight.shadows = LightShadows.None;
+
+        var impGo = new GameObject("ImpactFlashLight");
+        impGo.transform.SetParent(fxContainer.transform, false);
+        impactFlashLight = impGo.AddComponent<Light>();
+        impactFlashLight.type = LightType.Point;
+        impactFlashLight.range = 3.0f;
+        impactFlashLight.intensity = 0f;
+        impactFlashLight.color = new Color(1f, 0.88f, 0.62f);
+        impactFlashLight.shadows = LightShadows.None;
+
+        var t = new GameObject("BallisticTracer");
+        t.transform.SetParent(fxContainer.transform, false);
         tracer = t.AddComponent<LineRenderer>();
         tracer.positionCount = 2;
-        tracer.startWidth = tracer.endWidth = 0.012f;
-        tracer.material = new Material(Shader.Find("Sprites/Default")) { color = new Color(1f, 0.9f, 0.6f, 0.9f) };
+        tracer.startWidth = 0.012f;
+        tracer.endWidth = 0.005f;
+        tracer.material = new Material(Shader.Find("Sprites/Default")) { color = new Color(1f, 0.90f, 0.58f, 0.85f) };
         tracer.enabled = false;
+
+        impactBurst = CreateImpactBurst(fxContainer.transform);
+
+        weaponAudio = gameObject.GetComponent<AudioSource>();
+        if (weaponAudio == null) weaponAudio = gameObject.AddComponent<AudioSource>();
+        weaponAudio.spatialBlend = 0.15f;
+        weaponAudio.playOnAwake = false;
+        EnsureTacticalAudioClips();
+    }
+
+    void OnDestroy()
+    {
+        if (fxContainer != null) Destroy(fxContainer);
     }
 
     void Start()
     {
+        motor = GetComponent<PlayerMotor>();
+        characterAnim = GetComponentInChildren<TacticalCharacterAnimation>(true);
         var model = GetComponentsInChildren<Animator>(true).FirstOrDefault(a => a.runtimeAnimatorController != null)
                     ?? GetComponentInChildren<Animator>(true);
         if (model != null && model.avatar != null)
@@ -115,11 +204,17 @@ public class PlayerCombat : MonoBehaviour
                     s = go.transform;
                 }
                 socket = s;
-                handBone = hand;
             }
         }
 
         Equip(0, true);
+
+        // Ensure tactical HUD + crosshair + flashlight status appear even when pressing Play directly in Backrooms_TPose
+        if (MatchManager.I == null && Object.FindAnyObjectByType<MatchHud>() == null)
+        {
+            var me = GetComponent<Combatant>();
+            if (me != null) gameObject.AddComponent<MatchHud>().BuildStandalone(me);
+        }
     }
 
     public void Equip(int index, bool force = false)
@@ -127,14 +222,13 @@ public class PlayerCombat : MonoBehaviour
         if (!force && Time.time < nextSwitchAt) return;
         index = Mathf.Clamp(index, 0, Loadout.Length - 1);
         Index = index;
-        nextSwitchAt = Time.time + 0.35f;
+        nextSwitchAt = Time.time + 0.28f;
 
         if (held != null) Destroy(held);
         ammo = Current.mag;
         reloadAt = -1f;
         heldWeapon = Current.name;
 
-        // clear strays (scene copies saved during play, previous equips) so only one gun can exist
         foreach (var t in GetComponentsInChildren<Transform>(true))
         {
             if (t == transform) continue;
@@ -149,66 +243,130 @@ public class PlayerCombat : MonoBehaviour
 
         held = Instantiate(prefab, socket != null ? socket : transform, false);
         held.name = Current.name;
-        held.transform.localPosition = Current.mountPos;
-        // fixed mount inside the hand; WeaponHold rotates the hand itself
-        held.transform.localRotation = Quaternion.Euler(Current.mountEuler);
+        held.transform.localPosition = Vector3.zero;
+        held.transform.localRotation = Quaternion.identity;
         foreach (var c in held.GetComponentsInChildren<Collider>(true)) Destroy(c);
-        foreach (var r in held.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        foreach (var r in held.GetComponentsInChildren<Renderer>(true))
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
 
         var m = new GameObject("Muzzle");
         m.transform.SetParent(held.transform, false);
         m.transform.localPosition = Current.muzzlePos;
+        m.transform.localRotation = Quaternion.Inverse(Quaternion.Euler(Current.mountEuler));
         muzzle = m.transform;
+
+        BuildCinematicFlashlight(m.transform, Current.name == "P90");
+        if (!force) characterAnim?.WeaponSwitched();
     }
 
-    bool viewModel;   // weapon parented to the camera (first person)
-
-    void UpdateViewModel()
+    void BuildCinematicFlashlight(Transform muzzleParent, bool isP90)
     {
-        var cam = Camera.main;
-        var ots = cam != null ? cam.GetComponent<OverShoulderCamera>() : null;
-        bool fp = ots != null && ots.firstPerson;
-        if (held == null || fp == viewModel) return;
-        viewModel = fp;
+        flashlightRig = new GameObject("CinematicFlashlight");
+        flashlightRig.transform.SetParent(muzzleParent, false);
+        // Right-side rail offset on P90, under-barrel rail offset on M1911
+        flashlightRig.transform.localPosition = isP90
+            ? new Vector3(0.024f, 0.012f, -0.045f)
+            : new Vector3(0.0f, -0.022f, -0.032f);
+        flashlightRig.transform.localRotation = Quaternion.identity;
 
-        if (fp)
-        {
-            held.transform.SetParent(cam.transform, false);
-            held.transform.localPosition = Current.viewPos;
-            held.transform.localRotation = Quaternion.Euler(Current.viewEuler);
-        }
-        else
-        {
-            if (socket == null)
-            {
-                var a = GetComponentsInChildren<Animator>(true).FirstOrDefault(x => x.runtimeAnimatorController != null);
-                if (a != null && a.avatar != null)
-                {
-                    handBone = a.GetBoneTransform(HumanBodyBones.RightHand);
-                    if (handBone != null) socket = handBone.Find("WeaponSocket") ?? new GameObject("WeaponSocket").transform;
-                    if (socket != null && socket.parent == null) socket.SetParent(handBone, false);
-                }
-            }
-            if (socket == null) return;
-            held.transform.SetParent(socket, false);
-            held.transform.localPosition = Current.mountPos;
-            held.transform.localRotation = Quaternion.identity;
-            held.transform.rotation = Quaternion.LookRotation(
-                Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized, Vector3.up)
-                * Quaternion.Euler(Current.mountEuler);
-        }
+        // 1. High-candela tactical LED core throw hotspot (5400K crisp white-cool beam, soft shadows)
+        var coreGo = new GameObject("CoreThrowSpot");
+        coreGo.transform.SetParent(flashlightRig.transform, false);
+        spotHotspot = coreGo.AddComponent<Light>();
+        spotHotspot.type = LightType.Spot;
+        spotHotspot.spotAngle = 38f;
+        spotHotspot.innerSpotAngle = 12f;
+        spotHotspot.range = 28f;
+        spotHotspot.intensity = 15.5f;
+        spotHotspot.color = new Color(0.93f, 0.97f, 1.0f);
+        spotHotspot.shadows = LightShadows.Soft;
+        spotHotspot.shadowStrength = 0.90f;
+        spotHotspot.shadowNearPlane = 0.06f;
+
+        // 2. Wide peripheral tactical lens spill (fills dark Backrooms alcoves naturally without harsh cutoff)
+        var spillGo = new GameObject("WideSpillSpot");
+        spillGo.transform.SetParent(flashlightRig.transform, false);
+        spotSpill = spillGo.AddComponent<Light>();
+        spotSpill.type = LightType.Spot;
+        spotSpill.spotAngle = 86f;
+        spotSpill.innerSpotAngle = 36f;
+        spotSpill.range = 11.5f;
+        spotSpill.intensity = 2.4f;
+        spotSpill.color = new Color(0.90f, 0.95f, 1.0f);
+        spotSpill.shadows = LightShadows.None;
+
+        // 3. Subtle volumetric dust-haze beam cone + glowing emitter lens
+        EnsureFlashlightVisualAssets();
+
+        var bezelGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        bezelGo.name = "FlashlightBezelLens";
+        Destroy(bezelGo.GetComponent<Collider>());
+        bezelGo.transform.SetParent(flashlightRig.transform, false);
+        bezelGo.transform.localPosition = new Vector3(0f, 0f, 0.005f);
+        bezelGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        bezelGo.transform.localScale = Vector3.one * 0.018f;
+        bezelGlowRenderer = bezelGo.GetComponent<Renderer>();
+        bezelGlowRenderer.sharedMaterial = cachedBezelMat;
+        bezelGlowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+        var coneGo = new GameObject("VolumetricBeamHaze", typeof(MeshFilter), typeof(MeshRenderer));
+        coneGo.transform.SetParent(flashlightRig.transform, false);
+        coneGo.transform.localPosition = new Vector3(0f, 0f, 0.015f);
+        coneGo.transform.localRotation = Quaternion.identity;
+        coneGo.GetComponent<MeshFilter>().sharedMesh = cachedBeamMesh;
+        var cr = coneGo.GetComponent<MeshRenderer>();
+        cr.sharedMaterial = cachedBeamMat;
+        cr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        cr.receiveShadows = false;
+        beamConeTransform = coneGo.transform;
+
+        ApplyFlashlightState();
+    }
+
+    void ApplyFlashlightState()
+    {
+        if (flashlightRig != null)
+            flashlightRig.SetActive(tacticalLightOn);
     }
 
     void Update()
     {
-        UpdateViewModel();
-        if (flash.intensity > 0f) flash.intensity = Mathf.Max(0f, flash.intensity - Time.deltaTime * 30f);
-        if (tracer.enabled && Time.time > tracerOffAt) tracer.enabled = false;
+        float dt = Time.deltaTime;
+        if (muzzleFlashLight != null && muzzleFlashLight.intensity > 0f)
+            muzzleFlashLight.intensity = Mathf.Max(0f, muzzleFlashLight.intensity - dt * 55f);
+        if (impactFlashLight != null && impactFlashLight.intensity > 0f)
+            impactFlashLight.intensity = Mathf.Max(0f, impactFlashLight.intensity - dt * 45f);
+        if (tracer != null && tracer.enabled && Time.time > tracerOffAt)
+            tracer.enabled = false;
 
         var me = GetComponent<Combatant>();
-        if (me != null && !me.Alive) return;
+        if (me != null && !me.Alive)
+        {
+            if (flashlightRig != null && flashlightRig.activeSelf) flashlightRig.SetActive(false);
+            return;
+        }
+        if (flashlightRig != null && flashlightRig.activeSelf != tacticalLightOn)
+            flashlightRig.SetActive(tacticalLightOn);
 
-        bool fire = false, reload = false;
+        // Dynamically clip volumetric beam length against close walls so haze never pokes through geometry
+        if (tacticalLightOn && beamConeTransform != null && flashlightRig != null)
+        {
+            float maxConeLen = 3.1f;
+            Vector3 origin = flashlightRig.transform.position;
+            Vector3 dir = flashlightRig.transform.forward;
+            if (Physics.Raycast(origin, dir, out var hit, maxConeLen, hitMask, QueryTriggerInteraction.Ignore)
+                && hit.collider.transform.root != transform.root)
+            {
+                float ratio = Mathf.Clamp(hit.distance / maxConeLen, 0.08f, 1f);
+                beamConeTransform.localScale = new Vector3(ratio, ratio, ratio);
+            }
+            else
+            {
+                beamConeTransform.localScale = Vector3.one;
+            }
+        }
+
+        bool fire = false, reload = false, toggleLight = false;
         int switchTo = -1;
 #if ENABLE_INPUT_SYSTEM
         var kb = Keyboard.current;
@@ -223,43 +381,78 @@ public class PlayerCombat : MonoBehaviour
         if (kb != null)
         {
             if (kb.rKey.wasPressedThisFrame) reload = true;
+            if (kb.fKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame) toggleLight = true;
             if (kb.digit1Key.wasPressedThisFrame) switchTo = 0;
             if (kb.digit2Key.wasPressedThisFrame) switchTo = 1;
-
         }
         if (pad != null)
         {
-            if (pad.rightTrigger.isPressed) fire = true;
+            if (pad.rightTrigger.ReadValue() > 0.30f) fire = true;
             if (pad.buttonWest.wasPressedThisFrame) reload = true;
+            if (pad.dpad.up.wasPressedThisFrame) toggleLight = true;
             if (pad.rightShoulder.wasPressedThisFrame) switchTo = (Index + 1) % Loadout.Length;
         }
 #else
         fire = Input.GetMouseButton(0);
         reload = Input.GetKeyDown(KeyCode.R);
+        toggleLight = Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.T);
         if (Input.GetKeyDown(KeyCode.Alpha1)) switchTo = 0;
         if (Input.GetKeyDown(KeyCode.Alpha2)) switchTo = 1;
-
 #endif
-        if (GripTuner.Open) { fire = false; reload = false; switchTo = -1; }   // tuning the UI is not shooting
+        if (GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver))
+        {
+            fire = false; reload = false; switchTo = -1; toggleLight = false;
+        }
 
-        if (switchTo >= 0) { Equip(switchTo); return; }
+        if (toggleLight)
+        {
+            tacticalLightOn = !tacticalLightOn;
+            ApplyFlashlightState();
+            PlayClip(sfxFlashlightClick, 0.55f, 1.0f);
+        }
 
-        if (reload && !Reloading && ammo < Current.mag) reloadAt = Time.time + Current.reload;
-        if (Reloading && Time.time >= reloadAt) { ammo = Current.mag; reloadAt = -1f; }
+        if (switchTo >= 0 && switchTo != Index)
+        {
+            Equip(switchTo);
+            PlayClip(sfxFlashlightClick, 0.35f, 0.82f);
+            return;
+        }
+
+        if (reload && !Reloading && ammo < Current.mag) StartReload();
+        if (reloadAt > 0f && Time.time >= reloadAt) { ammo = Current.mag; reloadAt = -1f; }
 
         if (fire && !Reloading && Time.time >= nextShot)
         {
-            if (ammo <= 0) { reloadAt = Time.time + Current.reload; return; }
+            if (ammo <= 0) { StartReload(); return; }
             nextShot = Time.time + Current.interval;
             ammo--;
-            Shoot();
+            characterAnim?.Fire();
+            // Shoot in LateUpdate after TacticalCharacterAnimation has placed the
+            // weapon and muzzle for this frame; firing here would use last frame's bore.
+            shotPending = true;
         }
+    }
+
+    void LateUpdate()
+    {
+        if (!shotPending) return;
+        shotPending = false;
+        Shoot();
+    }
+
+    void StartReload()
+    {
+        reloadAt = Time.time + Current.reload;
+        characterAnim?.Reload();
+        PlayClip(sfxReload, 0.45f, 1.0f);
     }
 
     void OnDisable()
     {
+        shotPending = false;
         if (tracer != null) tracer.enabled = false;
-        if (flash != null) flash.intensity = 0f;
+        if (muzzleFlashLight != null) muzzleFlashLight.intensity = 0f;
+        if (impactFlashLight != null) impactFlashLight.intensity = 0f;
     }
 
     void Shoot()
@@ -267,31 +460,275 @@ public class PlayerCombat : MonoBehaviour
         var cam = Camera.main;
         if (cam == null) return;
 
-        flash.transform.position = muzzle != null ? muzzle.position : cam.transform.position + cam.transform.forward * 0.5f;
-        flash.intensity = 2.2f;
+        Vector3 muzzleWorld = muzzle != null
+            ? muzzle.position
+            : cam.transform.position + cam.transform.forward * 0.50f;
 
-        Vector3 origin = cam.transform.position;
-        Vector3 dir = Quaternion.Euler(
-            Random.Range(-Current.spread, Current.spread) * 0.5f,
-            Random.Range(-Current.spread, Current.spread) * 0.5f, 0f) * cam.transform.forward;
+        if (muzzleFlashLight != null)
+        {
+            muzzleFlashLight.transform.position = muzzleWorld;
+            muzzleFlashLight.intensity = 6.5f;
+        }
+
+        var camOts = cam.GetComponent<OverShoulderCamera>();
+        camOts?.AddShake(Current.name == "P90" ? 0.16f : 0.30f);
+        PlayClip(Current.name == "P90" ? sfxP90Shot : sfxPistolShot, 0.78f, Random.Range(0.96f, 1.04f));
+        LastHitWasKill = false;
+        LastHitWasHeadshot = false;
+
+        float aim = characterAnim != null ? characterAnim.AimBlend : (motor != null && motor.Aiming ? 1f : 0f);
+        float movePenalty = motor != null ? Mathf.Clamp01(motor.PlanarSpeed / 4f) * 0.35f : 0f;
+        float effSpread = Current.spread * Mathf.Lerp(1f, 0.28f, aim) * (1f + movePenalty);
+
+        // The camera chooses the target; the bullet starts at the actual muzzle.
+        // This keeps the tracer, flash and hit ray on the same line, including
+        // when the upper body is leaned around cover.
+        var ots = cam.GetComponent<OverShoulderCamera>();
+        Vector3 baseDir = cam.transform.forward;
+        if (ots != null)
+        {
+            Vector3 aimPoint = ots.GetWorldAimPoint(range, hitMask, false);
+            Vector3 toAim = aimPoint - muzzleWorld;
+            if (toAim.sqrMagnitude > 0.001f) baseDir = toAim.normalized;
+        }
+        else
+        {
+            Vector3 aimPoint = cam.transform.position + cam.transform.forward * range;
+            Vector3 toAim = aimPoint - muzzleWorld;
+            if (toAim.sqrMagnitude > 0.001f) baseDir = toAim.normalized;
+        }
+
+        Quaternion spreadRot = Quaternion.Euler(
+            Random.Range(-effSpread, effSpread) * 0.5f,
+            Random.Range(-effSpread, effSpread) * 0.5f, 0f);
+        Vector3 dir = (Quaternion.LookRotation(baseDir) * spreadRot) * Vector3.forward;
+        Vector3 origin = muzzleWorld;
 
         var self = GetComponentInParent<Combatant>();
         var hits = Physics.RaycastAll(origin, dir, range, hitMask, QueryTriggerInteraction.Ignore);
         System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
         Vector3 end = origin + dir * range;
+        bool hitSurface = false;
+        bool hitCharacter = false;
         foreach (var h in hits)
         {
-            var c = h.collider.GetComponentInParent<Combatant>();
-            if (c != null && c == self) continue;
+            if (h.collider == null) continue;
+            if (self != null && h.collider.transform.root == self.transform.root) continue;
             end = h.point;
-            if (c != null && c.Alive && c != self) c.TakeDamage(Current.damage, self);
+            hitSurface = true;
+            var c = h.collider.GetComponentInParent<Combatant>();
+            if (c != null && c.Alive && c != self)
+            {
+                c.TakeDamage(Current.damage, self, h.point, dir);
+                LastHitMarkerTime = Time.time;
+                LastHitWasKill = c.LastHitFatal;
+                LastHitWasHeadshot = c.LastHitWasHeadshot;
+                hitCharacter = true;
+                PlayClip(sfxHitTick, 0.55f, LastHitWasHeadshot ? 1.18f : 1.0f);
+                if (LastHitWasKill)
+                {
+                    PlayClip(sfxKill, 0.50f, 0.92f);
+                    camOts?.AddShake(0.35f);
+                }
+            }
             break;
         }
 
-        tracer.SetPosition(0, flash.transform.position);
-        tracer.SetPosition(1, end);
-        tracer.enabled = true;
-        tracerOffAt = Time.time + 0.05f;
+        if (hitSurface)
+        {
+            if (impactFlashLight != null)
+            {
+                impactFlashLight.transform.position = end - dir * 0.08f;
+                impactFlashLight.intensity = 2.8f;
+            }
+            EmitImpact(end, dir, hitCharacter);
+        }
+
+        if (tracer != null)
+        {
+            tracer.SetPosition(0, muzzleWorld);
+            tracer.SetPosition(1, end);
+            tracer.enabled = true;
+            tracerOffAt = Time.time + 0.05f;
+        }
+    }
+
+    ParticleSystem CreateImpactBurst(Transform parent)
+    {
+        var go = new GameObject("ImpactBurst");
+        go.transform.SetParent(parent, false);
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.duration = 0.30f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.42f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 4.2f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.035f);
+        main.startColor = new Color(1f, 0.72f, 0.32f, 1f);
+        main.maxParticles = 80;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = 0.45f;
+        var emission = ps.emission;
+        emission.enabled = true;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 18) });
+        var shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 28f;
+        shape.radius = 0.025f;
+        var renderer = ps.GetComponent<ParticleSystemRenderer>();
+        renderer.material = new Material(Shader.Find("Sprites/Default"));
+        ps.Stop();
+        return ps;
+    }
+
+    void EmitImpact(Vector3 position, Vector3 direction, bool flesh)
+    {
+        if (impactBurst == null) return;
+        impactBurst.transform.position = position;
+        impactBurst.transform.rotation = Quaternion.LookRotation(-direction, Vector3.up);
+        var main = impactBurst.main;
+        main.startColor = flesh ? new Color(0.55f, 0.07f, 0.045f, 1f) : new Color(1f, 0.72f, 0.32f, 1f);
+        impactBurst.Emit(18);
+    }
+
+    void PlayClip(AudioClip clip, float volume, float pitch)
+    {
+        if (weaponAudio == null || clip == null) return;
+        weaponAudio.pitch = pitch;
+        weaponAudio.PlayOneShot(clip, volume);
+    }
+
+    static void EnsureFlashlightVisualAssets()
+    {
+        if (cachedBeamMesh == null)
+        {
+            const int segs = 20;
+            const float len = 3.1f;
+            const float r0 = 0.012f;
+            const float r1 = 0.68f;
+
+            var verts = new Vector3[(segs + 1) * 2];
+            var cols = new Color[(segs + 1) * 2];
+            var uvs = new Vector2[(segs + 1) * 2];
+            var tris = new int[segs * 6];
+
+            for (int i = 0; i <= segs; i++)
+            {
+                float u = (float)i / segs;
+                float ang = u * Mathf.PI * 2f;
+                float c = Mathf.Cos(ang), s = Mathf.Sin(ang);
+                verts[i * 2] = new Vector3(c * r0, s * r0, 0f);
+                verts[i * 2 + 1] = new Vector3(c * r1, s * r1, len);
+                cols[i * 2] = new Color(0.88f, 0.95f, 1.0f, 0.055f);
+                cols[i * 2 + 1] = new Color(0.88f, 0.95f, 1.0f, 0.0f);
+                uvs[i * 2] = new Vector2(u, 0f);
+                uvs[i * 2 + 1] = new Vector2(u, 1f);
+            }
+            for (int i = 0; i < segs; i++)
+            {
+                int b = i * 2;
+                int ti = i * 6;
+                tris[ti] = b; tris[ti + 1] = b + 1; tris[ti + 2] = b + 2;
+                tris[ti + 3] = b + 2; tris[ti + 4] = b + 1; tris[ti + 5] = b + 3;
+            }
+            cachedBeamMesh = new Mesh { name = "FlashlightVolumetricCone" };
+            cachedBeamMesh.vertices = verts;
+            cachedBeamMesh.colors = cols;
+            cachedBeamMesh.uv = uvs;
+            cachedBeamMesh.triangles = tris;
+            cachedBeamMesh.RecalculateNormals();
+            cachedBeamMesh.RecalculateBounds();
+        }
+
+        if (cachedBeamMat == null)
+        {
+            // Sprites/Default multiplies vertex color & alpha cleanly in URP without depth-write artifacts
+            var sh = Shader.Find("Sprites/Default");
+            cachedBeamMat = new Material(sh) { name = "FlashlightBeamHazeMat" };
+            cachedBeamMat.color = new Color(0.92f, 0.97f, 1.0f, 0.65f);
+            cachedBeamMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            cachedBeamMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One); // Additive haze glow
+            cachedBeamMat.SetInt("_ZWrite", 0);
+            cachedBeamMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 10;
+        }
+
+        if (cachedBezelMat == null)
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            cachedBezelMat = new Material(sh) { name = "FlashlightBezelGlowMat" };
+            if (cachedBezelMat.HasProperty("_BaseColor"))
+                cachedBezelMat.SetColor("_BaseColor", new Color(2.4f, 2.5f, 2.8f, 1f));
+            cachedBezelMat.color = new Color(2.4f, 2.5f, 2.8f, 1f);
+        }
+    }
+
+    static void EnsureTacticalAudioClips()
+    {
+        if (sfxP90Shot != null) return;
+        const int sr = 44100;
+
+        // Crisp 5.7x28mm P90 crack + low punch
+        sfxP90Shot = MakeClip("P90_Shot", sr, 0.11f, (t, rng) =>
+        {
+            float env = Mathf.Exp(-t * 42f);
+            float punch = Mathf.Sin(2f * Mathf.PI * (145f * Mathf.Exp(-t * 18f)) * t) * Mathf.Exp(-t * 32f);
+            float crack = ((float)rng.NextDouble() * 2f - 1f) * env;
+            float bolt = t > 0.032f ? Mathf.Sin(2f * Mathf.PI * 1900f * t) * Mathf.Exp(-(t - 0.032f) * 140f) * 0.25f : 0f;
+            return Mathf.Clamp(punch * 0.65f + crack * 0.60f + bolt, -1f, 1f);
+        });
+
+        // Heavy .45 ACP M1911 boom + slide ring
+        sfxPistolShot = MakeClip("M1911_Shot", sr, 0.17f, (t, rng) =>
+        {
+            float env = Mathf.Exp(-t * 28f);
+            float boom = Mathf.Sin(2f * Mathf.PI * (110f * Mathf.Exp(-t * 14f)) * t) * Mathf.Exp(-t * 22f);
+            float blast = ((float)rng.NextDouble() * 2f - 1f) * env;
+            return Mathf.Clamp(boom * 0.75f + blast * 0.65f, -1f, 1f);
+        });
+
+        // Tactile SureFire tailcap switch click
+        sfxFlashlightClick = MakeClip("Light_Click", sr, 0.035f, (t, rng) =>
+        {
+            float click1 = Mathf.Sin(2f * Mathf.PI * 2400f * t) * Mathf.Exp(-t * 260f);
+            float click2 = t > 0.012f ? Mathf.Sin(2f * Mathf.PI * 3200f * (t - 0.012f)) * Mathf.Exp(-(t - 0.012f) * 300f) : 0f;
+            return Mathf.Clamp((click1 + click2 * 0.8f) * 0.7f, -1f, 1f);
+        });
+
+        // Mechanical mag release + bolt rack cue
+        sfxReload = MakeClip("Weapon_ReloadCue", sr, 0.26f, (t, rng) =>
+        {
+            float m1 = t < 0.08f ? (((float)rng.NextDouble() * 2f - 1f) * 0.4f + Mathf.Sin(2f * Mathf.PI * 620f * t) * 0.5f) * Mathf.Exp(-t * 65f) : 0f;
+            float m2 = t > 0.14f ? (((float)rng.NextDouble() * 2f - 1f) * 0.5f + Mathf.Sin(2f * Mathf.PI * 980f * (t - 0.14f)) * 0.5f) * Mathf.Exp(-(t - 0.14f) * 55f) : 0f;
+            return Mathf.Clamp((m1 + m2) * 0.65f, -1f, 1f);
+        });
+
+        // Subtle tactical hit-confirm tick
+        sfxHitTick = MakeClip("Hit_Tick", sr, 0.03f, (t, rng) =>
+            Mathf.Clamp(Mathf.Sin(2f * Mathf.PI * 1650f * t) * Mathf.Exp(-t * 220f) * 0.6f, -1f, 1f));
+
+        // Low, short kill-confirm thump
+        sfxKill = MakeClip("Kill_Confirm", sr, 0.16f, (t, rng) =>
+        {
+            float body = Mathf.Sin(2f * Mathf.PI * 90f * t) * Mathf.Exp(-t * 24f) * 0.75f;
+            float click = Mathf.Sin(2f * Mathf.PI * 1200f * t) * Mathf.Exp(-t * 70f) * 0.20f;
+            return Mathf.Clamp(body + click, -1f, 1f);
+        });
+    }
+
+    static AudioClip MakeClip(string name, int sampleRate, float duration, System.Func<float, System.Random, float> gen)
+    {
+        int n = Mathf.Max(64, Mathf.RoundToInt(sampleRate * duration));
+        var data = new float[n];
+        var rng = new System.Random(name.GetHashCode());
+        for (int i = 0; i < n; i++)
+            data[i] = gen((float)i / sampleRate, rng);
+        var clip = AudioClip.Create(name, n, 1, sampleRate, false);
+        clip.SetData(data, 0);
+        return clip;
     }
 }

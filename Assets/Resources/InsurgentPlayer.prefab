@@ -94,13 +94,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1fbf79feacb36933f9b708372659b6a4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMotor
-  walkSpeed: 3.2
-  sprintSpeed: 5.6
-  jumpHeight: 1.1
+  walkSpeed: 2
+  sprintSpeed: 4
+  aimSpeed: 1.35
+  acceleration: 11
+  deceleration: 14
+  airControl: 0.35
+  turnSpeed: 13
+  jumpHeight: 1
   gravity: -22
-  turnSpeed: 14
   cameraTransform: {fileID: 0}
-  bobAmplitude: 0.02
 --- !u!114 &5039714711455095904
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -254,7 +257,10 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 5939080137253326027, guid: e82aba1118e36d741b5c41651e3bd20f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8714485274008583308}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8828197491623836161, guid: e82aba1118e36d741b5c41651e3bd20f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 874268691053104372}
   m_SourcePrefab: {fileID: 100100000, guid: e82aba1118e36d741b5c41651e3bd20f, type: 3}
 --- !u!4 &6334578114615998708 stripped
 Transform:
@@ -266,3 +272,22 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8201018039979466939, guid: e82aba1118e36d741b5c41651e3bd20f, type: 3}
   m_PrefabInstance: {fileID: 397206068678521919}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &9153326587298303550 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8828197491623836161, guid: e82aba1118e36d741b5c41651e3bd20f, type: 3}
+  m_PrefabInstance: {fileID: 397206068678521919}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &874268691053104372
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9153326587298303550}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e5f2383f5316bd2c2b9998ae81c7c7ae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FootstepReceiver
+  source: {fileID: 0}
+  steps: []
