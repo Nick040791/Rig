@@ -25539,7 +25539,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 1766751554}
+    m_TransformParent: {fileID: 0}
     m_Modifications:
     - target: {fileID: 849380209950483686, guid: b580133b7516815e68e7be846ef4ce01, type: 3}
       propertyPath: cameraTransform
@@ -25547,7 +25547,7 @@ PrefabInstance:
       objectReference: {fileID: 1121941143}
     - target: {fileID: 3388126975050408546, guid: b580133b7516815e68e7be846ef4ce01, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -0.000001293857
+      value: -0
       objectReference: {fileID: 0}
     - target: {fileID: 3388126975050408546, guid: b580133b7516815e68e7be846ef4ce01, type: 3}
       propertyPath: m_LocalPosition.y
@@ -47772,7 +47772,6 @@ Transform:
   - {fileID: 1491189754}
   - {fileID: 1121941143}
   - {fileID: 1188652177}
-  - {fileID: 1355251577}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1766855285
@@ -55712,3 +55711,4 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 1766751554}
+  - {fileID: 1355251576}

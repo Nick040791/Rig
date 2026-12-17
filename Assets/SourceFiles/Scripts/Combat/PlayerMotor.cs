@@ -740,7 +740,7 @@ public class PlayerMotor : MonoBehaviour
 
         foreach (var h in lowHits)
         {
-            if (h.collider == null || h.collider.transform.root == transform.root) continue;
+            if (h.collider == null || h.collider.transform.IsChildOf(transform)) continue;
             if (h.collider.GetComponentInParent<Combatant>() != null) continue;
             if (Mathf.Abs(h.normal.y) > 0.35f) continue; // Must be a vertical wall/barrier
             if (h.boundsSafe() < 0.72f) continue;       // Ignore tiny curbs/steps
@@ -763,7 +763,7 @@ public class PlayerMotor : MonoBehaviour
         bool hasHigh = false;
         foreach (var hh in highHits)
         {
-            if (hh.collider == null || hh.collider.transform.root == transform.root) continue;
+            if (hh.collider == null || hh.collider.transform.IsChildOf(transform)) continue;
             if (hh.collider.GetComponentInParent<Combatant>() != null) continue;
             if (Mathf.Abs(hh.normal.y) > 0.40f) continue;
             hasHigh = true;
@@ -790,7 +790,7 @@ public class PlayerMotor : MonoBehaviour
         var hits = Physics.SphereCastAll(origin, rad, Vector3.up, castDist, ~0, QueryTriggerInteraction.Ignore);
         foreach (var h in hits)
         {
-            if (h.collider == null || h.collider.transform.root == transform.root) continue;
+            if (h.collider == null || h.collider.transform.IsChildOf(transform)) continue;
             return false;
         }
         return true;
@@ -810,7 +810,7 @@ public class PlayerMotor : MonoBehaviour
             float nearest = maxLeanCheckDistance;
             foreach (var hit in hits)
             {
-                if (hit.collider == null || hit.collider.transform.root == transform.root) continue;
+                if (hit.collider == null || hit.collider.transform.IsChildOf(transform)) continue;
                 if (hit.distance < nearest) nearest = hit.distance;
             }
             float atHeight = Mathf.Clamp01((nearest - 0.08f) / Mathf.Max(0.05f, maxLeanCheckDistance - 0.08f));
@@ -829,7 +829,7 @@ public class PlayerMotor : MonoBehaviour
         float nearest = 0.55f;
         foreach (var h in hits)
         {
-            if (h.collider == null || h.collider.transform.root == transform.root) continue;
+            if (h.collider == null || h.collider.transform.IsChildOf(transform)) continue;
             if (h.distance < nearest) nearest = h.distance;
         }
         return 1f - Mathf.Clamp01((nearest - 0.18f) / 0.37f);

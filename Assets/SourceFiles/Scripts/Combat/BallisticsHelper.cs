@@ -74,7 +74,7 @@ public static class BallisticsHelper
                 var c = hits[i].collider;
                 if (c == null || c.gameObject.layer == 2) continue; // Ignore Raycast (brass shells, debris, VFX)
                 if (visitedColliders.Contains(c)) continue;
-                if (shooter != null && c.transform.root == shooter.transform.root) continue;
+                if (shooter != null && c.transform.IsChildOf(shooter.transform)) continue;
                 hit = hits[i];
                 foundHit = true;
                 break;

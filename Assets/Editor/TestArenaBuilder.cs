@@ -400,7 +400,7 @@ public static class TestArenaBuilder
         var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/NicholasTacticalPlayer.prefab");
         if (playerPrefab != null)
         {
-            var playerGo = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, root.transform);
+            var playerGo = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab);
             playerGo.name = "Player";
             playerGo.transform.position = playerPos + Vector3.up * 0.15f;
             playerGo.transform.rotation = playerSpawn.rotation;

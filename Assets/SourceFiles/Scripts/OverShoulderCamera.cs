@@ -543,7 +543,7 @@ public class OverShoulderCamera : MonoBehaviour
     {
         if (col == null || col.isTrigger) return true;
         if (col.gameObject.layer == 2) return true; // Ignore Raycast (brass shells, debris, VFX)
-        if (target != null && col.transform.root == target.root) return true;
+        if (target != null && col.transform.IsChildOf(target)) return true;
         if (col.GetComponentInParent<BallisticVfxPool>() != null) return true;
         if (col.GetComponentInParent<DebrisFragment>() != null) return true;
         if (col.GetComponentInParent<Combatant>() != null) return true;
@@ -600,7 +600,7 @@ public class OverShoulderCamera : MonoBehaviour
         {
             if (h.collider == null || h.collider.isTrigger) continue;
             if (h.collider.gameObject.layer == 2) continue; // Ignore Raycast (brass shells, debris)
-            if (target != null && h.collider.transform.root == target.root) continue;
+            if (target != null && h.collider.transform.IsChildOf(target)) continue;
             if (h.collider.GetComponentInParent<BallisticVfxPool>() != null) continue;
             if (!clampClose) return h.point;
             float totalDist = startOffset + h.distance;

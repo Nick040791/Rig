@@ -117,7 +117,7 @@ public class PlayerCombatProjectile : MonoBehaviour
         foreach (var hit in hits)
         {
             if (hit.collider == null) continue;
-            if (shooter != null && hit.collider.transform.root == shooter.transform.root) continue;
+            if (shooter != null && hit.collider.transform.IsChildOf(shooter.transform)) continue;
             if (hit.distance < best)
             {
                 best = hit.distance;
@@ -169,7 +169,7 @@ public class PlayerCombatProjectile : MonoBehaviour
             if (combatant != null && damagedCombatants.Add(combatant))
             {
                 Vector3 point = combatant.AimPoint != null ? combatant.AimPoint.position : col.bounds.center;
-                if (HasBlastLine(position, point, combatant.transform.root))
+                if (HasBlastLine(position, point, combatant.transform))
                     combatant.TakeDamage(amount, shooter, point, direction);
             }
 
@@ -190,8 +190,8 @@ public class PlayerCombatProjectile : MonoBehaviour
         var hits = Physics.RaycastAll(origin, delta.normalized, delta.magnitude, hitMask, QueryTriggerInteraction.Ignore);
         foreach (var hit in hits)
         {
-            if (hit.collider.transform.root == targetRoot) continue;
-            if (shooter != null && hit.collider.transform.root == shooter.transform.root) continue;
+            if (hit.collider.transform.IsChildOf(targetRoot)) continue;
+            if (shooter != null && hit.collider.transform.IsChildOf(shooter.transform)) continue;
             return false;
         }
         return true;
