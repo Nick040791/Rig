@@ -12,10 +12,16 @@ EditorBuildSettings:
     path: Assets/Scenes/Backrooms_TPose.unity
     guid: 5a4f278a929e26fa2bf4475adfc51d91
   - enabled: 1
-    path: Assets/Scenes/Interiors.unity
-    guid: c540243ecc63cbbdc80b79511b9779ae
+    path: Assets/Scenes/Backrooms_TPP.unity
+    guid: 418153428fd96998fb7946f3a973eba7
+  - enabled: 1
+    path: Assets/Scenes/YellowRooms.unity
+    guid: 539f15e7222007f9aaee3f817100e1da
   - enabled: 1
     path: Assets/Scenes/TacticalDuel.unity
     guid: d834e6025c730787983c820e40887cde
+  - enabled: 1
+    path: Assets/Scenes/TestArena.unity
+    guid: 699edec61e16a66b0bc3c99556491b44
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

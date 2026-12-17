@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a72270793dc2019d89abd637ceac1aea, type: 3}
+  m_Name: WeaponAudioLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::WeaponAudioLibrary
+  p90:
+    weaponName: P90
+    shots:
+    - {fileID: 8300000, guid: 7a1788b10a259394b9019d21bef463ae, type: 3}
+    - {fileID: 8300000, guid: 4ae73664f9fa52f41b51a2e050901696, type: 3}
+    - {fileID: 8300000, guid: ada2ae050ed4f114eba3fab31db4313e, type: 3}
+    tails:
+    - {fileID: 8300000, guid: a9195d3b8dbaef940af4175ce12d10e3, type: 3}
+    - {fileID: 8300000, guid: 699f3c622cf808749ad5090e05beb115, type: 3}
+    shotVolume: 0.8
+    tailVolume: 0.9
+    tailChance: 0.35
+    shotPitch: {x: 0.97, y: 1.03}
+    reloadStages:
+    - {fileID: 8300000, guid: 08edb2bef8ffb1f4a8de1858af2f36fb, type: 3}
+    - {fileID: 8300000, guid: ab3d477e689b7c640a37efec61f5a150, type: 3}
+    - {fileID: 8300000, guid: 84b8dc5699eea984d91a0a8e96178771, type: 3}
+    - {fileID: 8300000, guid: d80439cbec359c2429722491566cc218, type: 3}
+    reloadVolume: 1.1
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 2.2
+  m1911:
+    weaponName: M1911
+    shots:
+    - {fileID: 8300000, guid: 99348524f0ef5b3469b6d1976f17370c, type: 3}
+    - {fileID: 8300000, guid: 0910b552636052c42a5d5fb6d168dc27, type: 3}
+    - {fileID: 8300000, guid: 8115c336b0fa59f41b1cb0af599a2271, type: 3}
+    tails:
+    - {fileID: 8300000, guid: cfbfd56219291e849a6a163cb5fc3004, type: 3}
+    - {fileID: 8300000, guid: d22916c763b7929458cfdf209d67f0be, type: 3}
+    shotVolume: 0.85
+    tailVolume: 0.9
+    tailChance: 0.8
+    shotPitch: {x: 0.98, y: 1.02}
+    reloadStages:
+    - {fileID: 8300000, guid: 3de7713f7dd4a144fb85bdf1efdc1ead, type: 3}
+    - {fileID: 8300000, guid: 6e95c1f9872c66348afdabf419de6f7a, type: 3}
+    - {fileID: 8300000, guid: d715b7c425963954b8732277063971ee, type: 3}
+    - {fileID: 8300000, guid: 8a6916b0948e95a458df68134a4ec9ae, type: 3}
+    - {fileID: 8300000, guid: 0691163014aba1549afecc26fec14ab4, type: 3}
+    reloadVolume: 1.1
+    equip:
+    - {fileID: 8300000, guid: 2b0c5653779f53f47bdfef4344b73cd6, type: 3}
+    - {fileID: 8300000, guid: 1adebd98321258449a4307c51780352e, type: 3}
+    equipVolume: 1.8

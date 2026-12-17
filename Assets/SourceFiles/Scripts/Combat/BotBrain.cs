@@ -16,6 +16,9 @@ public class BotBrain : MonoBehaviour
     CharacterController cc;
     Combatant me, target;
     Animator anim;
+    FootstepReceiver footsteps;
+    PlayerMotor playerMotor;
+    float gaitPhase, nextStepPhase = 0.3f;
     Vector3 velocity;
     Vector3 wanderGoal;
     float nextTargetAt, nextShotAt, nextWanderAt, nextJumpAt;
@@ -31,9 +34,13 @@ public class BotBrain : MonoBehaviour
     {
         cc = GetComponent<CharacterController>();
         me = GetComponent<Combatant>();
+        playerMotor = GetComponent<PlayerMotor>();
         anim = GetComponentInChildren<Animator>();
-        if (anim != null && anim.GetComponent<FootstepReceiver>() == null)
-            anim.gameObject.AddComponent<FootstepReceiver>();
+        if (anim != null)
+        {
+            footsteps = anim.GetComponent<FootstepReceiver>();
+            if (footsteps == null) footsteps = anim.gameObject.AddComponent<FootstepReceiver>();
+        }
 
         var t = new GameObject("BotTracer");
         t.transform.SetParent(transform, false);
@@ -121,6 +128,25 @@ public class BotBrain : MonoBehaviour
         cc.Move((move.normalized * speed + Vector3.up * velocity.y) * Time.deltaTime);
 
         SetAnimSpeed(move.sqrMagnitude > 0.01f ? speed : 0f);
+        UpdateFootsteps();
+    }
+
+    void UpdateFootsteps()
+    {
+        // PlayerMotor already drives cadence footsteps for the player; bots drive their own.
+        if (footsteps == null || playerMotor != null) return;
+        if (!cc.isGrounded) return;
+
+        float speed = new Vector2(cc.velocity.x, cc.velocity.z).magnitude;
+        if (speed < 0.22f) return;
+
+        float dt = Mathf.Clamp(Time.deltaTime, 0.0005f, 0.05f);
+        float cadence = Mathf.Lerp(5.6f, 10.2f, Mathf.Clamp01((speed - 1.3f) / 2.8f));
+        gaitPhase += dt * cadence;
+
+        if (gaitPhase < nextStepPhase) return;
+        nextStepPhase += Mathf.PI;
+        footsteps.TriggerStep(speed > 2.8f ? 0.45f : 0.32f, speed > 2.2f);
     }
 
     void OnDisable()
@@ -205,18 +231,12 @@ public class BotBrain : MonoBehaviour
         Vector3 dir = Quaternion.Euler(
             Random.Range(-spread, spread), Random.Range(-spread, spread), 0f) * dirToTarget;
 
-        Vector3 end = from + dir * 60f;
-        bool hit = false;
-        if (Physics.Raycast(from, dir, out var hitInfo, 60f, sightMask, QueryTriggerInteraction.Ignore))
-        {
-            end = hitInfo.point;
-            var victim = hitInfo.collider.GetComponentInParent<Combatant>();
-            if (victim != null && victim.Alive && victim != me)
-            {
-                victim.TakeDamage(Random.Range(damageMin, damageMax), me, hitInfo.point, dir);
-                hit = true;
-            }
-        }
+        float shotDamage = Random.Range(damageMin, damageMax);
+        var shot = BallisticsHelper.FireBullet(
+            from, dir, 60f, shotDamage, 0.95f, sightMask, me,
+            envDamageScale: 0.4f, propImpulse: 9f, allowExitDeflection: true);
+        Vector3 end = shot.endPoint;
+        bool hit = shot.hitCombatant;
 
         if (muzzleFlash != null)
         {

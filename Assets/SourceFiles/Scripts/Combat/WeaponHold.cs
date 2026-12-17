@@ -94,8 +94,12 @@ public class WeaponHold : MonoBehaviour
         float k = weight;
 
         SolveArm(upArmR, loArmR, handR, grip, k);
-        // the support hand only joins the weapon while aiming; hip fire is one-handed
-        SolveArm(upArmL, loArmL, handL, support, k * aim);
+        // the support hand only joins the weapon while aiming; hip fire is one-handed.
+        // For pistols (one-handed), keep the support hand weight low unless aiming.
+        float supportK = k * aim;
+        if (spec.name == "M1911")
+            supportK *= Mathf.Lerp(0.25f, 1f, aim); // pistol: left hand mostly tucked at hip
+        SolveArm(upArmL, loArmL, handL, support, supportK);
 
         // Hand first, weapon last: rotating the hand would otherwise drag the weapon with it,
         // which is why the pistol ended up pointing at the floor.

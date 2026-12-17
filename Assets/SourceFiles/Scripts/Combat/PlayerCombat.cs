@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Linq;
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM
@@ -5,7 +6,7 @@ using UnityEngine.InputSystem;
 #endif
 
 /// Player tactical weapons: P90 & M1911, cinematic dual-beam flashlight (F / T / D-pad Up),
-/// dedicated muzzle/impact FX (never attached to Player root!), and synthesized tactical audio.
+/// dedicated muzzle/impact FX (never attached to Player root!), and imported weapon-pack audio.
 [DefaultExecutionOrder(11)]
 public class PlayerCombat : MonoBehaviour
 {
@@ -59,30 +60,30 @@ public class PlayerCombat : MonoBehaviour
             new Vector3(-0.0013f, 0.045f, 0.172f),
             new Vector3(-0.0019f, 0.1640f, 0.0149f), 0.22f,
             new Vector3(0.115f, -0.042f, 0.285f),
-            new Vector3(0.175f, 0.095f, 0.275f),
-            new Vector3(0.165f, 0.255f, 0.265f),
-            new Vector3(-0.018f, 0.024f, 0.068f),
-            new Vector3(-0.001f, -0.024f, -0.032f),
-            new Vector3(12f, 0f, 0f),
-            new Vector3(0.014f, 0.020f, 0.062f),
-            new Vector3(-0.006f, -0.028f, 0.062f),
-            new Vector3(14f, 12f, -8f),
+            new Vector3(0.178f, 0.082f, 0.290f),
+            new Vector3(0.172f, 0.205f, 0.290f),
+            new Vector3(-0.016f, 0.022f, 0.068f),
+            new Vector3(-0.002f, -0.010f, -0.014f),
+            new Vector3(16f, 0f, -4f),
+            new Vector3(0.016f, 0.018f, 0.064f),
+            new Vector3(-0.006f, -0.016f, 0.074f),
+            new Vector3(20f, 18f, -14f),
             0.17f),
 
         new WeaponSpec(
             "M1911", "Weapons/M1911", 145f, 0.190f, 8, 1.60f, 0.60f,
             new Vector3(0f, -90f, 0f),
             new Vector3(0.142f, 0.076f, -0.0087f),
-            new Vector3(0.0087f, 0.0952f, -0.0341f), 0.38f,
-            new Vector3(0.105f, -0.052f, 0.345f),
-            new Vector3(0.160f, 0.115f, 0.335f),
-            new Vector3(0.145f, 0.265f, 0.415f),
-            new Vector3(-0.018f, 0.020f, 0.068f),
-            new Vector3(0.0087f, -0.004f, -0.036f),
-            new Vector3(14f, 0f, 0f),
-            new Vector3(0.018f, 0.018f, 0.064f),
-            new Vector3(-0.004f, -0.010f, -0.020f),
-            new Vector3(14f, 22f, -10f),
+            new Vector3(0.0087f, 0.0952f, -0.0341f), 0.30f,
+            new Vector3(0.115f, -0.052f, 0.285f),
+            new Vector3(0.165f, 0.095f, 0.365f),
+            new Vector3(0.155f, 0.195f, 0.405f),
+            new Vector3(-0.022f, 0.024f, 0.046f),
+            new Vector3(0.008f, 0.016f, -0.032f),
+            new Vector3(18f, 0f, -2f),
+            new Vector3(0.014f, 0.016f, 0.064f),
+            new Vector3(-0.003f, 0.014f, -0.004f),
+            new Vector3(16f, 24f, -12f),
             0.12f),
     };
 
@@ -104,6 +105,7 @@ public class PlayerCombat : MonoBehaviour
 
     int ammo;
     float nextShot, reloadAt = -1f, nextSwitchAt;
+    float lastShotTime = -10f;
     bool shotPending;
 
     // Dedicated detached FX objects (NEVER attached directly to Player root transform!)
@@ -125,9 +127,16 @@ public class PlayerCombat : MonoBehaviour
     static Mesh cachedBeamMesh;
     static Material cachedBeamMat;
     static Material cachedBezelMat;
+    static Material cachedBrassMat;
+    static PhysicsMaterial cachedBrassPhysMat;
 
-    // Synthesized tactical weapon & gear audio
+    // Imported weapon pack audio, with synthesized clips as a fallback
     AudioSource weaponAudio;
+    AudioSource weaponTailAudio;
+    AudioSource weaponGearAudio;
+    Coroutine reloadAudioRoutine;
+    static WeaponAudioLibrary weaponAudioLibrary;
+    static bool weaponAudioLibraryLoaded;
     static AudioClip sfxP90Shot, sfxPistolShot, sfxFlashlightClick, sfxReload, sfxHitTick, sfxKill;
 
     GameObject held;
@@ -135,6 +144,7 @@ public class PlayerCombat : MonoBehaviour
     Transform socket;
     TacticalCharacterAnimation characterAnim;
     PlayerMotor motor;
+    TacticalCharacterFx characterFx;
 
     void Awake()
     {
@@ -142,15 +152,18 @@ public class PlayerCombat : MonoBehaviour
         var strayRootLight = GetComponent<Light>();
         if (strayRootLight != null) Destroy(strayRootLight);
 
+        characterFx = GetComponent<TacticalCharacterFx>();
+        if (characterFx == null) characterFx = gameObject.AddComponent<TacticalCharacterFx>();
+
         fxContainer = new GameObject("PlayerCombatFX");
 
         var mfGo = new GameObject("MuzzleFlashLight");
         mfGo.transform.SetParent(fxContainer.transform, false);
         muzzleFlashLight = mfGo.AddComponent<Light>();
         muzzleFlashLight.type = LightType.Point;
-        muzzleFlashLight.range = 7.5f;
+        muzzleFlashLight.range = 8.5f;
         muzzleFlashLight.intensity = 0f;
-        muzzleFlashLight.color = new Color(1f, 0.82f, 0.48f);
+        muzzleFlashLight.color = new Color(1f, 0.78f, 0.40f);
         muzzleFlashLight.shadows = LightShadows.None;
 
         var impGo = new GameObject("ImpactFlashLight");
@@ -177,7 +190,10 @@ public class PlayerCombat : MonoBehaviour
         if (weaponAudio == null) weaponAudio = gameObject.AddComponent<AudioSource>();
         weaponAudio.spatialBlend = 0.15f;
         weaponAudio.playOnAwake = false;
+        weaponTailAudio = AddWeaponAudioSource();
+        weaponGearAudio = AddWeaponAudioSource();
         EnsureTacticalAudioClips();
+        LoadWeaponAudioLibrary();
     }
 
     void OnDestroy()
@@ -227,6 +243,7 @@ public class PlayerCombat : MonoBehaviour
         if (held != null) Destroy(held);
         ammo = Current.mag;
         reloadAt = -1f;
+        if (reloadAudioRoutine != null) { StopCoroutine(reloadAudioRoutine); reloadAudioRoutine = null; }
         heldWeapon = Current.name;
 
         foreach (var t in GetComponentsInChildren<Transform>(true))
@@ -256,6 +273,7 @@ public class PlayerCombat : MonoBehaviour
         muzzle = m.transform;
 
         BuildCinematicFlashlight(m.transform, Current.name == "P90");
+        characterFx?.RefreshRenderers();
         if (!force) characterAnim?.WeaponSwitched();
     }
 
@@ -300,7 +318,8 @@ public class PlayerCombat : MonoBehaviour
 
         var bezelGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
         bezelGo.name = "FlashlightBezelLens";
-        Destroy(bezelGo.GetComponent<Collider>());
+        var bezelCol = bezelGo.GetComponent<Collider>();
+        if (bezelCol != null) DestroyImmediate(bezelCol);
         bezelGo.transform.SetParent(flashlightRig.transform, false);
         bezelGo.transform.localPosition = new Vector3(0f, 0f, 0.005f);
         bezelGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
@@ -414,7 +433,7 @@ public class PlayerCombat : MonoBehaviour
         if (switchTo >= 0 && switchTo != Index)
         {
             Equip(switchTo);
-            PlayClip(sfxFlashlightClick, 0.35f, 0.82f);
+            PlayEquip();
             return;
         }
 
@@ -426,9 +445,20 @@ public class PlayerCombat : MonoBehaviour
             if (ammo <= 0) { StartReload(); return; }
             nextShot = Time.time + Current.interval;
             ammo--;
+
+            // If firing while sprinting, break sprint so the weapon comes up to combat ready
+            if (motor != null && motor.Sprinting)
+                motor.CancelSprint();
+
             characterAnim?.Fire();
-            // Shoot in LateUpdate after TacticalCharacterAnimation has placed the
-            // weapon and muzzle for this frame; firing here would use last frame's bore.
+
+            // Body flinch only on the first shot of a burst (gated by cooldown).
+            // Subsequent auto-fire shots only kick the weapon and camera.
+            var cam = Camera.main;
+            if (cam != null && characterAnim != null && Time.time - lastShotTime > 0.15f)
+                characterAnim.Flinch(cam.transform.forward);
+
+            lastShotTime = Time.time;
             shotPending = true;
         }
     }
@@ -444,12 +474,34 @@ public class PlayerCombat : MonoBehaviour
     {
         reloadAt = Time.time + Current.reload;
         characterAnim?.Reload();
-        PlayClip(sfxReload, 0.45f, 1.0f);
+        var set = LoadWeaponAudioLibrary()?.For(Current.name);
+        if (set != null && set.reloadStages != null && set.reloadStages.Length > 0)
+        {
+            if (reloadAudioRoutine != null) StopCoroutine(reloadAudioRoutine);
+            reloadAudioRoutine = StartCoroutine(PlayReloadSequence(set, Current.reload));
+        }
+        else
+        {
+            PlayClip(sfxReload, 0.45f, 1f);
+        }
+    }
+
+    IEnumerator PlayReloadSequence(WeaponAudioLibrary.WeaponSet set, float duration)
+    {
+        int count = set.reloadStages.Length;
+        float step = duration * 0.86f / Mathf.Max(1, count - 1);
+        for (int i = 0; i < count; i++)
+        {
+            if (i > 0) yield return new WaitForSeconds(step);
+            PlayGear(set.reloadStages[i], set.reloadVolume);
+        }
+        reloadAudioRoutine = null;
     }
 
     void OnDisable()
     {
         shotPending = false;
+        if (reloadAudioRoutine != null) { StopCoroutine(reloadAudioRoutine); reloadAudioRoutine = null; }
         if (tracer != null) tracer.enabled = false;
         if (muzzleFlashLight != null) muzzleFlashLight.intensity = 0f;
         if (impactFlashLight != null) impactFlashLight.intensity = 0f;
@@ -467,18 +519,20 @@ public class PlayerCombat : MonoBehaviour
         if (muzzleFlashLight != null)
         {
             muzzleFlashLight.transform.position = muzzleWorld;
-            muzzleFlashLight.intensity = 6.5f;
+            muzzleFlashLight.intensity = 9.5f;
         }
 
         var camOts = cam.GetComponent<OverShoulderCamera>();
         camOts?.AddShake(Current.name == "P90" ? 0.16f : 0.30f);
-        PlayClip(Current.name == "P90" ? sfxP90Shot : sfxPistolShot, 0.78f, Random.Range(0.96f, 1.04f));
+        PlayWeaponShot();
+        EjectPhysicalShellCasing();
         LastHitWasKill = false;
         LastHitWasHeadshot = false;
 
         float aim = characterAnim != null ? characterAnim.AimBlend : (motor != null && motor.Aiming ? 1f : 0f);
         float movePenalty = motor != null ? Mathf.Clamp01(motor.PlanarSpeed / 4f) * 0.35f : 0f;
-        float effSpread = Current.spread * Mathf.Lerp(1f, 0.28f, aim) * (1f + movePenalty);
+        float stanceFactor = motor != null ? Mathf.Lerp(1f, 0.72f, motor.CrouchBlend) * (motor.InCover && motor.CoverPeeking ? 0.85f : 1f) : 1f;
+        float effSpread = Current.spread * Mathf.Lerp(1f, 0.28f, aim) * (1f + movePenalty) * stanceFactor;
 
         // The camera chooses the target; the bullet starts at the actual muzzle.
         // This keeps the tracer, flash and hit ray on the same line, including
@@ -504,54 +558,76 @@ public class PlayerCombat : MonoBehaviour
         Vector3 dir = (Quaternion.LookRotation(baseDir) * spreadRot) * Vector3.forward;
         Vector3 origin = muzzleWorld;
 
-        var self = GetComponentInParent<Combatant>();
-        var hits = Physics.RaycastAll(origin, dir, range, hitMask, QueryTriggerInteraction.Ignore);
-        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        // Multi-layered HDR muzzle flash (star + cone billboards + muzzle sparks + gunsmoke wisp)
+        BallisticVfxPool.SpawnMuzzleFlash(muzzleWorld, dir, Current.name == "P90");
 
-        Vector3 end = origin + dir * range;
-        bool hitSurface = false;
-        bool hitCharacter = false;
-        foreach (var h in hits)
+        var self = GetComponentInParent<Combatant>();
+        float penPower = Current.name == "M1911" ? 1.15f : 1.0f;
+        float propImp = Current.name == "M1911" ? 14f : 9.5f;
+        var shot = BallisticsHelper.FireBullet(
+            origin, dir, range, Current.damage, penPower, hitMask, self,
+            envDamageScale: 0.4f, propImpulse: propImp, allowExitDeflection: true);
+
+        // High-speed luminous multi-segment tracer (tracks attenuated path after penetrating light cover)
+        BallisticVfxPool.SpawnTracer(muzzleWorld, shot);
+
+        Vector3 end = shot.endPoint;
+        if (shot.hitCombatant)
         {
-            if (h.collider == null) continue;
-            if (self != null && h.collider.transform.root == self.transform.root) continue;
-            end = h.point;
-            hitSurface = true;
-            var c = h.collider.GetComponentInParent<Combatant>();
-            if (c != null && c.Alive && c != self)
+            LastHitMarkerTime = Time.time;
+            LastHitWasKill = shot.hitWasKill;
+            LastHitWasHeadshot = shot.hitWasHeadshot;
+            PlayClip(sfxHitTick, 0.55f, LastHitWasHeadshot ? 1.18f : 1.0f);
+            if (LastHitWasKill)
             {
-                c.TakeDamage(Current.damage, self, h.point, dir);
-                LastHitMarkerTime = Time.time;
-                LastHitWasKill = c.LastHitFatal;
-                LastHitWasHeadshot = c.LastHitWasHeadshot;
-                hitCharacter = true;
-                PlayClip(sfxHitTick, 0.55f, LastHitWasHeadshot ? 1.18f : 1.0f);
-                if (LastHitWasKill)
-                {
-                    PlayClip(sfxKill, 0.50f, 0.92f);
-                    camOts?.AddShake(0.35f);
-                }
+                PlayClip(sfxKill, 0.50f, 0.92f);
+                camOts?.AddShake(0.35f);
             }
-            break;
         }
 
-        if (hitSurface)
+        if (shot.hitAnything)
         {
             if (impactFlashLight != null)
             {
                 impactFlashLight.transform.position = end - dir * 0.08f;
-                impactFlashLight.intensity = 2.8f;
+                impactFlashLight.intensity = 3.2f;
             }
-            EmitImpact(end, dir, hitCharacter);
+            if (shot.hitFlesh)
+                EmitImpact(end, dir, true);
         }
 
         if (tracer != null)
         {
-            tracer.SetPosition(0, muzzleWorld);
-            tracer.SetPosition(1, end);
-            tracer.enabled = true;
-            tracerOffAt = Time.time + 0.05f;
+            tracer.enabled = false;
         }
+    }
+
+    /// Ejects a pooled spinning brass shell casing from the weapon's ejection port
+    /// (P90 bottom-drop chute vs M1911 right-upward slide port).
+    void EjectPhysicalShellCasing()
+    {
+        if (held == null) return;
+
+        bool isP90 = Current.name == "P90";
+        Transform w = held.transform;
+        Quaternion canonRot = w.rotation * Quaternion.Inverse(Quaternion.Euler(Current.mountEuler));
+        Vector3 portPos = isP90
+            ? w.position + canonRot * new Vector3(0f, -0.045f, -0.08f)   // P90 bottom ejection chute
+            : w.position + canonRot * new Vector3(0.022f, 0.068f, 0.01f); // M1911 right slide port
+
+        Vector3 ejectDir = isP90
+            ? (canonRot * new Vector3(Random.Range(-0.22f, 0.22f), -1f, Random.Range(-0.25f, 0.10f))).normalized
+            : (canonRot * new Vector3(Random.Range(0.75f, 1.05f), Random.Range(0.55f, 0.90f), Random.Range(-0.35f, -0.05f))).normalized;
+        float ejectSpeed = isP90 ? Random.Range(1.1f, 1.8f) : Random.Range(2.4f, 3.6f);
+        Vector3 angVel = new Vector3(Random.Range(-28f, 28f), Random.Range(-28f, 28f), Random.Range(-28f, 28f));
+
+        BallisticVfxPool.SpawnShellCasing(
+            portPos,
+            canonRot * Quaternion.Euler(90f, 0f, 0f),
+            ejectDir * ejectSpeed,
+            angVel,
+            isP90,
+            GetComponent<CharacterController>());
     }
 
     ParticleSystem CreateImpactBurst(Transform parent)
@@ -596,11 +672,108 @@ public class PlayerCombat : MonoBehaviour
         impactBurst.Emit(18);
     }
 
+    /// Surface impact particles (dust/sparks/concrete chips) on wall/floor hits.
+    void EmitSurfaceImpact(Vector3 position, Vector3 direction, Collider hitCollider)
+    {
+        var go = new GameObject("SurfaceImpact");
+        go.transform.position = position;
+        go.transform.rotation = Quaternion.LookRotation(-direction, Vector3.up);
+
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.duration = 0.40f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.5f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 4f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.05f);
+        main.startColor = new Color(0.85f, 0.78f, 0.7f, 1f);
+        main.maxParticles = 10;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = 0.8f;
+
+        var emission = ps.emission;
+        emission.enabled = true;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 10) });
+
+        var shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 30f;
+        shape.radius = 0.03f;
+
+        var renderer = ps.GetComponent<ParticleSystemRenderer>();
+        renderer.material = new Material(Shader.Find("Sprites/Default"));
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+
+        ps.Play();
+        Destroy(go, 0.8f);
+    }
+
+    void PlayWeaponShot()
+    {
+        var set = LoadWeaponAudioLibrary()?.For(Current.name);
+        if (set == null || set.shots == null || set.shots.Length == 0)
+        {
+            PlayClip(Current.name == "P90" ? sfxP90Shot : sfxPistolShot, 0.78f, Random.Range(0.96f, 1.04f));
+            return;
+        }
+
+        float pitch = Random.Range(set.shotPitch.x, set.shotPitch.y);
+        PlaySource(weaponAudio, set.shots[Random.Range(0, set.shots.Length)], set.shotVolume, pitch);
+        if (set.tails != null && set.tails.Length > 0 && Random.value <= set.tailChance)
+            PlaySource(weaponTailAudio, set.tails[Random.Range(0, set.tails.Length)], set.tailVolume, Random.Range(0.99f, 1.01f));
+    }
+
+    void PlayEquip()
+    {
+        var set = LoadWeaponAudioLibrary()?.For(Current.name);
+        if (set == null || set.equip == null || set.equip.Length == 0)
+        {
+            PlayClip(sfxFlashlightClick, 0.35f, 0.82f);
+            return;
+        }
+
+        PlayGear(set.equip[Random.Range(0, set.equip.Length)], set.equipVolume, Random.Range(0.98f, 1.02f));
+    }
+
+    void PlayGear(AudioClip clip, float volume, float pitch = 1f)
+    {
+        PlaySource(weaponGearAudio, clip, volume, pitch);
+    }
+
     void PlayClip(AudioClip clip, float volume, float pitch)
     {
-        if (weaponAudio == null || clip == null) return;
-        weaponAudio.pitch = pitch;
-        weaponAudio.PlayOneShot(clip, volume);
+        PlaySource(weaponAudio, clip, volume, pitch);
+    }
+
+    static void PlaySource(AudioSource source, AudioClip clip, float volume, float pitch)
+    {
+        if (source == null || clip == null) return;
+        source.pitch = pitch;
+        source.PlayOneShot(clip, volume);
+    }
+
+    AudioSource AddWeaponAudioSource()
+    {
+        var source = gameObject.AddComponent<AudioSource>();
+        source.spatialBlend = 0.15f;
+        source.playOnAwake = false;
+        return source;
+    }
+
+    static WeaponAudioLibrary LoadWeaponAudioLibrary()
+    {
+        if (!weaponAudioLibraryLoaded)
+        {
+            weaponAudioLibraryLoaded = true;
+            weaponAudioLibrary = Resources.Load<WeaponAudioLibrary>("WeaponAudioLibrary");
+            if (weaponAudioLibrary == null)
+                Debug.LogWarning("WeaponAudioLibrary not found under Resources; using synthesized fallback weapon audio.");
+        }
+        return weaponAudioLibrary;
     }
 
     static void EnsureFlashlightVisualAssets()

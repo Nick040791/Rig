@@ -837,13 +837,52 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::OverShoulderCamera
   target: {fileID: 987541519}
-  distance: 1.1
-  height: 1.38
-  shoulder: 0.34
-  fov: 45
+  distance: 1.72
+  height: 1.6
+  shoulder: 0.56
+  fov: 56
   mouseSensitivity: 2.4
-  minPitch: -25
-  maxPitch: 45
+  gamepadYawSpeed: 165
+  gamepadPitchSpeed: 118
+  minPitch3P: -48
+  maxPitch3P: 58
+  minPitch1P: -70
+  maxPitch1P: 74
+  distanceAim: 1.12
+  heightAim: 1.63
+  shoulderAim: 0.45
+  fovAim: 42
+  firstPerson: 0
+  eyeHeight: 1.79
+  eyeForward: 0.1
+  fovFirstPerson: 76
+  fovFirstPersonAim: 52
+  cinematic: 1
+  cinematicDistance: 1.72
+  cinematicHeight: 1.6
+  cinematicShoulder: 0.56
+  cinematicFov: 56
+  cinematicAimDistance: 1.12
+  cinematicAimShoulder: 0.45
+  cinematicRoll: 0
+  sprintDistanceBoost: 0.34
+  sprintFovBoost: 7
+  sprintHeightDrop: 0.06
+  crouchDistancePull: -0.14
+  followLagStrength: 0.095
+  strafeLeadOffset: 0.075
+  strafeBankDegrees: 1.05
+  handheldBobStrength: 0.0085
+  shoulderSwapArcOut: 0.1
+  collisionSnapInSpeed: 28
+  collisionEaseOutSpeed: 7.5
+  preserveAimFraming: 0
+  leanCameraLateral: 0.32
+  leanCameraDrop: 0.04
+  crouchPivotDrop: 0.46
+  cameraWallMargin: 0.03
+  bodyToCameraCheckStart: 0.35
+  firstPersonWallFadeStart: 0.25
 --- !u!81 &1708096160
 AudioListener:
   m_ObjectHideFlags: 0

@@ -1,0 +1,504 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 632316d36fa5ff0089493fa7024dd081, type: 3}
+  m_Name: SurfaceAudioLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::SurfaceAudioLibrary
+  surfaces:
+  - surface: 0
+    walk:
+    - {fileID: 8300000, guid: 9ea11a2d13d536e4e8441a0f5895995c, type: 3}
+    - {fileID: 8300000, guid: 203ac8b6f07070e4f93f1c1a6fff06c3, type: 3}
+    - {fileID: 8300000, guid: ac6649006dbee9e4685752e124111da7, type: 3}
+    - {fileID: 8300000, guid: f42914d98b070f741b2feee96a2988ee, type: 3}
+    - {fileID: 8300000, guid: feb62160ad1f8334ab037017b843d162, type: 3}
+    - {fileID: 8300000, guid: 001f691d110d55648871a03f446ffa08, type: 3}
+    run:
+    - {fileID: 8300000, guid: 9e68ea1ebd76aa44c8cfa5beb9850830, type: 3}
+    - {fileID: 8300000, guid: 1deb201b8bf8f89479323a74e421150b, type: 3}
+    - {fileID: 8300000, guid: 7c518e8469a403b4c981664ecb28a79a, type: 3}
+    - {fileID: 8300000, guid: 1f2844efbf7abf647ba3d75d510f823a, type: 3}
+    - {fileID: 8300000, guid: fa95ebee958fb0e41a42a832aab767eb, type: 3}
+    - {fileID: 8300000, guid: 0cfeb72dea261a54cb7672590d2d1656, type: 3}
+    land:
+    - {fileID: 8300000, guid: 7131d701ae015a54aa3d856feccd513f, type: 3}
+    - {fileID: 8300000, guid: 942019cf9ecd5854ebeb343b12b7f779, type: 3}
+    - {fileID: 8300000, guid: 1a88f429c4a7b734f9c4254f0c654cea, type: 3}
+    jump:
+    - {fileID: 8300000, guid: 665f92bb69e46a94a8caf3717dbb0d5e, type: 3}
+    - {fileID: 8300000, guid: 8802544ed0324a14095edc70ab3bbab1, type: 3}
+    stepGain: 1.6
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: 7e54d9ee626a68f49909c9a6a05226ae, type: 3}
+    - {fileID: 8300000, guid: 79f31c5204ee2c2408f3733ed66b1cc9, type: 3}
+    - {fileID: 8300000, guid: 6deb22eb220d9ee4d83473ea8ac06c47, type: 3}
+    - {fileID: 8300000, guid: 69269460f792d1d4abe1097a8767b144, type: 3}
+    - {fileID: 8300000, guid: 401d47955ab26264ca3fdc23966d1f6a, type: 3}
+    - {fileID: 8300000, guid: 3f3650405c7c04445aa0cdee3469026d, type: 3}
+    - {fileID: 8300000, guid: 0af6526b7c8a42644be8701d00b16b6f, type: 3}
+    - {fileID: 8300000, guid: 23514d35a63c4094383982f07ab53d05, type: 3}
+    - {fileID: 8300000, guid: 78b72ef097bb6ff43afa39557dddfc7f, type: 3}
+    - {fileID: 8300000, guid: d677338b541164847a0e31d66468acd2, type: 3}
+    impactVolume: 0.58
+  - surface: 1
+    walk:
+    - {fileID: 8300000, guid: 9ea11a2d13d536e4e8441a0f5895995c, type: 3}
+    - {fileID: 8300000, guid: 203ac8b6f07070e4f93f1c1a6fff06c3, type: 3}
+    - {fileID: 8300000, guid: ac6649006dbee9e4685752e124111da7, type: 3}
+    - {fileID: 8300000, guid: f42914d98b070f741b2feee96a2988ee, type: 3}
+    - {fileID: 8300000, guid: feb62160ad1f8334ab037017b843d162, type: 3}
+    - {fileID: 8300000, guid: 001f691d110d55648871a03f446ffa08, type: 3}
+    run:
+    - {fileID: 8300000, guid: 9e68ea1ebd76aa44c8cfa5beb9850830, type: 3}
+    - {fileID: 8300000, guid: 1deb201b8bf8f89479323a74e421150b, type: 3}
+    - {fileID: 8300000, guid: 7c518e8469a403b4c981664ecb28a79a, type: 3}
+    - {fileID: 8300000, guid: 1f2844efbf7abf647ba3d75d510f823a, type: 3}
+    - {fileID: 8300000, guid: fa95ebee958fb0e41a42a832aab767eb, type: 3}
+    - {fileID: 8300000, guid: 0cfeb72dea261a54cb7672590d2d1656, type: 3}
+    land:
+    - {fileID: 8300000, guid: 7131d701ae015a54aa3d856feccd513f, type: 3}
+    - {fileID: 8300000, guid: 942019cf9ecd5854ebeb343b12b7f779, type: 3}
+    - {fileID: 8300000, guid: 1a88f429c4a7b734f9c4254f0c654cea, type: 3}
+    jump:
+    - {fileID: 8300000, guid: 665f92bb69e46a94a8caf3717dbb0d5e, type: 3}
+    - {fileID: 8300000, guid: 8802544ed0324a14095edc70ab3bbab1, type: 3}
+    stepGain: 1.7
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: aca66e6c3a4c02d47aca432409eee582, type: 3}
+    - {fileID: 8300000, guid: 3036a7da86cc9134a91bb11b29c92a84, type: 3}
+    - {fileID: 8300000, guid: 6d7e8a517e219ac4d97130264fb9f3a3, type: 3}
+    impactVolume: 0.6
+  - surface: 2
+    walk:
+    - {fileID: 8300000, guid: 551d550ab98e3cc4bb7793e752fe8628, type: 3}
+    - {fileID: 8300000, guid: 18e761ff5ef14fd4588d9283fcc9b829, type: 3}
+    - {fileID: 8300000, guid: 9c0c1f9411026f749bcb3746cd557bec, type: 3}
+    - {fileID: 8300000, guid: 38cb68a2a49e89c46bea091d75b27976, type: 3}
+    - {fileID: 8300000, guid: a62172e6f7275ff4f94c17edc8dfdd0d, type: 3}
+    - {fileID: 8300000, guid: 6a0b4267ac8ee8448b619bc9a3bca6d9, type: 3}
+    run:
+    - {fileID: 8300000, guid: 9a30499e47789df48aa9bdb1ec7b0982, type: 3}
+    - {fileID: 8300000, guid: 1d7e7e6569aab5a45a837f470eaddc8b, type: 3}
+    - {fileID: 8300000, guid: 31be579b280d0bc459635877e8c45aee, type: 3}
+    - {fileID: 8300000, guid: c3f3efc1106f84643a38bd21f6826aaf, type: 3}
+    - {fileID: 8300000, guid: 2de8329adc6f9b944a5ab0875fb59924, type: 3}
+    - {fileID: 8300000, guid: f39f1d43c5b9fbf449e7b39d056e5aad, type: 3}
+    land:
+    - {fileID: 8300000, guid: 6aeefb601c305f64487cebdfacae5b6c, type: 3}
+    - {fileID: 8300000, guid: a967f92e38352bb4291945423de63499, type: 3}
+    - {fileID: 8300000, guid: 856b6d74addb9ad4ab2b7b47bae3e839, type: 3}
+    jump:
+    - {fileID: 8300000, guid: 984d316ed8be3ac4da9e31768a8b1fa9, type: 3}
+    - {fileID: 8300000, guid: 1a9abdcacc68aa447b151d0b1f93754b, type: 3}
+    stepGain: 2
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: df2070df23f236e43bd21a8d8e0f2c32, type: 3}
+    - {fileID: 8300000, guid: aca66e6c3a4c02d47aca432409eee582, type: 3}
+    - {fileID: 8300000, guid: 3036a7da86cc9134a91bb11b29c92a84, type: 3}
+    - {fileID: 8300000, guid: 6d7e8a517e219ac4d97130264fb9f3a3, type: 3}
+    impactVolume: 0.6
+  - surface: 3
+    walk:
+    - {fileID: 8300000, guid: 5461cae585b64f64089805f0d313bc84, type: 3}
+    - {fileID: 8300000, guid: 2b3fc7e56f2686b48b9445e48c7db2c9, type: 3}
+    - {fileID: 8300000, guid: 87d51f07abec0584d805bbe3708a7c71, type: 3}
+    - {fileID: 8300000, guid: 9f96c8d3fef6ab440bdc9bd4ad3d08fe, type: 3}
+    - {fileID: 8300000, guid: 61abfb7bb17151f458862ef823ac0932, type: 3}
+    - {fileID: 8300000, guid: 2e14b3cc9c6906b42885675f3572d4b3, type: 3}
+    run:
+    - {fileID: 8300000, guid: 44737e645aa918043b3d8cab5d1511bc, type: 3}
+    - {fileID: 8300000, guid: 302595b93370c52408825d7fb07d09be, type: 3}
+    - {fileID: 8300000, guid: 2bb076cd89fe2a148a76da2a45c910e4, type: 3}
+    - {fileID: 8300000, guid: 0b8aed54efbbfa946af2f31d3d92f9cd, type: 3}
+    - {fileID: 8300000, guid: 16627ace4424d91498eb01bb4028a449, type: 3}
+    - {fileID: 8300000, guid: 32d4132b6bada6b48ac1474c5b84a1f5, type: 3}
+    land:
+    - {fileID: 8300000, guid: 3e10d68c7f7aa854694549c916e8ba46, type: 3}
+    - {fileID: 8300000, guid: baf90d315c62c1648ba2901ff92db065, type: 3}
+    - {fileID: 8300000, guid: 70bfbaaebebfb0d4ba87a5e9947d5ad3, type: 3}
+    jump:
+    - {fileID: 8300000, guid: 80d4ea7778bc3d9459d9fcea672afcee, type: 3}
+    - {fileID: 8300000, guid: 314755392aa072e4eb6fc3b02b791b72, type: 3}
+    stepGain: 1
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: 858d71b919232b748afd593d0dc094a7, type: 3}
+    - {fileID: 8300000, guid: 61777ff9995f0624988f1fac5fc06d04, type: 3}
+    - {fileID: 8300000, guid: 78b72ef097bb6ff43afa39557dddfc7f, type: 3}
+    - {fileID: 8300000, guid: d677338b541164847a0e31d66468acd2, type: 3}
+    impactVolume: 0.6
+  - surface: 4
+    walk:
+    - {fileID: 8300000, guid: 50ad27f2e46a7074e9864dbad1e7eade, type: 3}
+    - {fileID: 8300000, guid: c758d50866c38364395e6497487c1af3, type: 3}
+    - {fileID: 8300000, guid: 88836c252240bf148b51f31eaa40423b, type: 3}
+    - {fileID: 8300000, guid: 7b0242fe2eb831e4cbf3bada890a9dcd, type: 3}
+    - {fileID: 8300000, guid: 5110f81119d96ea47b2e9a45875c1156, type: 3}
+    - {fileID: 8300000, guid: 2ee7a4274d261bf43bb411f2eae2561c, type: 3}
+    run:
+    - {fileID: 8300000, guid: 03e0be3d4ce61d34da02d3d0a674d54a, type: 3}
+    - {fileID: 8300000, guid: bd2143d05a8cf734ea23012e5c3e4dbd, type: 3}
+    - {fileID: 8300000, guid: 5e1dbdb3454a3244d88f4178f8a08a08, type: 3}
+    - {fileID: 8300000, guid: 81ca12f276403d4429d50fcf4cf8629a, type: 3}
+    - {fileID: 8300000, guid: 80e0ad20812b5da4da809eb1976d38c6, type: 3}
+    - {fileID: 8300000, guid: 55a5a001ad9ac3b429adbbe18412b1f9, type: 3}
+    land:
+    - {fileID: 8300000, guid: 99c4a3774a894ff41a9f16f21aad34aa, type: 3}
+    - {fileID: 8300000, guid: 4d92b7b017bd31947a2785ee1aca7812, type: 3}
+    jump:
+    - {fileID: 8300000, guid: 89024d65ecc31884b8ff35b97efa8dcc, type: 3}
+    - {fileID: 8300000, guid: 156f78901fdf86e49ac90dd0c4a31ac5, type: 3}
+    stepGain: 1.5
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: e4a4d60dad83e6b48aad9365c02f2500, type: 3}
+    - {fileID: 8300000, guid: df2070df23f236e43bd21a8d8e0f2c32, type: 3}
+    impactVolume: 0.6
+  - surface: 5
+    walk:
+    - {fileID: 8300000, guid: 5e265270fb85126479eef52d8fce3b08, type: 3}
+    - {fileID: 8300000, guid: 3701a5fdf99882f40bc00eb9053eec92, type: 3}
+    - {fileID: 8300000, guid: 2f949b40b7283404099a802630fb2077, type: 3}
+    - {fileID: 8300000, guid: dfff2b3c7dfb43c419592789f0a6ab81, type: 3}
+    - {fileID: 8300000, guid: 812100e3982e56842adb6ba5be867b7a, type: 3}
+    - {fileID: 8300000, guid: 83c58d64f2e240c41b1f2c2885b253a6, type: 3}
+    run:
+    - {fileID: 8300000, guid: b25225c72201cd740b16b95b86d57940, type: 3}
+    - {fileID: 8300000, guid: 5e8e6e435e65fe146b588b8a9d2df461, type: 3}
+    - {fileID: 8300000, guid: 8900ae4b297a017448ddb78ea0c2d4da, type: 3}
+    - {fileID: 8300000, guid: be6f9c5983062b9488c5423a7e1fd1e0, type: 3}
+    - {fileID: 8300000, guid: 2244aa424da7d2f439f4c53fa73e8b53, type: 3}
+    - {fileID: 8300000, guid: 2c7ab9bda8ff6364ba31cc57a90a16d5, type: 3}
+    land:
+    - {fileID: 8300000, guid: 37cdbcb02c3324849ac457dfc5b1058e, type: 3}
+    - {fileID: 8300000, guid: 8a7a8ee0447e4b5469bce225745d9f42, type: 3}
+    - {fileID: 8300000, guid: 7e629da20f6fdee418e5e60ba9efc23c, type: 3}
+    jump:
+    - {fileID: 8300000, guid: df49938a1860650418b6d5654ed436be, type: 3}
+    - {fileID: 8300000, guid: d22035de002018b44bc76a915efcba10, type: 3}
+    stepGain: 1.6
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: 8b58d404874a68e4f8c33ea881c7a458, type: 3}
+    - {fileID: 8300000, guid: 5d233090e1c66cb479167a21509ddb37, type: 3}
+    - {fileID: 8300000, guid: 9f5d0b89d2e43264abbba923c397d754, type: 3}
+    - {fileID: 8300000, guid: cd936534adab0c7478da4944aeae2401, type: 3}
+    impactVolume: 0.6
+  - surface: 6
+    walk:
+    - {fileID: 8300000, guid: e3edc2a270af5c04886ab9c5fa4fced6, type: 3}
+    - {fileID: 8300000, guid: 59dcb693bbd385e49aa6fa7ffd2f0f9f, type: 3}
+    - {fileID: 8300000, guid: 64a3500e0328dba43a0bc91e55dcef3f, type: 3}
+    - {fileID: 8300000, guid: e702c6b7953d72f42a62778c969b44ce, type: 3}
+    - {fileID: 8300000, guid: c3a0d384acb5b9a4d8af0bee5d2820a6, type: 3}
+    - {fileID: 8300000, guid: 6af94a40fed40c44c82de5fb0fa561f2, type: 3}
+    run:
+    - {fileID: 8300000, guid: 33723cbe063127c4ca08b7f627760f1e, type: 3}
+    - {fileID: 8300000, guid: f2d112cd27f01be4da1fd1979addfb73, type: 3}
+    - {fileID: 8300000, guid: 19d07bb6bdfbaae43acf30893876bba4, type: 3}
+    - {fileID: 8300000, guid: 7ca101be9f1e036429aba094cd40b711, type: 3}
+    - {fileID: 8300000, guid: e97a8da4003210f41ab64be2f49d795e, type: 3}
+    - {fileID: 8300000, guid: 69ad51b0e53fa6e4d9e6db01c870f7fb, type: 3}
+    land:
+    - {fileID: 8300000, guid: 371c7554d1d165146a79898daa807134, type: 3}
+    - {fileID: 8300000, guid: efa8d9408cf5dd1469f24a64eabb7b0d, type: 3}
+    - {fileID: 8300000, guid: 09285afe64b606044b4bba58b6cced49, type: 3}
+    jump: []
+    stepGain: 1.4
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: aca66e6c3a4c02d47aca432409eee582, type: 3}
+    - {fileID: 8300000, guid: 3036a7da86cc9134a91bb11b29c92a84, type: 3}
+    - {fileID: 8300000, guid: 6d7e8a517e219ac4d97130264fb9f3a3, type: 3}
+    impactVolume: 0.6
+  - surface: 7
+    walk:
+    - {fileID: 8300000, guid: 1f0199a4c6005ec4abbb302f71bc036d, type: 3}
+    - {fileID: 8300000, guid: 53e2adf2ac488ef46bb2b4074de9e363, type: 3}
+    - {fileID: 8300000, guid: a03a96c5d1e99b4409ddd79098abd9ab, type: 3}
+    - {fileID: 8300000, guid: 7187dc81f98b8be4eb97bfc4dd9a5abf, type: 3}
+    - {fileID: 8300000, guid: e3cfcb32689b274419ac73380ea96888, type: 3}
+    - {fileID: 8300000, guid: 314d37dfb74502a4094b835d0e0d6c23, type: 3}
+    run:
+    - {fileID: 8300000, guid: ecd647025e0a3c04fbd5829fff509e09, type: 3}
+    - {fileID: 8300000, guid: 3bd1b93317b7a3a49b13011cdaa64d0b, type: 3}
+    - {fileID: 8300000, guid: 7b4b6eb734482064c8c1e5fd45d4d76c, type: 3}
+    - {fileID: 8300000, guid: fba95cafa5bba8649a7d269656e7317b, type: 3}
+    - {fileID: 8300000, guid: e924ff5d774024542830602ee674d9a9, type: 3}
+    - {fileID: 8300000, guid: 281c105661e5ee14b8e76523200338bd, type: 3}
+    land:
+    - {fileID: 8300000, guid: 3d8f480d252db9449b2f978284506f8e, type: 3}
+    - {fileID: 8300000, guid: 79e6e1370ee1ca747b469e68d0dcb0fe, type: 3}
+    - {fileID: 8300000, guid: b796f7e3b1a4d7344b7ee8d6c077a68f, type: 3}
+    jump:
+    - {fileID: 8300000, guid: 8420cf17e21d6354a98e6ef6d19dc9cc, type: 3}
+    - {fileID: 8300000, guid: e708389b7a8f64a46aa12d201c187b69, type: 3}
+    stepGain: 1.1
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: 7e54d9ee626a68f49909c9a6a05226ae, type: 3}
+    - {fileID: 8300000, guid: 79f31c5204ee2c2408f3733ed66b1cc9, type: 3}
+    - {fileID: 8300000, guid: 6deb22eb220d9ee4d83473ea8ac06c47, type: 3}
+    - {fileID: 8300000, guid: 69269460f792d1d4abe1097a8767b144, type: 3}
+    - {fileID: 8300000, guid: 401d47955ab26264ca3fdc23966d1f6a, type: 3}
+    - {fileID: 8300000, guid: 3f3650405c7c04445aa0cdee3469026d, type: 3}
+    - {fileID: 8300000, guid: 0af6526b7c8a42644be8701d00b16b6f, type: 3}
+    - {fileID: 8300000, guid: 23514d35a63c4094383982f07ab53d05, type: 3}
+    impactVolume: 0.6
+  - surface: 8
+    walk:
+    - {fileID: 8300000, guid: 557e96b16076cb84285c90941906b44c, type: 3}
+    - {fileID: 8300000, guid: 93b5a4dc803c25c48a325a38b5617c33, type: 3}
+    - {fileID: 8300000, guid: 752adf85de15e284ebf55d376e1f4276, type: 3}
+    - {fileID: 8300000, guid: 6fa9a250bffc6454a840a823ac5ae71d, type: 3}
+    - {fileID: 8300000, guid: 41b5781294b7da44ebaad3bd7be35926, type: 3}
+    - {fileID: 8300000, guid: 27c1afdeb55574a48831d6f430f1cbac, type: 3}
+    run:
+    - {fileID: 8300000, guid: 82b9e7907a6c3154b86a53c1be46ff71, type: 3}
+    - {fileID: 8300000, guid: f43edb311d1c4d74fa9b4b86c9157fa6, type: 3}
+    - {fileID: 8300000, guid: 9fa438d00f348394a8f0f6c053659a36, type: 3}
+    - {fileID: 8300000, guid: 1241db8d81c902d4db1bc5e06ba500b3, type: 3}
+    - {fileID: 8300000, guid: 524ca5d8ba6570f47a403855a9d2cf29, type: 3}
+    - {fileID: 8300000, guid: 6f1fa4fa8b3675843abe9345bbefffdd, type: 3}
+    land:
+    - {fileID: 8300000, guid: 9064dac268872fd48bf90e84554267ab, type: 3}
+    - {fileID: 8300000, guid: cff0e50a53df0a94299dc5ef1863ab62, type: 3}
+    - {fileID: 8300000, guid: e5f9c2116d87f5a46a40ce04919d2dcc, type: 3}
+    jump:
+    - {fileID: 8300000, guid: b120cc7d7055a284ea89422d100043e0, type: 3}
+    - {fileID: 8300000, guid: 64a62780b84db9645b00e69eb0621928, type: 3}
+    stepGain: 1.5
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: df2070df23f236e43bd21a8d8e0f2c32, type: 3}
+    - {fileID: 8300000, guid: aca66e6c3a4c02d47aca432409eee582, type: 3}
+    - {fileID: 8300000, guid: 3036a7da86cc9134a91bb11b29c92a84, type: 3}
+    - {fileID: 8300000, guid: 6d7e8a517e219ac4d97130264fb9f3a3, type: 3}
+    impactVolume: 0.6
+  - surface: 9
+    walk:
+    - {fileID: 8300000, guid: 05c42e498b8744744ad3fbf2055f3624, type: 3}
+    - {fileID: 8300000, guid: d82fc2cd4d9eb384ba34b3dc326990d9, type: 3}
+    - {fileID: 8300000, guid: 2c90e80473cc930448770f8a996062cb, type: 3}
+    - {fileID: 8300000, guid: 2efc5e4bb7b00ae4cbf739f7a1a4c3ff, type: 3}
+    - {fileID: 8300000, guid: 50dae6ac2eee7894fb8b48c192a50802, type: 3}
+    - {fileID: 8300000, guid: f80636348148ff84095ac896bff66d1c, type: 3}
+    run:
+    - {fileID: 8300000, guid: 6ed60d26e9b63494aa186a23d910cfe8, type: 3}
+    - {fileID: 8300000, guid: 2518f7ac3fb5c094eb7f3494547dca64, type: 3}
+    - {fileID: 8300000, guid: 6d8cbeae1cc5dcb40bd1064681211059, type: 3}
+    - {fileID: 8300000, guid: 1117ec3a4264b0a4998eda9efc588d34, type: 3}
+    - {fileID: 8300000, guid: 20018cf3e169edd4eab1801917df7e76, type: 3}
+    - {fileID: 8300000, guid: b96ae5c1b4d420f4d97df12df2b04c3b, type: 3}
+    land:
+    - {fileID: 8300000, guid: 1704430881abe874391385f39be8f965, type: 3}
+    - {fileID: 8300000, guid: 63e0175a58364a14d874cf6a4602923b, type: 3}
+    - {fileID: 8300000, guid: a61b7ab6f7e2e02448092c5fd131df52, type: 3}
+    jump:
+    - {fileID: 8300000, guid: 98c4e3843c58f504997fa8ff4ac446a0, type: 3}
+    - {fileID: 8300000, guid: 16eb595cb84df9743b43927e6e11f487, type: 3}
+    stepGain: 1.4
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: df2070df23f236e43bd21a8d8e0f2c32, type: 3}
+    - {fileID: 8300000, guid: aca66e6c3a4c02d47aca432409eee582, type: 3}
+    - {fileID: 8300000, guid: 3036a7da86cc9134a91bb11b29c92a84, type: 3}
+    - {fileID: 8300000, guid: 6d7e8a517e219ac4d97130264fb9f3a3, type: 3}
+    impactVolume: 0.6
+  - surface: 10
+    walk:
+    - {fileID: 8300000, guid: b993df4a93c1d304ab19d8b2eb88c9a5, type: 3}
+    - {fileID: 8300000, guid: 5c9bdbce37b06a24fa6ea793bcfd1907, type: 3}
+    - {fileID: 8300000, guid: 0909de896e9029541b92ae05fe15e4b6, type: 3}
+    - {fileID: 8300000, guid: 6ad0cf00f050bee41a2dee098475dc78, type: 3}
+    - {fileID: 8300000, guid: 7ca5a9710db4327439c9f8cb8204615e, type: 3}
+    - {fileID: 8300000, guid: 14ae706fef2303e4cb71112dbd5d250b, type: 3}
+    run:
+    - {fileID: 8300000, guid: ffa5441258224694690169f4bd95b969, type: 3}
+    - {fileID: 8300000, guid: 5a5fe2a543e35ef44980fcf5ac79551a, type: 3}
+    - {fileID: 8300000, guid: 062aac8f0463d7945a5a16732efbea51, type: 3}
+    - {fileID: 8300000, guid: e331a9e83f5b77e49bd9efba1b2c2fd9, type: 3}
+    - {fileID: 8300000, guid: 8c2c6c300bd8fc441878f426377bec64, type: 3}
+    - {fileID: 8300000, guid: f8e559768bed7ed4680ab0449da7ec3a, type: 3}
+    land:
+    - {fileID: 8300000, guid: 304f2bf2228cba94e91cd22803e54bcf, type: 3}
+    - {fileID: 8300000, guid: c86476186f357d44eb470d68a2986520, type: 3}
+    - {fileID: 8300000, guid: f65b8caedf0c89b4c9f6ea1408f5e362, type: 3}
+    jump:
+    - {fileID: 8300000, guid: f42760acdd77d6c459020ab0f9db4f30, type: 3}
+    - {fileID: 8300000, guid: db2281b9de1863f409d62f9edf69c6cf, type: 3}
+    stepGain: 1.7
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: 401d47955ab26264ca3fdc23966d1f6a, type: 3}
+    - {fileID: 8300000, guid: 3f3650405c7c04445aa0cdee3469026d, type: 3}
+    - {fileID: 8300000, guid: 0af6526b7c8a42644be8701d00b16b6f, type: 3}
+    - {fileID: 8300000, guid: 23514d35a63c4094383982f07ab53d05, type: 3}
+    - {fileID: 8300000, guid: b9f95dd3112202f42bd19b9518d73e67, type: 3}
+    - {fileID: 8300000, guid: 73876f1ffcd966c46b0ff3d3c6b6d7f4, type: 3}
+    - {fileID: 8300000, guid: 58a2efd1cee8c61469b08ada84475ba5, type: 3}
+    - {fileID: 8300000, guid: 78b72ef097bb6ff43afa39557dddfc7f, type: 3}
+    - {fileID: 8300000, guid: d677338b541164847a0e31d66468acd2, type: 3}
+    impactVolume: 0.6
+  - surface: 11
+    walk:
+    - {fileID: 8300000, guid: adf4e7fa93007bd49937217a0922f285, type: 3}
+    - {fileID: 8300000, guid: b9a5f4a46006d6f429a02ea0fadc4809, type: 3}
+    - {fileID: 8300000, guid: 6755e20b5c79018438c8aed7439dcfed, type: 3}
+    - {fileID: 8300000, guid: caf48be4d869fe24f85866b95cdbe017, type: 3}
+    - {fileID: 8300000, guid: a843d0038d0930149b2a4a6002937a10, type: 3}
+    - {fileID: 8300000, guid: eb25cc7f1bf9dbb43aa0833fe823843e, type: 3}
+    run:
+    - {fileID: 8300000, guid: 3529918bd1dd74644ba7748b90343695, type: 3}
+    - {fileID: 8300000, guid: 5cb5fe43bdf748744a0458fdffed8e70, type: 3}
+    - {fileID: 8300000, guid: 5ca9e0641870f9341a75bcbda5787159, type: 3}
+    - {fileID: 8300000, guid: 843ca7d8bd153734daf10be927b430ad, type: 3}
+    - {fileID: 8300000, guid: 695be21ef056df946b1746e149dc9cf5, type: 3}
+    land:
+    - {fileID: 8300000, guid: 95d02f840e928ec4d82968ab45d49e15, type: 3}
+    - {fileID: 8300000, guid: 15022a33ccea24f45aa7071adf3ba492, type: 3}
+    - {fileID: 8300000, guid: 15af46f10b0129a499d31b23666943f9, type: 3}
+    jump:
+    - {fileID: 8300000, guid: 95d02f840e928ec4d82968ab45d49e15, type: 3}
+    - {fileID: 8300000, guid: 15022a33ccea24f45aa7071adf3ba492, type: 3}
+    stepGain: 1.3
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: df2070df23f236e43bd21a8d8e0f2c32, type: 3}
+    - {fileID: 8300000, guid: aca66e6c3a4c02d47aca432409eee582, type: 3}
+    - {fileID: 8300000, guid: 3036a7da86cc9134a91bb11b29c92a84, type: 3}
+    - {fileID: 8300000, guid: 6d7e8a517e219ac4d97130264fb9f3a3, type: 3}
+    impactVolume: 0.6
+  - surface: 12
+    walk:
+    - {fileID: 8300000, guid: 8e001351cd7065543a068386cde4c960, type: 3}
+    - {fileID: 8300000, guid: c41fb169b2991c247a5466e00faa6639, type: 3}
+    - {fileID: 8300000, guid: 76c66b3ae15685a45a334b0628d1edd1, type: 3}
+    - {fileID: 8300000, guid: cb9aa4db4b3a12147bf2fe3d88fee270, type: 3}
+    - {fileID: 8300000, guid: 2e832dbb2c7c9ba4e97fd3005fe850b7, type: 3}
+    - {fileID: 8300000, guid: 3af6e561e364a274aa306461461c386b, type: 3}
+    run:
+    - {fileID: 8300000, guid: 505a015d5525e0442ae4a62d5bac304d, type: 3}
+    - {fileID: 8300000, guid: 7ffe843b3b9c8d14792d912d39646105, type: 3}
+    - {fileID: 8300000, guid: 2802b1a72217c464ea0171ad67e835f7, type: 3}
+    - {fileID: 8300000, guid: 88da42c7018c0fa41870ccf17d13da9c, type: 3}
+    - {fileID: 8300000, guid: 8b4e405a508185e428652ccc26469d53, type: 3}
+    - {fileID: 8300000, guid: cee4ef3ef0fd155409f7b5a5162cece8, type: 3}
+    land:
+    - {fileID: 8300000, guid: bb5ec83ccc5c69f43b31f100278bff91, type: 3}
+    - {fileID: 8300000, guid: 623ad07c146cedd4db6b902fd1612618, type: 3}
+    jump:
+    - {fileID: 8300000, guid: 7d22997c3222c124d91d351ddc1c6ee4, type: 3}
+    - {fileID: 8300000, guid: fcbaf164018fc614a9729400cf40f9de, type: 3}
+    stepGain: 1.2
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: 1e6992cafd3150e4597ceda484a7663e, type: 3}
+    - {fileID: 8300000, guid: 068195e9a1dd1644b88dce9d944c28f8, type: 3}
+    - {fileID: 8300000, guid: 1149f40febe72fc48a61f3db53323db0, type: 3}
+    - {fileID: 8300000, guid: a2cccbfe0072e1a49a697ccbb489d910, type: 3}
+    - {fileID: 8300000, guid: 458da43569c66ff43a289d18d4dfe396, type: 3}
+    impactVolume: 0.6
+  - surface: 13
+    walk:
+    - {fileID: 8300000, guid: b993df4a93c1d304ab19d8b2eb88c9a5, type: 3}
+    - {fileID: 8300000, guid: 5c9bdbce37b06a24fa6ea793bcfd1907, type: 3}
+    - {fileID: 8300000, guid: 0909de896e9029541b92ae05fe15e4b6, type: 3}
+    - {fileID: 8300000, guid: 6ad0cf00f050bee41a2dee098475dc78, type: 3}
+    - {fileID: 8300000, guid: 7ca5a9710db4327439c9f8cb8204615e, type: 3}
+    - {fileID: 8300000, guid: 14ae706fef2303e4cb71112dbd5d250b, type: 3}
+    run:
+    - {fileID: 8300000, guid: ffa5441258224694690169f4bd95b969, type: 3}
+    - {fileID: 8300000, guid: 5a5fe2a543e35ef44980fcf5ac79551a, type: 3}
+    - {fileID: 8300000, guid: 062aac8f0463d7945a5a16732efbea51, type: 3}
+    - {fileID: 8300000, guid: e331a9e83f5b77e49bd9efba1b2c2fd9, type: 3}
+    - {fileID: 8300000, guid: 8c2c6c300bd8fc441878f426377bec64, type: 3}
+    - {fileID: 8300000, guid: f8e559768bed7ed4680ab0449da7ec3a, type: 3}
+    land:
+    - {fileID: 8300000, guid: 304f2bf2228cba94e91cd22803e54bcf, type: 3}
+    - {fileID: 8300000, guid: c86476186f357d44eb470d68a2986520, type: 3}
+    - {fileID: 8300000, guid: f65b8caedf0c89b4c9f6ea1408f5e362, type: 3}
+    jump:
+    - {fileID: 8300000, guid: f42760acdd77d6c459020ab0f9db4f30, type: 3}
+    - {fileID: 8300000, guid: db2281b9de1863f409d62f9edf69c6cf, type: 3}
+    stepGain: 1.7
+    landGain: 1.2
+    impacts:
+    - {fileID: 8300000, guid: 7e54d9ee626a68f49909c9a6a05226ae, type: 3}
+    - {fileID: 8300000, guid: 79f31c5204ee2c2408f3733ed66b1cc9, type: 3}
+    - {fileID: 8300000, guid: 6deb22eb220d9ee4d83473ea8ac06c47, type: 3}
+    - {fileID: 8300000, guid: 69269460f792d1d4abe1097a8767b144, type: 3}
+    - {fileID: 8300000, guid: 401d47955ab26264ca3fdc23966d1f6a, type: 3}
+    - {fileID: 8300000, guid: 3f3650405c7c04445aa0cdee3469026d, type: 3}
+    - {fileID: 8300000, guid: 0af6526b7c8a42644be8701d00b16b6f, type: 3}
+    - {fileID: 8300000, guid: 23514d35a63c4094383982f07ab53d05, type: 3}
+    - {fileID: 8300000, guid: 78b72ef097bb6ff43afa39557dddfc7f, type: 3}
+    - {fileID: 8300000, guid: d677338b541164847a0e31d66468acd2, type: 3}
+    impactVolume: 0.6
+  - surface: 14
+    walk: []
+    run: []
+    land: []
+    jump: []
+    stepGain: 1
+    landGain: 1
+    impacts:
+    - {fileID: 8300000, guid: 401d47955ab26264ca3fdc23966d1f6a, type: 3}
+    - {fileID: 8300000, guid: 3f3650405c7c04445aa0cdee3469026d, type: 3}
+    - {fileID: 8300000, guid: 0af6526b7c8a42644be8701d00b16b6f, type: 3}
+    - {fileID: 8300000, guid: 23514d35a63c4094383982f07ab53d05, type: 3}
+    - {fileID: 8300000, guid: aca66e6c3a4c02d47aca432409eee582, type: 3}
+    - {fileID: 8300000, guid: 3036a7da86cc9134a91bb11b29c92a84, type: 3}
+    - {fileID: 8300000, guid: 6d7e8a517e219ac4d97130264fb9f3a3, type: 3}
+    impactVolume: 0.52
+  - surface: 15
+    walk: []
+    run: []
+    land: []
+    jump: []
+    stepGain: 1
+    landGain: 1
+    impacts:
+    - {fileID: 8300000, guid: a4be7ce821c09684fbbf4b5c4ae587a8, type: 3}
+    - {fileID: 8300000, guid: 03f25ec4d6a3e7748a5cd5f28641f9a9, type: 3}
+    - {fileID: 8300000, guid: d2bca8ed57d36f74da1269e5c60ba549, type: 3}
+    - {fileID: 8300000, guid: 4a6b3b6b6e9095a4fbd21d33eda7ff1d, type: 3}
+    impactVolume: 0.62
+  - surface: 16
+    walk: []
+    run: []
+    land: []
+    jump: []
+    stepGain: 1
+    landGain: 1
+    impacts:
+    - {fileID: 8300000, guid: 806d73e802c43ad448e9bee38ac19a3e, type: 3}
+    - {fileID: 8300000, guid: 6fad1b248308d0e499a8dca5f29e4ff5, type: 3}
+    - {fileID: 8300000, guid: 31adecff81af0ed49a339f7d59a7ff58, type: 3}
+    - {fileID: 8300000, guid: 36387ba55cf74dc408f93e002ee92653, type: 3}
+    - {fileID: 8300000, guid: 57967cab1a05e5b4697bb1ffcc1a0c23, type: 3}
+    - {fileID: 8300000, guid: 429f947b0e5af1b49a4c6bdacfd9c9c5, type: 3}
+    impactVolume: 0.58
+  - surface: 17
+    walk: []
+    run: []
+    land: []
+    jump: []
+    stepGain: 1
+    landGain: 1
+    impacts:
+    - {fileID: 8300000, guid: 112019ee0a03075428da167514cfa7e1, type: 3}
+    - {fileID: 8300000, guid: 092421caa0ee1e04791490c6d12ecc18, type: 3}
+    - {fileID: 8300000, guid: e9a37b22801ec9b43b3371e03b72d55e, type: 3}
+    impactVolume: 0.55

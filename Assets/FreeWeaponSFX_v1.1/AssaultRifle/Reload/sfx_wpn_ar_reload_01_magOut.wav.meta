@@ -1,0 +1,30 @@
+fileFormatVersion: 2
+guid: 08edb2bef8ffb1f4a8de1858af2f36fb
+AssetOrigin:
+  serializedVersion: 1
+  productId: 388474
+  packageName: Free Weapon Sound Effects
+  packageVersion: 1.1.0
+  assetPath: Assets/FreeWeaponSFX_v1.1/AssaultRifle/Reload/sfx_wpn_ar_reload_01_magOut.wav
+  uploadId: 1004276
+AudioImporter:
+  externalObjects: {}
+  serializedVersion: 8
+  defaultSettings:
+    serializedVersion: 2
+    loadType: 0
+    sampleRateSetting: 0
+    sampleRateOverride: 44100
+    compressionFormat: 1
+    quality: 1
+    conversionMode: 0
+    preloadAudioData: 1
+  platformSettingOverrides: {}
+  forceToMono: 0
+  normalize: 1
+  loadInBackground: 0
+  ambisonic: 0
+  3D: 1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

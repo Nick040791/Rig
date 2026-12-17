@@ -1,9 +1,12 @@
-using UnityEngine;
+using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 
-/// Drives Nicholas's tactical upper-body kinematics, leaning, aim-walk turn footwork,
-/// parallax-safe 1P/3P sight alignment (never twists sideways/backward at walls),
-/// second-order spring recoil, and calibrated two-bone arm + finger grips.
+/// Drives Nicholas's tactical biomechanics:
+/// - Scapulohumeral clavicle solver (prevents left/right shoulder collapse, hood pinch & backward fold)
+/// - Twist-regulated analytical two-bone arm + forearm pronation + finger grip IK
+/// - Crouch, 8-way crouch walk, and Low/High Cover weapon tuck & corner/pop-up peek transitions
+/// - Grounded foot/ankle IK, lean weight transfer, landing compression spring & multi-zone hit flinch
 [DefaultExecutionOrder(10)]
 public class TacticalCharacterAnimation : MonoBehaviour
 {
@@ -11,25 +14,38 @@ public class TacticalCharacterAnimation : MonoBehaviour
     public static readonly Quaternion LeftHandFromCanonical = Quaternion.LookRotation(Vector3.left, Vector3.forward);
 
     [Header("Blending & Spring Recoil")]
-    public float aimBlendSpeed = 8.0f;
+    public float aimBlendSpeed = 9.0f;
     public float recoilPitch = 2.2f;
     public float recoilBack = 0.020f;
 
     [Header("Upper-Body Biomechanics")]
-    public float maxLeanSpineAngle = 18f;
+    public float maxLeanSpineAngle = 21f;
     public float swayStrength = 0.004f;
-    public float maxSwayDegrees = 1.2f;
+    public float maxSwayDegrees = 1.35f;
     public float max3PParallaxDegrees = 4.0f;
     [Tooltip("Natural hip yaw left uncorrected before the upper body is stabilized.")]
     public float hipTwistDeadzone = 2f;
     [Tooltip("How strongly ADS and first person cancel directional hip twist from strafe clips.")]
     public float hipTwistStabilization = 1f;
     [Tooltip("Hip-fire amount of pelvis stabilization; keeps the torso from following strafe clips.")]
-    public float hipFireStabilization = 1.0f;
+    public float hipFireStabilization = 0.85f;
 
-    [Header("Third-Person Prototype")]
-    [Tooltip("Use the authored right-hand weapon pose for hip fire instead of forcing the weapon into a camera-relative position.")]
-    public bool animationDrivenHip = true;
+    [Header("AAA Spine Fluidity")]
+    [Tooltip("Overall multiplier for subtle idle weight shift, thoracic breathing, and turn-lag inertia.")]
+    [Range(0f, 1.5f)] public float spineFluidity = 0.85f;
+    [Tooltip("How much the lumbar/thoracic spine counter-levels pelvis & clip side-to-side tilt so shoulders glide smoothly instead of swaying rigidly.")]
+    [Range(0f, 1f)] public float torsoRollStabilization = 0.88f;
+    [Tooltip("How much the lower/mid spine trails behind fast yaw turns before catching up.")]
+    public float turnLagStrength = 0.045f;
+
+    [Header("Aim-Run Spine Stabilization")]
+    [Tooltip("When aiming and moving faster than this speed, torso wobble is damped so the upper body stays steady.")]
+    public float aimRunStabilizeSpeed = 1.5f;
+    [Range(0f, 1f)] public float aimRunStability = 0.35f;   // 1 = fully locked torso, 0 = no damping
+
+    [Header("Third-Person Weapon Hold")]
+    [Tooltip("Blend authored weapon ready pose with stabilized chest-pocket geometry at hip.")]
+    public bool animationDrivenHip = false;
     [Range(0f, 1f)] public float hipSupportIk = 1.0f;
 
     [Header("Turn In Place")]
@@ -38,22 +54,67 @@ public class TacticalCharacterAnimation : MonoBehaviour
     public float turnFootForward = 0.05f;
     public float turnCadence = 4.6f;
 
-    [Header("Procedural Motion")]
-    public float accelerationLean = 0.35f;
-    public float accelerationHipShift = 0.002f;
+    [Header("Procedural Motion & Grounding")]
+    public float accelerationLean = 0.42f;
+    public float accelerationHipShift = 0.0025f;
+    public float turnBankStrength = 0.018f;
     public float weaponSwitchTime = 0.25f;
     public float weaponSwitchDip = 0.18f;
+    [Range(0f, 1f)] public float footIkWeight = 0.85f;
 
     Animator anim;
     PlayerCombat combat;
     PlayerMotor motor;
     OverShoulderCamera ots;
     FootstepReceiver footsteps;
+    readonly HashSet<string> validParams = new HashSet<string>();
 
     Transform hips, spine, chest, upperChest, neck, head;
-    Transform rightUpper, rightLower, rightHand;
-    Transform leftUpper, leftLower, leftHand;
+    Transform leftShoulder, rightShoulder;
+    Transform rightUpper, rightLower, rightHand, rightLowerTwist;
+    Transform leftUpper, leftLower, leftHand, leftLowerTwist;
+    Transform leftUpperLeg, leftLowerLeg, leftFoot;
+    Transform rightUpperLeg, rightLowerLeg, rightFoot;
     Transform rightThumb1, rightThumb2, leftThumb1, leftThumb2;
+
+    struct FingerBoneData
+    {
+        public Transform bone;
+        public Quaternion restLocalRot;
+        public Vector3 curlAxisLocal;
+        public Vector3 splayAxisLocal;
+    }
+
+    // 5 fingers x 3 phalanges (0=Thumb, 1=Index, 2=Middle, 3=Ring, 4=Pinky; 0=Prox, 1=Inter, 2=Dist)
+    readonly FingerBoneData[,] rightFingers = new FingerBoneData[5, 3];
+    readonly FingerBoneData[,] leftFingers = new FingerBoneData[5, 3];
+    readonly List<(Transform bone, Quaternion restLocalRot)> metacarpalLocks = new List<(Transform, Quaternion)>();
+    bool fingerRigResolved;
+
+    Quaternion activeHandMountFix = HandMountFix;
+    Quaternion activeLeftHandFromCanonical = LeftHandFromCanonical;
+    Vector3 hipsForwardLocal = Vector3.forward;
+    Vector3 rightUpperDorsalLocal = Vector3.forward;
+    Vector3 leftUpperDorsalLocal = Vector3.forward;
+    Vector3 rightLowerDorsalLocal = Vector3.forward;
+    Vector3 leftLowerDorsalLocal = Vector3.forward;
+    Vector3 rightHandDorsalLocal = Vector3.forward;
+    Vector3 leftHandDorsalLocal = Vector3.forward;
+    bool handMountCalibrated;
+
+    SkinnedMeshRenderer bodyMeshRenderer;
+    int bsBlinkL = -1, bsBlinkR = -1, bsSquintL = -1, bsSquintR = -1;
+    int bsBrowDownL = -1, bsBrowDownR = -1, bsBrowInnerUp = -1;
+    int bsJawOpen = -1, bsFrownL = -1, bsFrownR = -1, bsPressL = -1, bsPressR = -1;
+    float nextBlinkAt = 2.4f;
+    float blinkTimer = -1f;
+
+    Quaternion leftShoulderRestInChest = Quaternion.identity;
+    Quaternion rightShoulderRestInChest = Quaternion.identity;
+    float leftShoulderRestY = 0.124f;
+    float rightShoulderRestY = 0.124f;
+    bool shoulderRestCaptured;
+
     SkinnedMeshRenderer firstPersonArms;
     bool armsSetupAttempted;
 
@@ -61,12 +122,23 @@ public class TacticalCharacterAnimation : MonoBehaviour
     float recoil, recoilVel;
     float ikWeight = 1f;
     float sprintBlend;
+    float coverTuckBlend;
+    float combatReadyTimer;
     float gaitPhase;
     float nextStepPhase = Mathf.PI;
     float swayYaw, swayPitch;
+    float smoothTurnBank;
+    float smoothYawLag;
+    float smoothWalkBlend;
+    float smoothPelvisCorr;
+
+    // Landing compression second-order spring
+    float landDisp, landVel;
+
+    // Hit & death reaction springs
     bool dead;
     Vector3 hitDirection = Vector3.forward;
-    float hitFlinch;
+    float hitFlinch, hitFlinchVel;
     HitZone hitZone;
     Vector3 deathDirection = Vector3.forward;
     HitZone deathZone;
@@ -74,6 +146,14 @@ public class TacticalCharacterAnimation : MonoBehaviour
     int lastWeapon = -1;
     float weaponSwitch = 1f;
     float nextFireAnim;
+
+    [Header("Firing Reaction")]
+    [Tooltip("Minimum seconds between body flinches from weapon discharge. Auto-fire only flinches on the first shot of a burst.")]
+    public float flinchBurstCooldown = 0.15f;
+    float lastFlinchTime = -10f;
+
+    // Smoothed foot IK offsets
+    float leftFootOffset, rightFootOffset;
 
     public float AimBlend => aim;
     public float Recoil => recoil;
@@ -86,8 +166,24 @@ public class TacticalCharacterAnimation : MonoBehaviour
         combat = GetComponentInParent<PlayerCombat>();
         motor = GetComponentInParent<PlayerMotor>();
         footsteps = GetComponent<FootstepReceiver>();
+        CacheAnimatorParameters();
         ResolveBones();
         EnsureFirstPersonArms();
+    }
+
+    void CacheAnimatorParameters()
+    {
+        validParams.Clear();
+        if (anim == null || anim.runtimeAnimatorController == null) return;
+        foreach (var p in anim.parameters)
+            validParams.Add(p.name);
+    }
+
+    bool HasParam(string name)
+    {
+        if (validParams.Count == 0 && anim != null && anim.runtimeAnimatorController != null)
+            CacheAnimatorParameters();
+        return validParams.Contains(name);
     }
 
     void EnsureFirstPersonArms()
@@ -129,6 +225,23 @@ public class TacticalCharacterAnimation : MonoBehaviour
         firstPersonArms.enabled = false;
     }
 
+    /// Sets the first-person arms fade weight (0 = fully visible, 1 = fully faded).
+    /// Used when the camera is close to a wall to prevent arms from clipping into geometry.
+    public void SetFirstPersonArmFade(float fadeWeight)
+    {
+        if (firstPersonArms == null) return;
+        fadeWeight = Mathf.Clamp01(fadeWeight);
+        var mats = firstPersonArms.materials;
+        for (int i = 0; i < mats.Length; i++)
+        {
+            if (mats[i] == null) continue;
+            Color c = mats[i].color;
+            c.a = 1f - fadeWeight;
+            mats[i].color = c;
+        }
+        firstPersonArms.enabled = fadeWeight < 0.999f;
+    }
+
     void ResolveBones()
     {
         if (anim == null || anim.avatar == null) return;
@@ -139,6 +252,9 @@ public class TacticalCharacterAnimation : MonoBehaviour
         neck = anim.GetBoneTransform(HumanBodyBones.Neck);
         head = anim.GetBoneTransform(HumanBodyBones.Head);
 
+        leftShoulder = anim.GetBoneTransform(HumanBodyBones.LeftShoulder);
+        rightShoulder = anim.GetBoneTransform(HumanBodyBones.RightShoulder);
+
         rightUpper = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
         rightLower = anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
         rightHand = anim.GetBoneTransform(HumanBodyBones.RightHand);
@@ -147,28 +263,196 @@ public class TacticalCharacterAnimation : MonoBehaviour
         leftLower = anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
         leftHand = anim.GetBoneTransform(HumanBodyBones.LeftHand);
 
+        leftUpperLeg = anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+        leftLowerLeg = anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+        leftFoot = anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+
+        rightUpperLeg = anim.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+        rightLowerLeg = anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+        rightFoot = anim.GetBoneTransform(HumanBodyBones.RightFoot);
+
         rightThumb1 = anim.GetBoneTransform(HumanBodyBones.RightThumbProximal);
         rightThumb2 = anim.GetBoneTransform(HumanBodyBones.RightThumbIntermediate);
         leftThumb1 = anim.GetBoneTransform(HumanBodyBones.LeftThumbProximal);
         leftThumb2 = anim.GetBoneTransform(HumanBodyBones.LeftThumbIntermediate);
+
+        // Resolve Optimal 3D Studio forearm twist bones if present (zero candy-wrapper wrist deformation)
+        if (rightLower != null)
+            rightLowerTwist = rightLower.Find("lowerarm_twist_r");
+        if (leftLower != null)
+            leftLowerTwist = leftLower.Find("lowerarm_twist_l");
+
+        // Calibrate hand mount quaternions dynamically for Optimal 3D Studio's 88-bone rig (`hand_r`/`hand_l`)
+        if (!handMountCalibrated && rightHand != null && leftHand != null)
+        {
+            if (hips != null)
+                hipsForwardLocal = hips.InverseTransformDirection(transform.forward).normalized;
+            if (rightHand.name == "hand_r")
+            {
+                Quaternion invRoot = Quaternion.Inverse(transform.rotation);
+                Quaternion restR = invRoot * rightHand.rotation;
+                Quaternion restL = invRoot * leftHand.rotation;
+                Quaternion canonR = Quaternion.LookRotation(Vector3.right, Vector3.forward);
+                Quaternion canonL = Quaternion.LookRotation(Vector3.left, Vector3.forward);
+                activeHandMountFix = Quaternion.Inverse(restR) * canonR;
+                activeLeftHandFromCanonical = Quaternion.Inverse(canonL) * restL;
+                // Capture true T-pose dorsal (+Y up) local axes so humerus & forearm twist stays 0-error anatomical
+                Vector3 upRef = transform.up;
+                if (rightUpper != null) rightUpperDorsalLocal = rightUpper.InverseTransformDirection(upRef).normalized;
+                if (leftUpper != null) leftUpperDorsalLocal = leftUpper.InverseTransformDirection(upRef).normalized;
+                if (rightLower != null) rightLowerDorsalLocal = rightLower.InverseTransformDirection(upRef).normalized;
+                if (leftLower != null) leftLowerDorsalLocal = leftLower.InverseTransformDirection(upRef).normalized;
+                rightHandDorsalLocal = rightHand.InverseTransformDirection(upRef).normalized;
+                leftHandDorsalLocal = leftHand.InverseTransformDirection(upRef).normalized;
+            }
+            else
+            {
+                activeHandMountFix = HandMountFix;
+                activeLeftHandFromCanonical = LeftHandFromCanonical;
+            }
+            handMountCalibrated = true;
+        }
+
+        // Cache 52 Apple ARKit facial blendshape indices on Nicholas_Mesh
+        bodyMeshRenderer = GetComponentsInChildren<SkinnedMeshRenderer>(true)
+            .FirstOrDefault(r => r.name == "Nicholas_Mesh" && r.sharedMesh != null && r.sharedMesh.blendShapeCount > 0)
+            ?? GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                .FirstOrDefault(r => r.sharedMesh != null && r.sharedMesh.blendShapeCount > 0);
+        if (bodyMeshRenderer != null && bodyMeshRenderer.sharedMesh != null)
+        {
+            var m = bodyMeshRenderer.sharedMesh;
+            bsBlinkL = m.GetBlendShapeIndex("eyeBlinkLeft");
+            bsBlinkR = m.GetBlendShapeIndex("eyeBlinkRight");
+            bsSquintL = m.GetBlendShapeIndex("eyeSquintLeft");
+            bsSquintR = m.GetBlendShapeIndex("eyeSquintRight");
+            bsBrowDownL = m.GetBlendShapeIndex("browDownLeft");
+            bsBrowDownR = m.GetBlendShapeIndex("browDownRight");
+            bsBrowInnerUp = m.GetBlendShapeIndex("browInnerUp");
+            bsJawOpen = m.GetBlendShapeIndex("jawOpen");
+            bsFrownL = m.GetBlendShapeIndex("mouthFrownLeft");
+            bsFrownR = m.GetBlendShapeIndex("mouthFrownRight");
+            bsPressL = m.GetBlendShapeIndex("mouthPressLeft");
+            bsPressR = m.GetBlendShapeIndex("mouthPressRight");
+            nextBlinkAt = Time.time + UnityEngine.Random.Range(1.8f, 4.2f);
+        }
+
+        if (!shoulderRestCaptured && upperChest != null && leftShoulder != null && rightShoulder != null)
+        {
+            leftShoulderRestInChest = Quaternion.Inverse(upperChest.rotation) * leftShoulder.rotation;
+            rightShoulderRestInChest = Quaternion.Inverse(upperChest.rotation) * rightShoulder.rotation;
+            if (leftUpper != null) leftShoulderRestY = upperChest.InverseTransformPoint(leftUpper.position).y;
+            if (rightUpper != null) rightShoulderRestY = upperChest.InverseTransformPoint(rightUpper.position).y;
+            shoulderRestCaptured = true;
+        }
+
+        if (!fingerRigResolved && rightHand != null && leftHand != null)
+        {
+            ResolveFingerRig();
+            fingerRigResolved = true;
+        }
+    }
+
+    void ResolveFingerRig()
+    {
+        metacarpalLocks.Clear();
+        string[] metaNames = {
+            "index_metacarpal_r", "middle_metacarpal_r", "ring_metacarpal_r", "pinky_metacarpal_r",
+            "index_metacarpal_l", "middle_metacarpal_l", "ring_metacarpal_l", "pinky_metacarpal_l"
+        };
+        foreach (var tr in GetComponentsInChildren<Transform>(true))
+        {
+            for (int m = 0; m < metaNames.Length; m++)
+            {
+                if (tr.name == metaNames[m])
+                {
+                    metacarpalLocks.Add((tr, tr.localRotation));
+                    break;
+                }
+            }
+        }
+
+        HumanBodyBones[,] rMap = {
+            { HumanBodyBones.RightThumbProximal,  HumanBodyBones.RightThumbIntermediate,  HumanBodyBones.RightThumbDistal },
+            { HumanBodyBones.RightIndexProximal,  HumanBodyBones.RightIndexIntermediate,  HumanBodyBones.RightIndexDistal },
+            { HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal },
+            { HumanBodyBones.RightRingProximal,   HumanBodyBones.RightRingIntermediate,   HumanBodyBones.RightRingDistal },
+            { HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal },
+        };
+        HumanBodyBones[,] lMap = {
+            { HumanBodyBones.LeftThumbProximal,  HumanBodyBones.LeftThumbIntermediate,  HumanBodyBones.LeftThumbDistal },
+            { HumanBodyBones.LeftIndexProximal,  HumanBodyBones.LeftIndexIntermediate,  HumanBodyBones.LeftIndexDistal },
+            { HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftMiddleIntermediate, HumanBodyBones.LeftMiddleDistal },
+            { HumanBodyBones.LeftRingProximal,   HumanBodyBones.LeftRingIntermediate,   HumanBodyBones.LeftRingDistal },
+            { HumanBodyBones.LeftLittleProximal, HumanBodyBones.LeftLittleIntermediate, HumanBodyBones.LeftLittleDistal },
+        };
+
+        void CaptureHand(HumanBodyBones[,] map, FingerBoneData[,] dst, Vector3 fallbackOutWorld)
+        {
+            for (int f = 0; f < 5; f++)
+            {
+                for (int j = 0; j < 3; j++)
+                {
+                    Transform b = anim.GetBoneTransform(map[f, j]);
+                    if (b == null) continue;
+                    Transform next = (j < 2) ? anim.GetBoneTransform(map[f, j + 1]) : (b.childCount > 0 ? b.GetChild(0) : null);
+                    Vector3 dirW = (next != null && (next.position - b.position).sqrMagnitude > 1e-6f)
+                        ? (next.position - b.position).normalized
+                        : fallbackOutWorld;
+                    // In T-pose palm faces -transform.up, so Cross(dirW, -transform.up) gives exact positive palmar curl axis!
+                    Vector3 palmDown = -transform.up;
+                    Vector3 curlW = Vector3.Cross(dirW, palmDown);
+                    if (curlW.sqrMagnitude < 1e-5f) curlW = transform.forward;
+                    curlW.Normalize();
+                    dst[f, j] = new FingerBoneData
+                    {
+                        bone = b,
+                        restLocalRot = b.localRotation,
+                        curlAxisLocal = b.InverseTransformDirection(curlW).normalized,
+                        splayAxisLocal = b.InverseTransformDirection(palmDown).normalized,
+                    };
+                }
+            }
+        }
+
+        CaptureHand(rMap, rightFingers, transform.right);
+        CaptureHand(lMap, leftFingers, -transform.right);
     }
 
     public void Fire()
     {
         if (dead || anim == null) return;
+        combatReadyTimer = 3.5f;
         if (Time.time >= nextFireAnim)
         {
-            anim.SetTrigger("Fire");
-            nextFireAnim = Time.time + (combat != null && combat.Current.name == "P90" ? 0.20f : 0.12f);
+            if (HasParam("Fire")) anim.SetTrigger("Fire");
+            nextFireAnim = Time.time + (combat != null && combat.Current.name == "P90" ? 0.18f : 0.12f);
         }
-        float kick = combat != null && combat.Index == 1 ? 30f : 22f;
-        recoilVel = Mathf.Min(recoilVel + kick, 32f);
-        recoil = Mathf.Clamp01(recoil + 0.68f);
+        float crouchScale = motor != null ? Mathf.Lerp(1f, 0.78f, motor.CrouchBlend) : 1f;
+        float kick = (combat != null && combat.Index == 1 ? 28f : 20f) * crouchScale;
+        recoilVel = Mathf.Min(recoilVel + kick, 30f);
+        recoil = Mathf.Clamp01(recoil + 0.64f * crouchScale);
+    }
+
+    /// Body flinch from discharging the weapon. Gated by flinchBurstCooldown so
+    /// automatic fire (P90) only flinches the torso on the first shot of a burst,
+    /// while subsequent shots only kick the weapon and camera.
+    public void Flinch(Vector3 shootDirection)
+    {
+        if (dead || anim == null) return;
+        if (Time.time - lastFlinchTime < flinchBurstCooldown) return;
+        lastFlinchTime = Time.time;
+
+        combatReadyTimer = 4.0f;
+        hitDirection = shootDirection.sqrMagnitude > 0.001f ? shootDirection.normalized : transform.root.forward;
+        hitZone = HitZone.Body;
+        hitFlinch = Mathf.Clamp01(hitFlinch + 0.35f);
+        hitFlinchVel = 6.0f;
     }
 
     public void Reload()
     {
-        if (!dead && anim != null) anim.SetTrigger("Reload");
+        combatReadyTimer = 3.5f;
+        if (!dead && anim != null && HasParam("Reload")) anim.SetTrigger("Reload");
     }
 
     public void Hit()
@@ -179,12 +463,48 @@ public class TacticalCharacterAnimation : MonoBehaviour
     public void Hit(Vector3 direction, HitZone zone)
     {
         if (dead || anim == null) return;
+        combatReadyTimer = 4.0f;
         hitDirection = direction.sqrMagnitude > 0.001f ? direction.normalized : transform.root.forward;
         hitZone = zone;
-        hitFlinch = 1f;
+        hitFlinch = Mathf.Clamp01(hitFlinch + 0.65f);
+        hitFlinchVel = 8.5f;
         float dot = Vector3.Dot(transform.root.forward, hitDirection);
-        anim.SetInteger("HitVariant", zone == HitZone.Head ? 0 : (dot < 0f ? 1 : 0));
-        anim.SetTrigger("Damage");
+        if (HasParam("HitVariant")) anim.SetInteger("HitVariant", zone == HitZone.Head ? 0 : (dot < 0f ? 1 : 0));
+        if (HasParam("Damage")) anim.SetTrigger("Damage");
+    }
+
+    /// Stronger head/neck snap on headshot — the head jerks back from the impact direction.
+    public void HeadHit(Vector3 direction)
+    {
+        if (dead || anim == null || head == null || neck == null) return;
+        combatReadyTimer = 5.0f;
+        hitDirection = direction.sqrMagnitude > 0.001f ? direction.normalized : transform.root.forward;
+        hitZone = HitZone.Head;
+        // Headshot hits harder: bigger flinch with a quicker snap
+        hitFlinch = Mathf.Clamp01(hitFlinch + 0.9f);
+        hitFlinchVel = 12f;
+        // Additional neck snap impulse
+        float dot = Vector3.Dot(transform.root.forward, hitDirection);
+        if (HasParam("HitVariant")) anim.SetInteger("HitVariant", 0);
+        if (HasParam("Damage")) anim.SetTrigger("Damage");
+        // Camera shake for headshot feel
+        var cam = Camera.main;
+        if (cam != null) cam.GetComponent<OverShoulderCamera>()?.AddShake(0.55f);
+    }
+
+    /// Limb hit — leg or arm buckle from the impact. Different direction = different limb.
+    public void LimbHit(Vector3 direction, HitZone zone)
+    {
+        if (dead || anim == null) return;
+        combatReadyTimer = 3.5f;
+        hitDirection = direction.sqrMagnitude > 0.001f ? direction.normalized : transform.root.forward;
+        hitZone = HitZone.Limb;
+        // Limb hits cause a moderate flinch but with a dip toward the hit side
+        hitFlinch = Mathf.Clamp01(hitFlinch + 0.45f);
+        hitFlinchVel = 5.0f;
+        float dot = Vector3.Dot(transform.root.forward, hitDirection);
+        if (HasParam("HitVariant")) anim.SetInteger("HitVariant", dot < 0f ? 1 : 0);
+        if (HasParam("Damage")) anim.SetTrigger("Damage");
     }
 
     public void Die()
@@ -203,38 +523,51 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (neck != null) neck.localScale = Vector3.one;
         if (head != null) head.localScale = Vector3.one;
         float dot = Vector3.Dot(transform.root.forward, deathDirection);
-        anim.SetInteger("DeathVariant", zone == HitZone.Head ? 2 : (dot < 0f ? 1 : 0));
-        anim.SetBool("Dead", true);
+        if (HasParam("DeathVariant")) anim.SetInteger("DeathVariant", zone == HitZone.Head ? 2 : (dot < 0f ? 1 : 0));
+        if (HasParam("Dead")) anim.SetBool("Dead", true);
     }
 
     public void ResetAfterDeath()
     {
         dead = false;
-        aim = recoil = recoilVel = sprintBlend = 0f;
+        aim = recoil = recoilVel = sprintBlend = coverTuckBlend = 0f;
         ikWeight = 1f;
-        hitFlinch = 0f;
+        hitFlinch = hitFlinchVel = 0f;
+        landDisp = landVel = 0f;
         deathImpulse = 0f;
         if (neck != null) neck.localScale = Vector3.one;
         if (head != null) head.localScale = Vector3.one;
         if (anim == null) return;
-        anim.SetBool("Dead", false);
-        anim.Play(combat != null && combat.Index == 1 ? "M1911_Move" : "P90_Move", 1, 0f);
+        if (HasParam("Dead")) anim.SetBool("Dead", false);
+        if (anim.layerCount > 1)
+            anim.Play(combat != null && combat.Index == 1 ? "M1911_Move" : "P90_Move", 1, 0f);
     }
 
     public void Jump()
     {
-        if (!dead && anim != null) anim.SetTrigger("Jump");
+        if (!dead && anim != null && HasParam("Jump")) anim.SetTrigger("Jump");
+        if (footsteps == null) footsteps = GetComponent<FootstepReceiver>();
+        footsteps?.TriggerJump();
     }
 
     public void WeaponSwitched()
     {
         weaponSwitch = 0f;
+        combatReadyTimer = 2.5f;
     }
 
     public void Land()
     {
-        if (!dead && anim != null) anim.SetTrigger("Land");
-        footsteps?.TriggerLand();
+        Land(5.5f);
+    }
+
+    public void Land(float impactSpeed)
+    {
+        if (!dead && anim != null && HasParam("Land")) anim.SetTrigger("Land");
+        float norm = Mathf.Clamp01((impactSpeed - 3.0f) / 7.5f);
+        landVel -= Mathf.Lerp(0.55f, 1.45f, norm);
+        if (footsteps == null) footsteps = GetComponent<FootstepReceiver>();
+        footsteps?.TriggerLand(Mathf.Lerp(0.38f, 0.72f, norm));
     }
 
     void Update()
@@ -244,23 +577,43 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (motor == null) motor = GetComponentInParent<PlayerMotor>();
         if (footsteps == null) footsteps = GetComponent<FootstepReceiver>();
 
-        float dt = Mathf.Max(Time.deltaTime, 0.0005f);
+        float dt = Mathf.Clamp(Time.deltaTime, 0.0005f, 0.025f);
+        if (float.IsNaN(hitFlinch) || float.IsNaN(hitFlinchVel)) { hitFlinch = 0f; hitFlinchVel = 0f; }
+        if (float.IsNaN(landDisp) || float.IsNaN(landVel)) { landDisp = 0f; landVel = 0f; }
+        if (float.IsNaN(recoil) || float.IsNaN(recoilVel)) { recoil = 0f; recoilVel = 0f; }
         if (combat != null && combat.Index != lastWeapon)
         {
             bool initial = lastWeapon < 0;
             lastWeapon = combat.Index;
-            anim.SetInteger("Weapon", lastWeapon);
+            if (HasParam("Weapon")) anim.SetInteger("Weapon", lastWeapon);
             if (!initial) weaponSwitch = 0f;
         }
         weaponSwitch = Mathf.MoveTowards(weaponSwitch, 1f, dt / Mathf.Max(0.05f, weaponSwitchTime));
-        hitFlinch = Mathf.MoveTowards(hitFlinch, 0f, dt * 2.4f);
+
+        // Second-order hit flinch spring
+        hitFlinchVel += (-140f * hitFlinch - 20f * hitFlinchVel) * dt;
+        hitFlinch = Mathf.Clamp(hitFlinch + hitFlinchVel * dt, 0f, 1.25f);
+        if (Mathf.Abs(hitFlinch) < 0.001f && Mathf.Abs(hitFlinchVel) < 0.01f) { hitFlinch = 0f; hitFlinchVel = 0f; }
+
+        // Second-order landing compression spring
+        landVel += (-110f * landDisp - 18f * landVel) * dt;
+        landDisp = Mathf.Clamp(landDisp + landVel * dt, -0.11f, 0.03f);
+        if (Mathf.Abs(landDisp) < 0.0005f && Mathf.Abs(landVel) < 0.005f) { landDisp = 0f; landVel = 0f; }
+
         deathImpulse = Mathf.MoveTowards(deathImpulse, 0f, dt * 0.85f);
 
         bool reloading = combat != null && combat.Reloading;
-        float targetAim = (motor != null && motor.Aiming && !dead && !reloading) ? 1f : 0f;
+        bool peekingOrAiming = motor != null && (motor.Aiming || motor.CoverPeeking) && !dead && !reloading;
+        if (peekingOrAiming) combatReadyTimer = 3.0f;
+        else combatReadyTimer = Mathf.Max(0f, combatReadyTimer - dt);
+
+        float targetAim = peekingOrAiming ? 1f : 0f;
         aim = Mathf.MoveTowards(aim, targetAim, aimBlendSpeed * dt);
 
-        // Second-order critically damped recoil spring (smooth kick & natural recovery)
+        bool inCoverTucked = motor != null && motor.InCover && !motor.CoverPeeking && !reloading && !dead;
+        coverTuckBlend = Mathf.MoveTowards(coverTuckBlend, inCoverTucked ? 1f : 0f, 8.5f * dt);
+
+        // Second-order critically damped recoil spring
         const float springK = 190f;
         const float springDamp = 26f;
         recoilVel += (-springK * recoil - springDamp * recoilVel) * dt;
@@ -270,21 +623,23 @@ public class TacticalCharacterAnimation : MonoBehaviour
         float planarSpeed = motor != null ? motor.PlanarSpeed : 0f;
         Vector2 dir = motor != null ? motor.MoveDirection : Vector2.zero;
         bool grounded = motor == null || motor.Grounded;
-        bool sprint = motor != null && motor.Sprinting && planarSpeed > 0.35f && !reloading && aim < 0.05f;
+        float crouchBlend = motor != null ? motor.CrouchBlend : 0f;
+        bool crouching = motor != null && motor.IsCrouching && (!motor.InCover || motor.CoverPopUpBlend < 0.55f);
+        bool sprint = motor != null && motor.Sprinting && planarSpeed > 0.35f && !reloading && aim < 0.05f && crouchBlend < 0.2f;
 
         sprintBlend = Mathf.MoveTowards(sprintBlend, sprint ? 1f : 0f, 6.5f * dt);
         float targetIk = (dead || reloading) ? 0f : 1f;
-        ikWeight = Mathf.MoveTowards(ikWeight, targetIk, 8.0f * dt);
+        ikWeight = Mathf.MoveTowards(ikWeight, targetIk, 8.5f * dt);
 
-        // Aim-walk turn footwork: when turning in place (especially during ADS), feed lateral shuffle into locomotion!
+        // Aim-walk turn footwork
         float turnDegPerSec = motor != null ? motor.RootTurnSpeed : 0f;
         float absTurn = Mathf.Abs(turnDegPerSec);
         float turnFootSpeed = 0f;
         Vector2 animDir = dir;
 
-        if (grounded && planarSpeed < 0.22f && absTurn > 16f)
+        if (grounded && planarSpeed < 0.20f && absTurn > 34f && !inCoverTucked)
         {
-            turnFootSpeed = Mathf.Clamp01((absTurn - 16f) / 95f) * turnFootSpeedMax;
+            turnFootSpeed = Mathf.Clamp01((absTurn - 34f) / 110f) * turnFootSpeedMax;
             animDir = new Vector2(Mathf.Sign(turnDegPerSec) * turnFootBlend, turnFootForward).normalized;
         }
 
@@ -292,29 +647,41 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
         if (grounded && effectiveAnimSpeed > 0.10f)
         {
-            float cadence = planarSpeed > 0.22f
-                ? Mathf.Lerp(5.6f, 10.2f, Mathf.Clamp01((planarSpeed - 1.3f) / 2.8f))
-                : turnCadence;
+            float baseCadence = crouching
+                ? Mathf.Lerp(4.4f, 6.8f, Mathf.Clamp01(planarSpeed / 1.3f))
+                : Mathf.Lerp(5.6f, 10.2f, Mathf.Clamp01((planarSpeed - 1.3f) / 2.8f));
+            float cadence = planarSpeed > 0.22f ? baseCadence : turnCadence;
             gaitPhase += dt * cadence;
             if (gaitPhase >= nextStepPhase)
             {
                 nextStepPhase += Mathf.PI;
                 if (planarSpeed > 0.22f || absTurn > 45f)
-                    footsteps?.TriggerStep(sprint ? 0.50f : (aim > 0.5f ? 0.24f : 0.36f));
+                {
+                    float vol = sprint ? 0.50f : (crouching ? 0.14f : (aim > 0.5f ? 0.24f : 0.36f));
+                    footsteps?.TriggerStep(vol, sprint || planarSpeed > 2.2f);
+                }
             }
         }
 
-        anim.SetFloat("Speed", effectiveAnimSpeed, 0.06f, dt);
-        anim.SetFloat("MoveX", animDir.x, 0.08f, dt);
-        anim.SetFloat("MoveY", animDir.y, 0.08f, dt);
-        anim.SetFloat("WalkPlay", Mathf.Clamp(effectiveAnimSpeed / 1.70f, 0.45f, 1.60f));
-        anim.SetFloat("RunPlay", Mathf.Clamp(planarSpeed / 3.13f, 0.65f, 1.80f));
-        anim.SetFloat("Aim", aim);
-        anim.SetBool("Grounded", grounded);
-        anim.SetBool("Sprint", sprint);
+        if (HasParam("Speed")) anim.SetFloat("Speed", effectiveAnimSpeed, 0.06f, dt);
+        if (HasParam("MoveX")) anim.SetFloat("MoveX", animDir.x, 0.08f, dt);
+        if (HasParam("MoveY")) anim.SetFloat("MoveY", animDir.y, 0.08f, dt);
+        if (HasParam("WalkPlay")) anim.SetFloat("WalkPlay", Mathf.Clamp(effectiveAnimSpeed / 1.70f, 0.45f, 1.60f));
+        if (HasParam("RunPlay")) anim.SetFloat("RunPlay", Mathf.Clamp(planarSpeed / 3.13f, 0.65f, 1.80f));
+        if (HasParam("CrouchPlay")) anim.SetFloat("CrouchPlay", Mathf.Clamp(effectiveAnimSpeed / 1.18f, 0.50f, 1.50f));
+        if (HasParam("Aim")) anim.SetFloat("Aim", aim);
+        if (HasParam("Crouch")) anim.SetFloat("Crouch", crouchBlend, 0.06f, dt);
+        if (HasParam("Crouching")) anim.SetBool("Crouching", crouching);
+        if (HasParam("Grounded")) anim.SetBool("Grounded", grounded);
+        if (HasParam("Sprint")) anim.SetBool("Sprint", sprint);
+
+        if (HasParam("InCover")) anim.SetBool("InCover", inCoverTucked);
+        if (HasParam("CoverHeight")) anim.SetInteger("CoverHeight", motor != null ? (int)motor.CurrentCoverHeight : 0);
+        if (HasParam("CoverSide")) anim.SetFloat("CoverSide", motor != null ? motor.CoverFacingSide : 1f, 0.06f, dt);
+        if (HasParam("CoverMove")) anim.SetFloat("CoverMove", motor != null ? Mathf.Abs(motor.CoverMoveAlong) : 0f, 0.06f, dt);
 
         if (anim.layerCount > 1) anim.SetLayerWeight(1, dead ? 0f : 1f);
-        if (anim.layerCount > 2) anim.SetLayerWeight(2, dead ? 0f : 0.42f);
+        if (anim.layerCount > 2) anim.SetLayerWeight(2, dead ? 0f : 0.38f);
     }
 
     public Vector3 GetStabilizedEyePosition(Vector3 fallbackOrigin, float camYaw, float camPitch, float lean, float eyeForward = 0.10f)
@@ -322,15 +689,13 @@ public class TacticalCharacterAnimation : MonoBehaviour
         Transform root = motor != null ? motor.transform : transform.root;
         Quaternion yawRot = Quaternion.Euler(0f, camYaw, 0f);
 
-        // Called before the 1P neck/head hide, so the animated head bone is still
-        // in its true eye pose. Following it keeps the camera glued to the lean
-        // instead of blending toward a separate, drifting approximation.
         if (head != null)
             return head.position + Vector3.up * 0.08f + yawRot * new Vector3(0f, 0f, eyeForward);
 
+        float crouch = motor != null ? motor.CrouchBlend : 0f;
         float leanRad = -lean * maxLeanSpineAngle * Mathf.Deg2Rad * 1.45f;
         float lateral = -Mathf.Sin(leanRad) * 0.58f;
-        float drop = -(1f - Mathf.Cos(leanRad)) * 0.34f;
+        float drop = -(1f - Mathf.Cos(leanRad)) * 0.34f - crouch * 0.50f + landDisp * 0.6f;
 
         float speed = motor != null ? motor.PlanarSpeed : 0f;
         float walkAmp = Mathf.Clamp01(speed / 2.2f) * Mathf.Lerp(0.010f, 0.0025f, aim);
@@ -344,13 +709,13 @@ public class TacticalCharacterAnimation : MonoBehaviour
     void LateUpdate()
     {
         if (anim == null) return;
-        if (rightHand == null) ResolveBones();
+        if (rightHand == null || leftShoulder == null) ResolveBones();
 
         var mainCam = Camera.main;
         if (mainCam != null && (ots == null || ots.gameObject != mainCam.gameObject))
             ots = mainCam.GetComponent<OverShoulderCamera>();
 
-        bool firstPerson = ots != null && ots.firstPerson;
+        bool firstPerson = ots != null && ots.firstPerson && motor != null;
         if (neck != null) neck.localScale = Vector3.one;
         if (head != null) head.localScale = Vector3.one;
 
@@ -360,27 +725,110 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
         if (dead)
         {
+            SanitizeClavicles(0.65f);
             ApplyDeathPose();
+            UpdateFacialBlendshapes();
             ots?.UpdateCameraPose();
             return;
         }
 
-        // 1. Upper-body torso twist, vertical look pitch, lean bend, and breathing
+        // 1. Upper-body torso twist, vertical look pitch, lean bend, banking, landing & hit impulses
         ApplyUpperBodyKinematics();
 
-        // 2. Place camera on this exact frame
-        ots?.UpdateCameraPose();
+        // 2. Always sanitize any extreme clip shoulder rotations (even during reload/hit/bot idle!)
+        SanitizeClavicles(1f);
 
-        // 3. Hide neck/collar & head in 1P so view is 100% clean
-        if (neck != null)
-            neck.localScale = firstPerson ? Vector3.one * 0.001f : Vector3.one;
-        else if (head != null)
-            head.localScale = firstPerson ? Vector3.one * 0.001f : Vector3.one;
+        // 3. Grounded foot & ankle IK (keeps feet planted during crouch, lean hip-shift, cover & slopes)
+        ApplyGroundedFootIK();
+
+        // 4. Place camera on this exact frame
+        if (motor != null)
+            ots?.UpdateCameraPose();
+
+        // 5. Hide neck/collar & head in 1P so view is 100% clean
+        if (firstPerson)
+        {
+            if (neck != null) neck.localScale = Vector3.one * 0.001f;
+            else if (head != null) head.localScale = Vector3.one * 0.001f;
+        }
 
         if (combat == null || combat.HeldTransform == null) return;
 
-        // 4. Solve parallax-clamped weapon sights & two-bone arm + finger IK
+        // 6. Solve scapulohumeral clavicles + parallax-safe sights + twist-safe two-bone arm & finger IK
         SolveWeaponAndArms(firstPerson, mainCam);
+
+        // 7. Drive AAA living 52-ARKit facial micro-expressions (blinks, ADS focus squint, recoil & hit wince)
+        UpdateFacialBlendshapes();
+    }
+
+    void UpdateFacialBlendshapes()
+    {
+        if (bodyMeshRenderer == null) return;
+        float dt = Mathf.Clamp(Time.deltaTime, 0.0005f, 0.05f);
+
+        if (dead)
+        {
+            SetBS(bsBlinkL, 92f);
+            SetBS(bsBlinkR, 92f);
+            SetBS(bsSquintL, 0f);
+            SetBS(bsSquintR, 0f);
+            SetBS(bsBrowDownL, 0f);
+            SetBS(bsBrowDownR, 0f);
+            SetBS(bsJawOpen, 12f);
+            return;
+        }
+
+        // Natural randomized eye blink (145ms cycle every 2.6 - 5.2s)
+        float blinkVal = 0f;
+        if (blinkTimer >= 0f)
+        {
+            blinkTimer += dt;
+            const float blinkDur = 0.145f;
+            if (blinkTimer >= blinkDur)
+            {
+                blinkTimer = -1f;
+                nextBlinkAt = Time.time + UnityEngine.Random.Range(2.6f, 5.2f);
+            }
+            else
+            {
+                float u = blinkTimer / blinkDur;
+                blinkVal = Mathf.Sin(u * Mathf.PI) * 95f;
+            }
+        }
+        else if (Time.time >= nextBlinkAt)
+        {
+            blinkTimer = 0f;
+        }
+
+        // Tactical ADS focus squint + recoil micro-grimace + hit pain wince
+        float focus = Mathf.Clamp01(aim * 0.85f + (combatReadyTimer > 0.1f ? 0.15f : 0f));
+        float kick = Mathf.Clamp01(recoil);
+        float pain = Mathf.Clamp01(hitFlinch);
+
+        float squint = Mathf.Clamp(focus * 28f + kick * 36f + pain * 45f, 0f, 85f);
+        float browDown = Mathf.Clamp(focus * 32f + kick * 28f + sprintBlend * 18f, 0f, 80f);
+        float browInner = Mathf.Clamp(pain * 65f, 0f, 75f);
+        float jaw = Mathf.Clamp(pain * 42f + sprintBlend * 10f, 0f, 60f);
+        float frown = Mathf.Clamp(pain * 48f + kick * 22f, 0f, 65f);
+        float press = Mathf.Clamp(focus * 24f + kick * 20f, 0f, 50f);
+
+        SetBS(bsBlinkL, Mathf.Max(blinkVal, pain * 35f));
+        SetBS(bsBlinkR, Mathf.Max(blinkVal, pain * 35f));
+        SetBS(bsSquintL, squint);
+        SetBS(bsSquintR, squint);
+        SetBS(bsBrowDownL, browDown);
+        SetBS(bsBrowDownR, browDown);
+        SetBS(bsBrowInnerUp, browInner);
+        SetBS(bsJawOpen, jaw);
+        SetBS(bsFrownL, frown);
+        SetBS(bsFrownR, frown);
+        SetBS(bsPressL, press);
+        SetBS(bsPressR, press);
+    }
+
+    void SetBS(int idx, float weight)
+    {
+        if (idx >= 0) bodyMeshRenderer.SetBlendShapeWeight(idx, weight);
     }
 
     void ApplyDeathPose()
@@ -401,40 +849,86 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
     void ApplyUpperBodyKinematics()
     {
+        float dt = Mathf.Clamp(Time.deltaTime, 0.0005f, 0.025f);
         Transform root = motor != null ? motor.transform : transform.root;
         float lean = motor != null ? motor.LeanAmount : 0f;
-        float pitch = motor != null ? motor.AimPitch : 0f;
-        float targetYaw = motor != null ? motor.AimYaw : root.eulerAngles.y;
+        float crouch = motor != null ? motor.CrouchBlend : 0f;
+        bool inCoverTucked = motor != null && motor.InCover && !motor.CoverPeeking;
+        float pitch = (motor != null && !inCoverTucked) ? motor.AimPitch : 0f;
+        float targetYaw = (motor != null && !inCoverTucked) ? motor.AimYaw : root.eulerAngles.y;
 
-        float bodyWeight = Mathf.Lerp(0.35f, 1.0f, ikWeight);
-        float pitchWeight = bodyWeight * Mathf.Lerp(0.85f, 1.0f, aim) * (1f - sprintBlend * 0.60f);
-        float motionWeight = (1f - sprintBlend * 0.50f) * Mathf.Lerp(1f, 0.55f, aim);
-        float accelPitch = motor != null ? Mathf.Clamp(motor.LocalAcceleration.z * accelerationLean, -5f, 5f) * motionWeight : 0f;
-        float accelRoll = motor != null ? Mathf.Clamp(-motor.LocalAcceleration.x * accelerationLean * 0.5f, -3f, 3f) * motionWeight : 0f;
-        float flinch = hitFlinch * hitFlinch;
+        float planarSpeed = motor != null ? motor.PlanarSpeed : 0f;
+        // Aim-running: damp torso wobble so the upper body stays steady while the legs keep moving.
+        bool aimRunning = aim > 0.5f && planarSpeed > aimRunStabilizeSpeed;
+        float aimRunDamp = aimRunning ? aimRunStability : 0f;
+
+        float bodyWeight = Mathf.Lerp(0.40f, 1.0f, ikWeight) * (1f - coverTuckBlend * 0.72f);
+        float pitchWeight = bodyWeight * Mathf.Lerp(0.82f, 1.0f, aim) * (1f - sprintBlend * 0.60f) * (1f - aimRunDamp);
+        float motionWeight = (1f - sprintBlend * 0.45f) * Mathf.Lerp(1f, 0.55f, aim) * (1f - aimRunDamp);
+
+        float accelPitch = motor != null ? Mathf.Clamp(motor.LocalAcceleration.z * accelerationLean, -4.5f, 4.5f) * motionWeight : 0f;
+        float accelRoll = motor != null ? Mathf.Clamp(-motor.LocalAcceleration.x * accelerationLean * 0.35f, -2.2f, 2.2f) * motionWeight : 0f;
+
+        float wantTurnBank = (motor != null && motor.PlanarSpeed > 0.6f)
+            ? Mathf.Clamp(-motor.RootTurnSpeed * motor.PlanarSpeed * turnBankStrength * 0.55f, -2.8f, 2.8f)
+            : 0f;
+        smoothTurnBank = Mathf.Lerp(smoothTurnBank, wantTurnBank, 1f - Mathf.Exp(-10f * dt));
+
+        // Multi-zone directional hit flinch
+        float flinch = hitFlinch;
         Vector3 localHit = root.InverseTransformDirection(hitDirection);
-        float hitPitch = -localHit.z * 8f * flinch;
-        float hitYaw = -localHit.x * 9f * flinch;
-        float hitRoll = -localHit.x * 4f * flinch;
+        float zoneBodyScale = hitZone == HitZone.Head ? 0.55f : (hitZone == HitZone.Limb ? 0.45f : 1.0f);
+        float zoneHeadScale = hitZone == HitZone.Head ? 1.85f : 0.65f;
+        float hitPitch = -localHit.z * 9.5f * flinch * zoneBodyScale - landDisp * 45f; // landDisp < 0 pitches torso forward slightly on impact
+        float hitYaw = -localHit.x * 11.5f * flinch * zoneBodyScale;
+        float hitRoll = -localHit.x * 5.0f * flinch * zoneBodyScale;
 
-        // Absorb pelvis deadband smoothly across Spine/Chest/UpperChest so upper body always faces exact AimYaw
-        float yawLead = Mathf.Clamp(Mathf.DeltaAngle(root.eulerAngles.y, targetYaw), -45f, 45f) * bodyWeight;
-        float stabilizeWeight = Mathf.Max(aim, ots != null && ots.firstPerson ? 1f : hipFireStabilization) * hipTwistStabilization;
-        float pelvisCorrection = 0f;
-        if (hips != null && stabilizeWeight > 0.001f)
+        // Absorb pelvis deadband smoothly across Spine/Chest/UpperChest (using calibrated rest hips forward axis!)
+        float yawLead = Mathf.Clamp(Mathf.DeltaAngle(root.eulerAngles.y, targetYaw), -48f, 48f) * bodyWeight;
+        float stabilizeWeight = Mathf.Max(aim, ots != null && ots.firstPerson ? 1f : hipFireStabilization) * hipTwistStabilization * (1f - coverTuckBlend);
+        float wantPelvisCorr = 0f;
+        if (hips != null && stabilizeWeight > 0.001f && motor != null)
         {
-            Vector3 hipForward = hips.rotation * Vector3.forward;
+            Vector3 hipForward = hips.TransformDirection(hipsForwardLocal);
             hipForward.y = 0f;
             if (hipForward.sqrMagnitude > 0.001f)
             {
                 float hipYaw = Mathf.Atan2(hipForward.x, hipForward.z) * Mathf.Rad2Deg;
                 float pelvisOffset = Mathf.DeltaAngle(root.eulerAngles.y, hipYaw);
                 float excess = Mathf.Max(0f, Mathf.Abs(pelvisOffset) - hipTwistDeadzone);
-                pelvisCorrection = -Mathf.Sign(pelvisOffset) * excess * stabilizeWeight;
+                // Clamp counter-twist to anatomical lumbar+thoracic range so extreme 90deg strafe clips never pretzel the waist
+                wantPelvisCorr = Mathf.Clamp(-Mathf.Sign(pelvisOffset) * excess * stabilizeWeight, -64f, 64f);
             }
         }
-        float leanRoll = -lean * maxLeanSpineAngle * bodyWeight;
-        float breath = Mathf.Sin(Time.time * 1.50f) * Mathf.Lerp(0.50f, 0.16f, aim) * bodyWeight;
+        smoothPelvisCorr = Mathf.Lerp(smoothPelvisCorr, wantPelvisCorr, 1f - Mathf.Exp(-14f * dt));
+        float pelvisCorrection = smoothPelvisCorr;
+
+        // AAA Organic Spine Fluidity: subtle breathing, idle weight shift & turn-lag inertia
+        // (Let Layer 0 mocap drive real locomotion pelvis gait without out-of-phase procedural overrides!)
+        float fluid = Mathf.Max(0f, spineFluidity) * (1f - coverTuckBlend * 0.70f);
+        float adsCalm = Mathf.Lerp(1f, 0.28f, aim) * (1f - aimRunDamp * 0.55f);
+        float walkTarget = Mathf.Clamp01(planarSpeed / 1.4f);
+        smoothWalkBlend = Mathf.Lerp(smoothWalkBlend, walkTarget, 1f - Mathf.Exp(-9f * dt));
+        float idleFactor = (1f - smoothWalkBlend) * (1f - crouch * 0.65f);
+
+        // 1) Subtle sequential turn-lag spring (upper chest & head lead yaw turns; lower spine trails gently)
+        float rawYawVel = ots != null ? ots.YawVelocity : (motor != null ? motor.RootTurnSpeed : 0f);
+        float wantYawLag = Mathf.Clamp(-rawYawVel * turnLagStrength, -6.5f, 6.5f) * fluid * Mathf.Lerp(1f, 0.35f, aim);
+        smoothYawLag = Mathf.Lerp(smoothYawLag, wantYawLag, 1f - Mathf.Exp(-12f * dt));
+
+        // 2) Natural dual-frequency thoracic breathing + exertion scaling
+        float breathRate = (combatReadyTimer > 0.1f || sprintBlend > 0.2f) ? 2.25f : 1.30f;
+        float breathCycle = Mathf.Sin(Time.time * breathRate) + 0.18f * Mathf.Sin(Time.time * breathRate * 2f - 0.6f);
+        float breathDeg = breathCycle * Mathf.Lerp(1.15f, 0.32f, aim) * (1f + sprintBlend * 0.35f) * fluid;
+
+        // 3) Subtle idle postural weight shift (strictly zero while walking/running so it never fights mocap gait!)
+        float idleSway = (Mathf.Sin(Time.time * 0.65f) * 0.65f + Mathf.Sin(Time.time * 1.11f + 1.2f) * 0.35f) * idleFactor * adsCalm * fluid;
+        float idleShiftRoll = idleSway * 1.35f;
+        float idleShiftYaw = Mathf.Sin(Time.time * 0.50f + 0.7f) * 1.25f * idleFactor * adsCalm * fluid;
+
+        // 4) Gentle idle combat readiness curve (fades out during walk/run/sprint so authored locomotion clips aren't double-bent!)
+        float athleticCurve = idleFactor * (1f - sprintBlend) * fluid;
+        float leanRoll = -lean * maxLeanSpineAngle * Mathf.Max(bodyWeight, 0.75f);
 
         Vector3 rUp = Vector3.up;
         Quaternion aimYawBasis = Quaternion.Euler(0f, targetYaw, 0f);
@@ -443,20 +937,139 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
         if (hips != null)
         {
+            // Restore crouch & low-cover pelvis drop that UpperBody AvatarMask.Body overrides to standing height
+            float extraLowCoverDrop = (inCoverTucked && motor != null && motor.CurrentCoverHeight == CoverHeight.Low) ? 0.055f * coverTuckBlend : 0f;
+            float crouchHipDrop = crouch * 0.33f + extraLowCoverDrop;
+            if (crouchHipDrop > 0.0005f)
+                hips.position -= Vector3.up * crouchHipDrop;
+
+            // Subtle idle weight transfer (zero during locomotion so mocap hips stay pure)
+            if (idleFactor > 0.01f)
+                hips.position += aimRight * (idleSway * 0.009f) - Vector3.up * (Mathf.Abs(idleSway) * 0.0025f);
+
+            // Weight shift into the leaning leg + slight crouch compression at full lean + landing & limb-hit dip
             if (Mathf.Abs(lean) > 0.001f)
-                hips.position -= aimRight * (lean * 0.060f * bodyWeight);
+            {
+                hips.position += aimRight * (lean * 0.065f) - Vector3.up * (Mathf.Abs(lean) * 0.032f);
+            }
+            float limbHitDip = hitZone == HitZone.Limb ? -0.035f * flinch : 0f;
+            hips.position += Vector3.up * (landDisp + limbHitDip);
+
             if (motor != null)
+            {
                 hips.position += aimFwd * (-motor.LocalAcceleration.z * accelerationHipShift)
                               + aimRight * (-motor.LocalAcceleration.x * accelerationHipShift);
+            }
         }
 
         float upperYaw = yawLead + pelvisCorrection;
-        ApplyTorsoBone(spine, upperYaw * 0.28f + hitYaw * 0.15f, (pitch + breath) * pitchWeight * 0.22f + accelPitch * 0.22f + hitPitch * 0.15f, leanRoll * 0.35f + accelRoll * 0.35f + hitRoll * 0.15f, rUp, aimRight, aimFwd);
-        ApplyTorsoBone(chest, upperYaw * 0.40f + hitYaw * 0.35f, (pitch + breath) * pitchWeight * 0.36f + accelPitch * 0.36f + hitPitch * 0.35f, leanRoll * 0.40f + accelRoll * 0.40f + hitRoll * 0.35f, rUp, aimRight, aimFwd);
-        ApplyTorsoBone(upperChest, upperYaw * 0.32f + hitYaw * 0.30f, (pitch + breath) * pitchWeight * 0.27f + accelPitch * 0.27f + hitPitch * 0.30f, leanRoll * 0.25f + accelRoll * 0.25f + hitRoll * 0.25f, rUp, aimRight, aimFwd);
+        float crouchForwardPitch = crouch * Mathf.Lerp(11f, 5f, aim);
 
-        ApplyTorsoBone(neck, hitYaw * 0.10f, pitch * pitchWeight * 0.08f + hitPitch * 0.10f, -leanRoll * 0.15f, rUp, aimRight, aimFwd);
-        ApplyTorsoBone(head, hitYaw * 0.15f, pitch * pitchWeight * 0.07f + hitPitch * 0.20f, -leanRoll * 0.20f, rUp, aimRight, aimFwd);
+        // Authentic tactical shooter bladed torso stance (left shoulder leads slightly forward, right shoulder pockets stock cleanly;
+        // opens up clear 3P weapon silhouette and natural CQB operator posture from every camera angle!)
+        float bladeYaw = Mathf.Lerp(14f, 19f, aim) * (1f - sprintBlend) * (1f - coverTuckBlend) * Mathf.Clamp01(ikWeight);
+
+        // PASS 1: Apply smooth horizontal yaw stabilization + tactical blading first so the chest faces cleanly
+        // before measuring residual lateral roll & pitch in the aim frame.
+        ApplyTorsoBone(spine, (upperYaw + bladeYaw * 0.25f) * 0.22f + hitYaw * 0.20f + smoothYawLag * 0.50f + idleShiftYaw * 0.35f, 0f, 0f, rUp, aimRight, aimFwd);
+        ApplyTorsoBone(chest, upperYaw * 0.38f + bladeYaw * 0.42f + hitYaw * 0.40f + smoothYawLag * 0.35f + idleShiftYaw * 0.40f, 0f, 0f, rUp, aimRight, aimFwd);
+        ApplyTorsoBone(upperChest, upperYaw * 0.40f + bladeYaw * 0.52f + hitYaw * 0.40f - smoothYawLag * 0.15f - idleShiftYaw * 0.25f, 0f, 0f, rUp, aimRight, aimFwd);
+
+        // PASS 2: AAA Gyroscopic Spine Suspension (Roll Counter-Leveling + Athletic Pitch Envelope)
+        // Because Layer 1 (UpperBody Override) locks Spine/Chest/UpperChest to a fixed hold relative to Hips,
+        // pelvis roll & strafe/sprint clip tilt otherwise tip the entire upper body side-to-side like a rigid plank.
+        // Counter-leveling across Spine (45%), Chest (35%), UpperChest (20%) turns the waist into a fluid shock absorber
+        // while keeping the pelvis rocking naturally underneath!
+        float rollCorr = 0f;
+        float pitchEnvCorr = 0f;
+        Transform torsoRef = upperChest != null ? upperChest : (chest != null ? chest : spine);
+        float gyroWeight = (1f - coverTuckBlend * 0.72f) * Mathf.Lerp(0.75f, 1.0f, bodyWeight);
+        if (torsoRef != null && gyroWeight > 0.01f)
+        {
+            Vector3 upRollProj = Vector3.ProjectOnPlane(torsoRef.up, aimFwd);
+            if (upRollProj.sqrMagnitude > 0.001f)
+            {
+                float rawRoll = Vector3.SignedAngle(Vector3.up, upRollProj.normalized, aimFwd);
+                float rollStab = Mathf.Lerp(torsoRollStabilization, 0.96f, aim) * gyroWeight;
+                rollCorr = -rawRoll * rollStab;
+            }
+
+            Vector3 upPitchProj = Vector3.ProjectOnPlane(torsoRef.up, aimRight);
+            if (upPitchProj.sqrMagnitude > 0.001f)
+            {
+                float rawPitch = Vector3.SignedAngle(Vector3.up, upPitchProj.normalized, aimRight);
+                float minPitch = Mathf.Lerp(Mathf.Lerp(-1.5f, 1.0f, smoothWalkBlend), 4.5f, sprintBlend);
+                float maxPitch = Mathf.Lerp(Mathf.Lerp(7.5f, 11.5f, smoothWalkBlend), 14.5f, sprintBlend);
+                if (crouch > 0.1f) { minPitch = Mathf.Lerp(minPitch, 3.0f, crouch); maxPitch = Mathf.Lerp(maxPitch, 20.0f, crouch); }
+                float excessPitch = rawPitch - Mathf.Clamp(rawPitch, minPitch, maxPitch);
+                pitchEnvCorr = -excessPitch * 0.86f * gyroWeight;
+            }
+        }
+
+        float totalRoll = leanRoll + accelRoll + smoothTurnBank + hitRoll;
+
+        // PASS 3: Apply gyroscopic counter-leveling + intentional aim pitch, lean, breathing & subtle readiness
+        // Spine (lumbar): primary lateral shock absorber (45% roll counter-bend)
+        ApplyTorsoBone(
+            spine,
+            0f,
+            pitch * pitchWeight * 0.20f + pitchEnvCorr * 0.35f + 1.0f * athleticCurve + crouchForwardPitch * 0.45f + accelPitch * 0.22f + hitPitch * 0.22f + breathDeg * 0.12f,
+            rollCorr * 0.45f + totalRoll * 0.30f + idleShiftRoll * 0.60f,
+            rUp, aimRight, aimFwd);
+
+        // Chest (mid-thoracic): secondary roll absorption (35%) + breathing expansion
+        ApplyTorsoBone(
+            chest,
+            0f,
+            pitch * pitchWeight * 0.35f + pitchEnvCorr * 0.40f + 1.4f * athleticCurve + crouchForwardPitch * 0.45f + accelPitch * 0.34f + hitPitch * 0.40f - breathDeg * 0.52f,
+            rollCorr * 0.35f + totalRoll * 0.40f - idleShiftRoll * 0.30f,
+            rUp, aimRight, aimFwd);
+
+        // UpperChest (upper-thoracic): fine shoulder-line horizon finish (20%) + breathing heave
+        ApplyTorsoBone(
+            upperChest,
+            0f,
+            pitch * pitchWeight * 0.28f + pitchEnvCorr * 0.25f - 0.8f * athleticCurve + accelPitch * 0.24f + hitPitch * 0.30f - breathDeg * 0.65f,
+            rollCorr * 0.20f + totalRoll * 0.30f - idleShiftRoll * 0.30f,
+            rUp, aimRight, aimFwd);
+
+        // Cervical & vestibular horizon leveling + counter-turn against bladed torso + subtle ADS cheek-weld cant!
+        float residualHeadRoll = 0f;
+        if (head != null && gyroWeight > 0.01f)
+        {
+            Vector3 headRollProj = Vector3.ProjectOnPlane(head.up, aimFwd);
+            if (headRollProj.sqrMagnitude > 0.001f)
+            {
+                // Preserve deliberate CQB lean cant + subtle right cheek-weld cant when ADSing
+                float cheekWeldRoll = -5.0f * aim * (1f - sprintBlend) * (1f - coverTuckBlend);
+                float targetHeadRoll = leanRoll * 0.55f + cheekWeldRoll;
+                float curHeadRoll = Vector3.SignedAngle(Vector3.up, headRollProj.normalized, aimFwd);
+                residualHeadRoll = (targetHeadRoll - curHeadRoll) * 0.72f * gyroWeight;
+            }
+        }
+        float headHitPitch = -localHit.z * 11f * flinch * zoneHeadScale;
+        float headHitYaw = -localHit.x * 12f * flinch * zoneHeadScale;
+        float sCurvePitchTotal = 1.6f * athleticCurve;
+        ApplyTorsoBone(
+            neck,
+            headHitYaw * 0.40f - bladeYaw * 0.44f - smoothYawLag * 0.35f - idleShiftYaw * 0.25f,
+            pitch * pitchWeight * 0.09f - crouchForwardPitch * 0.42f - sCurvePitchTotal * 0.45f + breathDeg * 0.45f + headHitPitch * 0.40f,
+            residualHeadRoll * 0.42f - idleShiftRoll * 0.15f,
+            rUp, aimRight, aimFwd);
+        ApplyTorsoBone(
+            head,
+            headHitYaw * 0.60f - bladeYaw * 0.56f - smoothYawLag * 0.45f - idleShiftYaw * 0.25f,
+            pitch * pitchWeight * 0.08f - crouchForwardPitch * 0.48f - sCurvePitchTotal * 0.55f + breathDeg * 0.55f + headHitPitch * 0.60f,
+            residualHeadRoll * 0.58f - idleShiftRoll * 0.20f,
+            rUp, aimRight, aimFwd);
+
+        // In cover while not peeking, turn head toward camera look direction up to natural neck limit so character looks alert!
+        if (inCoverTucked && motor != null && head != null && neck != null)
+        {
+            float lookDelta = Mathf.Clamp(Mathf.DeltaAngle(root.eulerAngles.y, motor.AimYaw), -52f, 52f) * coverTuckBlend;
+            ApplyTorsoBone(neck, lookDelta * 0.42f, Mathf.Clamp(motor.AimPitch, -20f, 20f) * 0.35f * coverTuckBlend, 0f, rUp, root.right, root.forward);
+            ApplyTorsoBone(head, lookDelta * 0.58f, Mathf.Clamp(motor.AimPitch, -20f, 20f) * 0.45f * coverTuckBlend, 0f, rUp, root.right, root.forward);
+        }
     }
 
     static void ApplyTorsoBone(Transform bone, float yawDeg, float pitchDeg, float rollDeg, Vector3 upAxis, Vector3 rightAxis, Vector3 fwdAxis)
@@ -468,15 +1081,199 @@ public class TacticalCharacterAnimation : MonoBehaviour
         bone.rotation = delta * bone.rotation;
     }
 
+    /// Clamps a hand target so it cannot penetrate the cover wall.
+    /// Raycasts from origin toward the wall; if the target lies beyond the first hit,
+    /// pulls it back to just in front of the surface.
+    static Vector3 ClampHandToCoverWall(Vector3 target, Vector3 origin, Vector3 wallDir, float margin)
+    {
+        var hits = Physics.RaycastAll(origin, wallDir, 0.6f, ~0, QueryTriggerInteraction.Ignore);
+        float nearest = float.MaxValue;
+        foreach (var h in hits)
+        {
+            if (h.collider == null) continue;
+            if (h.distance < nearest) nearest = h.distance;
+        }
+        if (nearest < float.MaxValue)
+        {
+            float targetDist = Vector3.Distance(target, origin);
+            if (targetDist > nearest + margin)
+            {
+                Vector3 hitPos = origin + wallDir * nearest;
+                return Vector3.Lerp(target, hitPos + wallDir * margin, 1f);
+            }
+        }
+        return target;
+    }
+
+    /// Clamps any extreme clip clavicle excursions relative to UpperChest rest pose
+    /// so neither LeftShoulder nor RightShoulder can ever fold backward or shrug into the hood.
+    void SanitizeClavicles(float strength)
+    {
+        if (upperChest == null || strength <= 0.001f) return;
+        SanitizeSingleClavicle(leftShoulder, leftUpper, isLeft: true, strength);
+        SanitizeSingleClavicle(rightShoulder, rightUpper, isLeft: false, strength);
+    }
+
+    void SanitizeSingleClavicle(Transform shoulder, Transform upperArm, bool isLeft, float strength)
+    {
+        if (shoulder == null || upperArm == null) return;
+        Quaternion restWorld = upperChest.rotation * (isLeft ? leftShoulderRestInChest : rightShoulderRestInChest);
+        Quaternion rel = Quaternion.Inverse(restWorld) * shoulder.rotation;
+        rel.ToAngleAxis(out float ang, out Vector3 axis);
+        if (ang > 180f) ang -= 360f;
+
+        // Limit raw clip clavicle excursion to [-16, +18] deg and prevent upward shrug
+        float clampedAng = Mathf.Clamp(ang, -16f, 18f);
+        Quaternion safeRot = restWorld * Quaternion.AngleAxis(clampedAng, axis);
+
+        // Also ensure shoulder tail (upperArm.position) never rises >1.6cm above its true calibrated rest socket in UpperChest space
+        shoulder.rotation = Quaternion.Slerp(shoulder.rotation, safeRot, strength);
+        Vector3 localArm = upperChest.InverseTransformPoint(upperArm.position);
+        float maxArmY = (isLeft ? leftShoulderRestY : rightShoulderRestY) + 0.016f;
+        if (localArm.y > maxArmY)
+        {
+            Vector3 wantLocal = new Vector3(localArm.x, maxArmY - 0.002f, localArm.z);
+            Vector3 curDir = (upperArm.position - shoulder.position).normalized;
+            Vector3 wantDir = (upperChest.TransformPoint(wantLocal) - shoulder.position).normalized;
+            shoulder.rotation = Quaternion.FromToRotation(curDir, wantDir) * shoulder.rotation;
+        }
+    }
+
+    /// Drives natural scapulohumeral protraction & slight depression toward the hand target.
+    void ApplyScapulohumeralClavicle(Transform shoulder, Transform upperArm, Vector3 worldHandTarget, bool isLeft, float weight)
+    {
+        if (shoulder == null || upperArm == null || upperChest == null || weight <= 0.01f) return;
+
+        Quaternion restWorld = upperChest.rotation * (isLeft ? leftShoulderRestInChest : rightShoulderRestInChest);
+        // Start from clean anatomical clavicle rest so weapon IK is immune to underlying clip noise
+        shoulder.rotation = Quaternion.Slerp(shoulder.rotation, restWorld, weight * 0.85f);
+
+        Vector3 shoulderPos = shoulder.position;
+        Vector3 curDir = (upperArm.position - shoulderPos).normalized;
+        Vector3 toHandLocal = upperChest.InverseTransformPoint(worldHandTarget) - upperChest.InverseTransformPoint(shoulderPos);
+        if (toHandLocal.sqrMagnitude < 0.001f) return;
+
+        // How far forward (+Z) and across the midline the hand is reaching
+        float sgn = isLeft ? -1f : 1f; // T-pose outward X sign in UpperChest (-X is Left, +X is Right)
+        float crossAcross = Mathf.Clamp01((-sgn * toHandLocal.x + 0.05f) / 0.32f);
+        float forwardReach = Mathf.Clamp01(toHandLocal.z / 0.36f);
+
+        // Protract forward up to ~17 deg when reaching across chest, depress slightly (-3.5 deg) to keep traps smooth
+        float protractDeg = Mathf.Lerp(4f, 17.5f, Mathf.Clamp01(forwardReach * 0.55f + crossAcross * 0.65f));
+        float depressDeg = -Mathf.Lerp(1.5f, 4.5f, crossAcross);
+
+        // Around UpperChest.up: LeftShoulder (-X) protracts forward (+Z) via -Y yaw? Check: Cross((0,1,0), (-1,0,0)) = (0,0,1) -> +Y yaw rotates -X to +Z!
+        // RightShoulder (+X): Cross((0,1,0), (1,0,0)) = (0,0,-1) -> -Y yaw rotates +X to +Z!
+        float yawSign = isLeft ? 1f : -1f;
+        float rollSign = isLeft ? 1f : -1f; // depressing LeftShoulder (-X) downward (-Y): Cross((0,0,1), (-1,0,0)) = (0,-1,0) -> +Z roll!
+
+        Quaternion protractDelta = Quaternion.AngleAxis(protractDeg * yawSign, upperChest.up)
+                                 * Quaternion.AngleAxis(-depressDeg * rollSign, upperChest.forward);
+        Vector3 goalDir = protractDelta * curDir;
+        Quaternion swing = Quaternion.FromToRotation(curDir, goalDir.normalized);
+        shoulder.rotation = Quaternion.Slerp(shoulder.rotation, swing * shoulder.rotation, weight);
+    }
+
+    void ApplyGroundedFootIK()
+    {
+        if (footIkWeight <= 0.01f || motor == null || !motor.Grounded) return;
+        // Blend foot IK smoothly: strongest when standing/crouching/leaning/in-cover, lighter at full sprint
+        float speedFade = 1f - Mathf.Clamp01((motor.PlanarSpeed - 2.2f) / 1.6f) * 0.65f;
+        float w = footIkWeight * speedFade;
+        if (w <= 0.02f) return;
+
+        float dt = Mathf.Max(Time.deltaTime, 0.0005f);
+        Transform root = motor.transform;
+        Vector3 rootFwd = root.forward;
+        Vector3 rootRight = root.right;
+
+        SolveFootGround(leftUpperLeg, leftLowerLeg, leftFoot, ref leftFootOffset, (rootFwd - rootRight * 0.22f).normalized, w, dt);
+        SolveFootGround(rightUpperLeg, rightLowerLeg, rightFoot, ref rightFootOffset, (rootFwd + rootRight * 0.22f).normalized, w, dt);
+    }
+
+    void SolveFootGround(Transform upperLeg, Transform lowerLeg, Transform foot, ref float smoothedOffset, Vector3 kneePole, float weight, float dt)
+    {
+        if (upperLeg == null || lowerLeg == null || foot == null) return;
+        Transform root = motor != null ? motor.transform : transform.root;
+        float ankleHeight = 0.095f;
+        float footLocalY = foot.position.y - root.position.y;
+
+        // Only lock/adjust foot height during stance or low clearance (let high swing feet clear steps)
+        float stanceFactor = 1f - Mathf.Clamp01((footLocalY - 0.15f) / 0.14f);
+        if (stanceFactor <= 0.01f)
+        {
+            smoothedOffset = Mathf.Lerp(smoothedOffset, 0f, 1f - Mathf.Exp(-12f * dt));
+            return;
+        }
+
+        Vector3 rayOrigin = new Vector3(foot.position.x, root.position.y + 0.65f, foot.position.z);
+        var hits = Physics.RaycastAll(rayOrigin, Vector3.down, 1.15f, ~0, QueryTriggerInteraction.Ignore);
+        float bestDist = float.MaxValue;
+        RaycastHit groundHit = default;
+        bool found = false;
+        foreach (var h in hits)
+        {
+            if (h.collider == null || h.collider.transform.root == root.root) continue;
+            if (h.normal.y < 0.55f) continue;
+            if (h.distance < bestDist)
+            {
+                bestDist = h.distance;
+                groundHit = h;
+                found = true;
+            }
+        }
+        if (!found) return;
+
+        float targetAnkleY = groundHit.point.y + ankleHeight;
+        float rawOffset = Mathf.Clamp(targetAnkleY - foot.position.y, -0.12f, 0.16f) * stanceFactor;
+        smoothedOffset = Mathf.Lerp(smoothedOffset, rawOffset, 1f - Mathf.Exp(-18f * dt));
+
+        if (Mathf.Abs(smoothedOffset) < 0.001f && foot.position.y >= groundHit.point.y + ankleHeight - 0.004f)
+            return;
+
+        Vector3 targetPos = new Vector3(foot.position.x, Mathf.Max(groundHit.point.y + ankleHeight, foot.position.y + smoothedOffset), foot.position.z);
+        Quaternion savedFootRot = foot.rotation;
+
+        Vector3 a = upperLeg.position;
+        Vector3 b = lowerLeg.position;
+        Vector3 c = foot.position;
+        float l1 = Vector3.Distance(a, b);
+        float l2 = Vector3.Distance(b, c);
+        if (l1 < 0.01f || l2 < 0.01f) return;
+
+        Vector3 toT = targetPos - a;
+        float dist = Mathf.Clamp(toT.magnitude, Mathf.Abs(l1 - l2) + 0.015f, (l1 + l2) * 0.992f);
+        Vector3 dir = toT.sqrMagnitude > 0.0001f ? toT.normalized : Vector3.down;
+
+        Vector3 pole = Vector3.ProjectOnPlane(kneePole, dir);
+        if (pole.sqrMagnitude < 0.0001f) pole = Vector3.ProjectOnPlane(Vector3.forward, dir);
+        pole.Normalize();
+
+        float cosA = Mathf.Clamp((l1 * l1 + dist * dist - l2 * l2) / (2f * l1 * dist), -1f, 1f);
+        float sinA = Mathf.Sqrt(Mathf.Max(0f, 1f - cosA * cosA));
+        Vector3 kneeTarget = a + (dir * cosA + pole * sinA) * l1;
+
+        Quaternion uDelta = Quaternion.FromToRotation((b - a).normalized, (kneeTarget - a).normalized);
+        upperLeg.rotation = Quaternion.Slerp(upperLeg.rotation, uDelta * upperLeg.rotation, weight);
+
+        Vector3 bNew = lowerLeg.position;
+        Vector3 cNew = foot.position;
+        Quaternion lDelta = Quaternion.FromToRotation((cNew - bNew).normalized, ((a + dir * dist) - bNew).normalized);
+        lowerLeg.rotation = Quaternion.Slerp(lowerLeg.rotation, lDelta * lowerLeg.rotation, weight);
+
+        Quaternion slopeAlign = Quaternion.FromToRotation(Vector3.up, groundHit.normal);
+        foot.rotation = Quaternion.Slerp(savedFootRot, slopeAlign * savedFootRot, weight * stanceFactor * 0.65f);
+    }
+
     void SolveWeaponAndArms(bool firstPerson, Camera cam)
     {
         var spec = combat.Current;
         var weapon = combat.HeldTransform;
         if (rightHand == null || weapon == null) return;
 
-        float dt = Mathf.Max(Time.deltaTime, 0.0005f);
+        float dt = Mathf.Clamp(Time.deltaTime, 0.0005f, 0.025f);
 
-        Quaternion animFrame = rightHand.rotation * HandMountFix;
+        Quaternion animFrame = rightHand.rotation * activeHandMountFix;
         Vector3 animGripWorld = rightHand.position + animFrame * spec.gripInHand;
         Vector3 animWeaponPos = animGripWorld - animFrame * spec.gripCanonical;
         Quaternion animWeaponRot = animFrame * Quaternion.Euler(spec.mountEuler);
@@ -487,7 +1284,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
             return;
         }
 
-        // Smooth rotational weapon inertia (never snaps or twists unexpectedly)
+        // Smooth rotational weapon inertia
         float yawVel = ots != null ? ots.YawVelocity : 0f;
         float pitchVel = ots != null ? ots.PitchVelocity : 0f;
         float swayScale = Mathf.Lerp(1f, 0.22f, aim);
@@ -500,7 +1297,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         float speed = motor != null ? motor.PlanarSpeed : 0f;
         float bobAmp = Mathf.Clamp01(speed / 2.4f) * Mathf.Lerp(0.0075f, 0.0015f, aim);
         float bobX = Mathf.Cos(gaitPhase) * bobAmp;
-        float bobY = Mathf.Abs(Mathf.Sin(gaitPhase)) * bobAmp * -1.1f;
+        float bobY = Mathf.Abs(Mathf.Sin(gaitPhase)) * bobAmp * -1.1f + landDisp * 0.32f;
 
         float lean = motor != null ? motor.LeanAmount : 0f;
         float wallProx = motor != null ? motor.WallProximity : 0f;
@@ -519,13 +1316,13 @@ public class TacticalCharacterAnimation : MonoBehaviour
             Quaternion camRot = cam.transform.rotation;
             Vector3 camFwd = camRot * Vector3.forward;
 
-            // 1P ADS: Sight anchor locked dead-center on camera ray
-            float cantAds = -lean * 7.0f;
+            // 1P ADS: Sight anchor locked dead-center on camera ray with authentic CQB lean cant
+            float cantAds = -lean * 11.0f;
             Quaternion rotAds = camRot * Quaternion.Euler(-recoilPitch * recoil + swayPitch * 0.30f, swayYaw * 0.30f, cantAds);
             Vector3 sightWorldAds = camPos + camRot * new Vector3(bobX * 0.2f, bobY * 0.2f, spec.eyeRelief1P - recoilBack * recoil - wallProx * 0.035f);
             Vector3 posAds = sightWorldAds - rotAds * spec.sightCanonical;
 
-            // 1P Tactical Ready: steady shoulder pocket (wall proximity retracts backward without twisting angle!)
+            // 1P Tactical Ready
             Vector3 hipLocal = spec.hipOffset1P + new Vector3(
                 bobX - Mathf.Max(0f, -lean) * 0.025f,
                 bobY,
@@ -533,14 +1330,14 @@ public class TacticalCharacterAnimation : MonoBehaviour
             Vector3 sprintLocal = new Vector3(0.055f, -0.175f, 0.225f);
             Vector3 readyPivot = camPos + camRot * Vector3.Lerp(hipLocal, sprintLocal, sprintBlend);
 
-            Vector3 rawDir = (worldAimPoint - readyPivot);
+            Vector3 rawDir = worldAimPoint - readyPivot;
             rawDir = rawDir.sqrMagnitude > 0.01f ? rawDir.normalized : camFwd;
             Vector3 clampedDir = Vector3.RotateTowards(camFwd, rawDir, 6f * Mathf.Deg2Rad, 0f);
-            Vector3 cantedUp = camRot * Quaternion.Euler(0f, 0f, -lean * 10f) * Vector3.up;
+            Vector3 cantedUp = camRot * Quaternion.Euler(0f, 0f, -lean * 13f) * Vector3.up;
 
             Quaternion rotReady = Quaternion.LookRotation(clampedDir, cantedUp)
                                 * Quaternion.Euler(1.5f - recoilPitch * recoil + swayPitch, swayYaw, 0f);
-            Quaternion rotSprint = camRot * Quaternion.Euler(14f + bobY * 320f, -26f + bobX * 280f, 12f);
+            Quaternion rotSprint = camRot * Quaternion.Euler(14f + bobY * 260f, -26f + bobX * 240f, 12f);
             Quaternion rotHip = Quaternion.Slerp(rotReady, rotSprint, sprintBlend);
             Vector3 posHip = readyPivot - rotHip * spec.sightCanonical;
 
@@ -553,15 +1350,17 @@ public class TacticalCharacterAnimation : MonoBehaviour
             float aimYaw = motor != null ? motor.AimYaw : transform.root.eulerAngles.y;
             float aimPitch = motor != null ? motor.AimPitch : 0f;
 
-            Quaternion flatYaw = Quaternion.Euler(0f, aimYaw, -lean * 14f);
-            Quaternion lookBasis = Quaternion.Euler(aimPitch, aimYaw, -lean * 10f);
+            // When leaning left, pull lateral weapon pocket slightly inward so left-corner sightline clears cleanly
+            float leanInwardX = lean < 0f ? lean * 0.045f : lean * 0.015f;
+            Quaternion flatYaw = Quaternion.Euler(0f, aimYaw, -lean * 15f);
+            Quaternion lookBasis = Quaternion.Euler(aimPitch, aimYaw, -lean * 13.5f);
             Vector3 lookFwd = lookBasis * Vector3.forward;
             float maxParallaxRad = max3PParallaxDegrees * Mathf.Deg2Rad;
 
-            // 3P ADS: Cheek-weld sight line strictly clamped within 5.5 deg of lookFwd so walls NEVER twist the gun
+            // 3P ADS: Cheek-weld sight line clamped cleanly within 4 deg of lookFwd
             Vector3 sightAnchorAds = chestRef.position
-                                   + flatYaw * new Vector3(spec.adsOffset3P.x, spec.adsOffset3P.y, 0f)
-                                   + lookBasis * new Vector3(0f, 0f, spec.adsOffset3P.z - recoilBack * recoil - wallProx * 0.055f);
+                                   + flatYaw * new Vector3(spec.adsOffset3P.x + leanInwardX, spec.adsOffset3P.y, 0f)
+                                   + lookBasis * new Vector3(0f, 0f, spec.adsOffset3P.z - recoilBack * recoil - wallProx * 0.045f);
             Vector3 rawDirAds = worldAimPoint - sightAnchorAds;
             rawDirAds = rawDirAds.sqrMagnitude > 0.01f ? rawDirAds.normalized : lookFwd;
             Vector3 safeDirAds = Vector3.RotateTowards(lookFwd, rawDirAds, maxParallaxRad, 0f);
@@ -570,24 +1369,42 @@ public class TacticalCharacterAnimation : MonoBehaviour
                                * Quaternion.Euler(-recoilPitch * recoil, 0f, 0f);
             Vector3 posAds3 = sightAnchorAds - rotAds3 * spec.sightCanonical;
 
-            // 3P Tactical High-Ready: consistent steady orientation (no sudden pitch snaps; wall proximity retracts cleanly)
+            // 3P Tactical High-Ready / Low-Ready relaxation
+            float lowReadyBlend = (combatReadyTimer <= 0.01f && aim < 0.05f) ? 1f : 0f;
+            float idleRelaxPitch = lowReadyBlend * (spec.name == "M1911" ? 9f : 6.5f);
             Vector3 gripAnchorHip = chestRef.position
-                                  + flatYaw * new Vector3(spec.hipOffset3P.x, spec.hipOffset3P.y, 0f)
-                                  + lookBasis * new Vector3(bobX * 0.65f, bobY * 0.65f, spec.hipOffset3P.z - recoilBack * recoil - wallProx * 0.065f);
+                                  + flatYaw * new Vector3(spec.hipOffset3P.x + leanInwardX, spec.hipOffset3P.y - lowReadyBlend * 0.025f, 0f)
+                                  + lookBasis * new Vector3(bobX * 0.65f, bobY * 0.65f, spec.hipOffset3P.z - recoilBack * recoil - wallProx * 0.055f);
             Vector3 rawDirHip = worldAimPoint - gripAnchorHip;
             rawDirHip = rawDirHip.sqrMagnitude > 0.01f ? rawDirHip.normalized : lookFwd;
             Vector3 safeDirHip = Vector3.RotateTowards(lookFwd, rawDirHip, maxParallaxRad, 0f);
 
             Quaternion rotReady3 = Quaternion.LookRotation(safeDirHip, lookBasis * Vector3.up)
-                                 * Quaternion.Euler(3.0f - recoilPitch * recoil + swayPitch * 0.5f, swayYaw * 0.5f, 0f);
-            Quaternion rotSprint3 = flatYaw * Quaternion.Euler(18f, -30f, 12f);
+                                 * Quaternion.Euler(3.0f + idleRelaxPitch - recoilPitch * recoil + swayPitch * 0.5f, swayYaw * 0.5f, 0f);
+            Quaternion rotSprint3 = flatYaw * Quaternion.Euler(16f, -28f, 12f);
             Quaternion rotHip3 = Quaternion.Slerp(rotReady3, rotSprint3, sprintBlend);
             Vector3 posHip3 = gripAnchorHip - rotHip3 * spec.gripCanonical;
 
-            if (animationDrivenHip)
+            // Cover weapon tuck: keeps barrel parallel to cover wall & close to chest so muzzle never clips through walls
+            if (coverTuckBlend > 0.001f && motor != null)
             {
-                // Let the authored rifle pose carry the weapon and right arm at
-                // the hip; blend into the camera-aligned ADS solve only when aiming.
+                float cSide = motor.CoverFacingSide;
+                Vector3 wallAlong = motor.CoverRight * cSide;
+                if (wallAlong.sqrMagnitude < 0.01f) wallAlong = transform.root.right * cSide;
+                bool highCov = motor.CurrentCoverHeight == CoverHeight.High && !motor.IsCrouching;
+                Vector3 coverDir = (wallAlong * 0.82f + (highCov ? Vector3.up * 0.52f : Vector3.down * 0.25f) + motor.CoverNormal * 0.20f).normalized;
+                Quaternion rotCover = Quaternion.LookRotation(coverDir, Vector3.up) * Quaternion.Euler(0f, 0f, -cSide * 18f);
+                Vector3 coverGripPos = chestRef.position
+                                     + motor.CoverNormal * 0.22f
+                                     + wallAlong * 0.10f
+                                     + Vector3.up * (highCov ? 0.08f : 0.04f);
+                Vector3 posCover = coverGripPos - rotCover * spec.gripCanonical;
+                rotHip3 = Quaternion.Slerp(rotHip3, rotCover, coverTuckBlend);
+                posHip3 = Vector3.Lerp(posHip3, posCover, coverTuckBlend);
+            }
+
+            if (animationDrivenHip && coverTuckBlend < 0.01f)
+            {
                 Quaternion hipCanon = Quaternion.Slerp(animFrame, rotSprint3, sprintBlend);
                 Vector3 hipWeaponPos = Vector3.Lerp(animWeaponPos, posHip3, sprintBlend);
                 canonRot = Quaternion.Slerp(hipCanon, rotAds3, tAim);
@@ -607,67 +1424,206 @@ public class TacticalCharacterAnimation : MonoBehaviour
             canonRot = canonRot * Quaternion.Euler(18f * dip, 0f, 8f * dip);
         }
 
-        // Solve Right Arm & Right Hand onto weapon firing grip
+        // Compute both hand targets
         Quaternion rightGripFrame = canonRot * Quaternion.Euler(spec.gripEulerOffset);
-        Quaternion wantRightHandRot = rightGripFrame * Quaternion.Inverse(HandMountFix);
+        Quaternion wantRightHandRot = rightGripFrame * Quaternion.Inverse(activeHandMountFix);
         Vector3 gripWorld = weaponRootPos + canonRot * spec.gripCanonical;
         Vector3 wantRightHandPos = gripWorld - rightGripFrame * spec.gripInHand;
 
-        float aimYawWorld = motor != null ? motor.AimYaw : transform.root.eulerAngles.y;
-        Quaternion upperYawBasis = Quaternion.Euler(0f, aimYawWorld, 0f);
-        Vector3 uRight = upperYawBasis * Vector3.right;
-        Vector3 uFwd = upperYawBasis * Vector3.forward;
-
-        Vector3 rightPoleDir = (uRight * 0.55f + Vector3.down * 1.0f - uFwd * 0.35f).normalized;
-        Vector3 leftPoleDir = (-uRight * 0.48f + Vector3.down * 1.0f - uFwd * 0.30f).normalized;
+        Quaternion leftSupportFrame = canonRot * Quaternion.Euler(spec.supportEulerOffset);
+        Quaternion wantLeftHandRot = leftSupportFrame * activeLeftHandFromCanonical;
+        Vector3 supportWorld = weaponRootPos + canonRot * spec.supportCanonical;
+        Vector3 wantLeftHandPos = supportWorld - leftSupportFrame * spec.supportInHand;
 
         float rightArmW = ikWeight;
-        float supportW = ikWeight * (spec.name == "M1911" ? Mathf.Lerp(1f, 0.40f, sprintBlend) : 1f);
-        if (animationDrivenHip && !firstPerson)
+        float supportW = ikWeight * (spec.name == "M1911" ? Mathf.Lerp(1f, 0.55f, sprintBlend) : 1f);
+        if (animationDrivenHip && !firstPerson && coverTuckBlend < 0.01f)
         {
             rightArmW = ikWeight * Mathf.Max(tAim, sprintBlend);
             supportW = ikWeight * Mathf.Lerp(hipSupportIk, 1f, tAim);
         }
+
+        // Pistol is cleanly ONE-HANDED (right firing hand only; left arm hangs naturally down at left hip/thigh!)
+        bool isPistol = spec.name == "M1911";
+        if (isPistol)
+        {
+            supportW = 0f;
+            if (leftUpper != null && leftLower != null && leftHand != null && ikWeight > 0.01f)
+            {
+                // Natural hanging left arm beside left thigh with subtle locomotion counterbalance swing (never palm-up!)
+                Vector3 uR = upperChest != null ? upperChest.right : transform.root.right;
+                Vector3 uF = upperChest != null ? upperChest.forward : transform.root.forward;
+                Vector3 hipOrigin = hips != null ? hips.position : (transform.position + Vector3.up * 0.92f);
+                float walkSwing = Mathf.Clamp01((motor != null ? motor.PlanarSpeed : 0f) / 2.2f) * Mathf.Sin(gaitPhase) * 0.11f;
+                Vector3 relaxedLeftPos = hipOrigin
+                    - uR * (firstPerson ? 0.28f : 0.24f)
+                    + uF * (firstPerson ? -0.14f : (-0.02f + walkSwing))
+                    - Vector3.up * 0.26f;
+                Vector3 relaxedPole = (-uR * 0.45f - uF * 0.85f + Vector3.down * 0.25f).normalized;
+                // Compute true natural hanging wrist rotation: fingers pointing straight DOWN along arm, thumb forward (+uF), palm facing inward (+uR)
+                Quaternion hangCanonL = Quaternion.LookRotation(Vector3.down, uF);
+                Quaternion relaxedHandRot = hangCanonL * activeLeftHandFromCanonical;
+                // Relax left clavicle back to clean neutral rest so left shoulder doesn't stay shrugged from M1911_Ready clip
+                if (leftShoulder != null && upperChest != null && shoulderRestCaptured)
+                    leftShoulder.rotation = Quaternion.Slerp(leftShoulder.rotation, upperChest.rotation * leftShoulderRestInChest, ikWeight * 0.85f);
+                SolveArmTwistSafe(leftUpper, leftLower, leftLowerTwist, leftHand, leftUpperDorsalLocal, leftLowerDorsalLocal, leftHandDorsalLocal, relaxedLeftPos, relaxedHandRot, relaxedPole, ikWeight);
+            }
+        }
+
+        // Cover-wall clamping: keep hand targets from penetrating the cover wall.
+        // Arms smashed into the chest happen when the reach target is inside the wall;
+        // clamp to the wall plane + margin so shoulders stay outside cover geometry.
+        if (coverTuckBlend > 0.001f && motor != null)
+        {
+            var chestRef = upperChest != null ? upperChest : (chest != null ? chest : transform);
+            Vector3 wallDir = -motor.CoverNormal;
+            float wallMargin = 0.08f;
+            wantRightHandPos = ClampHandToCoverWall(wantRightHandPos, chestRef.position, wallDir, wallMargin);
+            wantLeftHandPos = ClampHandToCoverWall(wantLeftHandPos, chestRef.position, wallDir, wallMargin);
+        }
+
+        // 1. Scapulohumeral Clavicle Solver FIRST so LeftUpperArm & RightUpperArm sockets protract cleanly into reach!
+        ApplyScapulohumeralClavicle(rightShoulder, rightUpper, wantRightHandPos, isLeft: false, rightArmW);
+        if (!isPistol)
+            ApplyScapulohumeralClavicle(leftShoulder, leftUpper, wantLeftHandPos, isLeft: true, supportW);
+
+        // 2. Compute compact CQB elbow poles in upper-body reference frame (no chicken-winging!)
+        Vector3 uRight = upperChest != null ? upperChest.right : transform.root.right;
+        Vector3 uFwd = upperChest != null ? upperChest.forward : transform.root.forward;
+        Vector3 rightPoleDir = (uRight * 0.42f + Vector3.down * 1.0f - uFwd * 0.42f).normalized;
+        Vector3 leftPoleDir = (-uRight * 0.34f + Vector3.down * 1.0f - uFwd * 0.24f).normalized;
+
+        // 3. Twist-Safe Analytical Two-Bone Arm + Forearm Pronation Share (utilizing lowerarm_twist_l/r + exact T-pose dorsal axes)
         if (rightUpper != null && rightLower != null && rightHand != null && rightArmW > 0.001f)
         {
-            SolveArmTwoBone(rightUpper, rightLower, rightHand, wantRightHandPos, rightPoleDir, rightArmW);
-            rightHand.rotation = Quaternion.Slerp(rightHand.rotation, wantRightHandRot, rightArmW);
+            SolveArmTwistSafe(rightUpper, rightLower, rightLowerTwist, rightHand, rightUpperDorsalLocal, rightLowerDorsalLocal, rightHandDorsalLocal, wantRightHandPos, wantRightHandRot, rightPoleDir, rightArmW);
         }
 
-        if (leftUpper != null && leftLower != null && leftHand != null && supportW > 0.01f)
+        if (!isPistol && leftUpper != null && leftLower != null && leftHand != null && supportW > 0.01f)
         {
-            Quaternion leftSupportFrame = canonRot * Quaternion.Euler(spec.supportEulerOffset);
-            Quaternion wantLeftHandRot = leftSupportFrame * LeftHandFromCanonical;
-            Vector3 supportWorld = weaponRootPos + canonRot * spec.supportCanonical;
-            Vector3 wantLeftHandPos = supportWorld - leftSupportFrame * spec.supportInHand;
-
-            SolveArmTwoBone(leftUpper, leftLower, leftHand, wantLeftHandPos, leftPoleDir, supportW);
-            leftHand.rotation = Quaternion.Slerp(leftHand.rotation, wantLeftHandRot, supportW);
+            SolveArmTwistSafe(leftUpper, leftLower, leftLowerTwist, leftHand, leftUpperDorsalLocal, leftLowerDorsalLocal, leftHandDorsalLocal, wantLeftHandPos, wantLeftHandRot, leftPoleDir, supportW);
         }
 
-        Vector3 finalPos = Vector3.Lerp(animWeaponPos, weaponRootPos, ikWeight);
+        // 4. Weld weapon directly to the ACTUAL solved RightHand position so the weapon can NEVER drift
+        // or float independently of the hand (even near max arm reach or during rapid movement/recoil!)
+        Vector3 weldedWeaponPos = weaponRootPos;
+        if (rightHand != null && rightArmW > 0.001f)
+        {
+            Vector3 actualGripWorld = rightHand.position + rightGripFrame * spec.gripInHand;
+            Vector3 handLockedPos = actualGripWorld - canonRot * spec.gripCanonical;
+            weldedWeaponPos = Vector3.Lerp(weaponRootPos, handLockedPos, rightArmW);
+        }
+
+        Vector3 finalPos = Vector3.Lerp(animWeaponPos, weldedWeaponPos, ikWeight);
         Quaternion finalRot = Quaternion.Slerp(animWeaponRot, canonRot * Quaternion.Euler(spec.mountEuler), ikWeight);
         weapon.SetPositionAndRotation(finalPos, finalRot);
 
-        ApplyTacticalThumbPose(canonRot, rightArmW, supportW, spec.name == "M1911");
+        ApplyProceduralFingerGrip(canonRot, rightArmW, supportW, isPistol);
     }
 
-    void ApplyTacticalThumbPose(Quaternion canonRot, float rightW, float leftW, bool isPistol)
+    /// Full 30-bone anatomical weapon grip solver + metacarpal palm lock.
+    /// Wraps every phalanx cleanly around the P90 thumbhole/foregrip or M1911 grip with live trigger discipline!
+    void ApplyProceduralFingerGrip(Quaternion canonRot, float rightW, float leftW, bool isPistol)
     {
+        // 1. Lock all 8 metacarpals strictly to T-pose bind pose so the palm never crushes or folds
+        for (int i = 0; i < metacarpalLocks.Count; i++)
+        {
+            var ml = metacarpalLocks[i];
+            if (ml.bone != null) ml.bone.localRotation = ml.restLocalRot;
+        }
+
+        float triggerReady = Mathf.Clamp01(aim * 1.2f + (combatReadyTimer > 0.1f ? 0.85f : 0f)) * (1f - sprintBlend);
+
+        void PoseFinger(FingerBoneData[,] hand, int fIdx, float c0, float c1, float c2, float splay0, float w)
+        {
+            if (w <= 0.01f) return;
+            float[] curls = { c0, c1, c2 };
+            for (int j = 0; j < 3; j++)
+            {
+                var fd = hand[fIdx, j];
+                if (fd.bone == null) continue;
+                Quaternion target = fd.restLocalRot
+                    * Quaternion.AngleAxis(curls[j], fd.curlAxisLocal)
+                    * (j == 0 && Mathf.Abs(splay0) > 0.01f ? Quaternion.AngleAxis(splay0, fd.splayAxisLocal) : Quaternion.identity);
+                fd.bone.localRotation = Quaternion.Slerp(fd.bone.localRotation, target, w);
+            }
+        }
+
+        if (rightW > 0.01f)
+        {
+            // Right firing hand: smooth natural trigger curl (avoids interdigital glove web stretching!)
+            float idx0 = Mathf.Lerp(24f, isPistol ? 32f : 28f, triggerReady);
+            float idx1 = Mathf.Lerp(30f, isPistol ? 46f : 42f, triggerReady);
+            float idx2 = Mathf.Lerp(18f, isPistol ? 28f : 26f, triggerReady);
+            PoseFinger(rightFingers, 1, idx0, idx1, idx2, 0f, rightW);
+
+            if (isPistol)
+            {
+                // Tight, smooth M1911 grip wrap around the frontstrap & left grip panel
+                PoseFinger(rightFingers, 2, 66f, 76f, 48f, 0f, rightW);
+                PoseFinger(rightFingers, 3, 70f, 78f, 50f, 1f, rightW);
+                PoseFinger(rightFingers, 4, 74f, 80f, 52f, 2f, rightW);
+                // High thumb pressing forward along the left frame/safety
+                PoseFinger(rightFingers, 0, 18f, 12f, 8f, -12f, rightW);
+            }
+            else
+            {
+                // P90 rear thumbhole grip
+                PoseFinger(rightFingers, 2, 68f, 78f, 48f, 0f, rightW);
+                PoseFinger(rightFingers, 3, 74f, 82f, 50f, 3f, rightW);
+                PoseFinger(rightFingers, 4, 78f, 84f, 54f, 6f, rightW);
+                PoseFinger(rightFingers, 0, 32f, 26f, 18f, -22f, rightW);
+            }
+        }
+
+        if (leftW > 0.01f)
+        {
+            if (isPistol)
+            {
+                // Modern thumbs-forward tactical pistol support wrap over right knuckles
+                PoseFinger(leftFingers, 1, 66f, 76f, 46f, 2f, leftW);
+                PoseFinger(leftFingers, 2, 70f, 78f, 48f, 0f, leftW);
+                PoseFinger(leftFingers, 3, 74f, 80f, 50f, -2f, leftW);
+                PoseFinger(leftFingers, 4, 78f, 82f, 52f, -4f, leftW);
+                PoseFinger(leftFingers, 0, 14f, 8f, 6f, 14f, leftW);
+            }
+            else
+            {
+                // P90 curved front foregrip tight wrap
+                PoseFinger(leftFingers, 1, 68f, 78f, 48f, 2f, leftW);
+                PoseFinger(leftFingers, 2, 74f, 82f, 52f, 0f, leftW);
+                PoseFinger(leftFingers, 3, 78f, 86f, 54f, -2f, leftW);
+                PoseFinger(leftFingers, 4, 82f, 88f, 56f, -4f, leftW);
+                PoseFinger(leftFingers, 0, 22f, 16f, 10f, 12f, leftW);
+            }
+        }
+        else if (isPistol && ikWeight > 0.01f)
+        {
+            // One-handed pistol: natural relaxed curl on idle left hand
+            PoseFinger(leftFingers, 1, 18f, 22f, 14f, 2f, ikWeight);
+            PoseFinger(leftFingers, 2, 22f, 26f, 16f, 0f, ikWeight);
+            PoseFinger(leftFingers, 3, 26f, 30f, 18f, -2f, ikWeight);
+            PoseFinger(leftFingers, 4, 30f, 34f, 20f, -4f, ikWeight);
+            PoseFinger(leftFingers, 0, 12f, 10f, 8f, 6f, ikWeight);
+        }
+
+        // Fine-tune thumbs smoothly along weapon axis so thumb sits cleanly on the frame/side (never poking through trigger guard!)
         Vector3 gunFwd = canonRot * Vector3.forward;
         Vector3 gunUp = canonRot * Vector3.up;
         Vector3 gunRight = canonRot * Vector3.right;
-
         if (rightThumb1 != null && rightW > 0.01f)
         {
-            Vector3 wantDirR = (gunFwd * 0.90f - gunUp * 0.22f - gunRight * (isPistol ? 0.35f : 0.20f)).normalized;
-            SteerFingerBone(rightThumb1, rightThumb2, wantDirR, rightW * 0.88f);
+            Vector3 wantDirR = isPistol
+                ? (gunFwd * 0.90f + gunUp * 0.18f - gunRight * 0.25f).normalized
+                : (gunFwd * 0.86f - gunUp * 0.10f - gunRight * 0.36f).normalized;
+            SteerFingerBone(rightThumb1, rightThumb2, wantDirR, rightW * 0.55f);
         }
-
         if (leftThumb1 != null && leftW > 0.01f)
         {
-            Vector3 wantDirL = (gunFwd * 0.94f - gunUp * (isPistol ? 0.18f : 0.10f) + gunRight * 0.18f).normalized;
-            SteerFingerBone(leftThumb1, leftThumb2, wantDirL, leftW * 0.92f);
+            Vector3 wantDirL = isPistol
+                ? (gunFwd * 0.96f + gunUp * 0.06f - gunRight * 0.14f).normalized
+                : (gunFwd * 0.88f + gunUp * 0.08f - gunRight * 0.34f).normalized;
+            SteerFingerBone(leftThumb1, leftThumb2, wantDirL, leftW * 0.65f);
         }
     }
 
@@ -680,7 +1636,9 @@ public class TacticalCharacterAnimation : MonoBehaviour
         proximal.rotation = Quaternion.Slerp(proximal.rotation, delta * proximal.rotation, weight);
     }
 
-    static void SolveArmTwoBone(Transform upper, Transform lower, Transform hand, Vector3 target, Vector3 fallbackPoleDir, float weight)
+    /// Analytical two-bone arm IK with humerus dorsal-axis stabilization and forearm pronation sharing.
+    /// Prevents shoulder deltoid candy-wrapper twist and elbow collapse across cross-body reaches.
+    void SolveArmTwistSafe(Transform upper, Transform lower, Transform lowerTwist, Transform hand, Vector3 upperDorsalLocal, Vector3 lowerDorsalLocal, Vector3 handDorsalLocal, Vector3 target, Quaternion wantHandRot, Vector3 fallbackPoleDir, float weight)
     {
         Vector3 a = upper.position;
         Vector3 b = lower.position;
@@ -689,12 +1647,17 @@ public class TacticalCharacterAnimation : MonoBehaviour
         float l2 = Vector3.Distance(b, c);
         if (l1 < 0.001f || l2 < 0.001f) return;
 
+        Quaternion origUpper = upper.rotation;
+        Quaternion origLower = lower.rotation;
+        Quaternion origHand = hand.rotation;
+
         Vector3 toTarget = target - a;
-        float dist = Mathf.Clamp(toTarget.magnitude, Mathf.Abs(l1 - l2) + 0.005f, l1 + l2 - 0.003f);
+        // Keep a minimum 98.8% soft-elbow reserve so arms never snap to 180 deg singularity
+        float dist = Mathf.Clamp(toTarget.magnitude, Mathf.Abs(l1 - l2) + 0.010f, (l1 + l2) * 0.988f);
         Vector3 dir = toTarget.sqrMagnitude > 0.0001f ? toTarget.normalized : upper.forward;
 
         Vector3 animElbowHint = (b - a).normalized;
-        Vector3 blendedHint = Vector3.Slerp(animElbowHint, fallbackPoleDir, 0.65f);
+        Vector3 blendedHint = Vector3.Slerp(animElbowHint, fallbackPoleDir, 0.78f);
         Vector3 pole = Vector3.ProjectOnPlane(blendedHint, dir);
         if (pole.sqrMagnitude < 0.0001f)
             pole = Vector3.ProjectOnPlane(fallbackPoleDir, dir);
@@ -705,20 +1668,55 @@ public class TacticalCharacterAnimation : MonoBehaviour
         float cosAngle = Mathf.Clamp((l1 * l1 + dist * dist - l2 * l2) / (2f * l1 * dist), -1f, 1f);
         float sinAngle = Mathf.Sqrt(Mathf.Max(0f, 1f - cosAngle * cosAngle));
         Vector3 elbowTarget = a + (dir * cosAngle + pole * sinAngle) * l1;
+        Vector3 wristTarget = a + dir * dist;
 
-        Quaternion handSaved = hand.rotation;
-        Quaternion upperDelta = Quaternion.FromToRotation((b - a).normalized, (elbowTarget - a).normalized);
-        upper.rotation = Quaternion.Slerp(upper.rotation, upperDelta * upper.rotation, weight);
+        Vector3 wantUpperAxis = (elbowTarget - a).normalized;
+        Quaternion upperSwing = Quaternion.FromToRotation((b - a).normalized, wantUpperAxis);
+        upper.rotation = upperSwing * upper.rotation;
+
+        // Stabilize humerus roll using the rig's exact captured T-pose dorsal local axis (eliminates deltoid fold/twist!)
+        Vector3 chestUp = upperChest != null ? upperChest.up : Vector3.up;
+        Vector3 wantDorsal = Vector3.ProjectOnPlane(-pole * 0.65f + chestUp * 0.75f, wantUpperAxis);
+        Vector3 curDorsal = Vector3.ProjectOnPlane(upper.TransformDirection(upperDorsalLocal), wantUpperAxis);
+        if (wantDorsal.sqrMagnitude > 0.001f && curDorsal.sqrMagnitude > 0.001f)
+        {
+            float rollErr = Vector3.SignedAngle(curDorsal.normalized, wantDorsal.normalized, wantUpperAxis);
+            rollErr = Mathf.Clamp(rollErr, -42f, 42f);
+            upper.rotation = Quaternion.AngleAxis(rollErr * 0.75f, wantUpperAxis) * upper.rotation;
+        }
 
         Vector3 bNew = lower.position;
         Vector3 cNew = hand.position;
         Vector3 haveLower = cNew - bNew;
-        Vector3 wantLower = (a + dir * dist) - bNew;
+        Vector3 wantLower = wristTarget - bNew;
         if (haveLower.sqrMagnitude > 0.00001f && wantLower.sqrMagnitude > 0.00001f)
         {
-            Quaternion lowerDelta = Quaternion.FromToRotation(haveLower.normalized, wantLower.normalized);
-            lower.rotation = Quaternion.Slerp(lower.rotation, lowerDelta * lower.rotation, weight);
+            Vector3 wantLowerAxis = wantLower.normalized;
+            Quaternion lowerSwing = Quaternion.FromToRotation(haveLower.normalized, wantLowerAxis);
+            lower.rotation = lowerSwing * lower.rotation;
+
+            // Share wrist supination/pronation cleanly across lowerarm + dedicated lowerarm_twist bone so wrist skin never pinches
+            Vector3 curForearmDorsal = Vector3.ProjectOnPlane(lower.TransformDirection(lowerDorsalLocal), wantLowerAxis);
+            Vector3 handDorsal = Vector3.ProjectOnPlane(wantHandRot * handDorsalLocal, wantLowerAxis);
+            if (curForearmDorsal.sqrMagnitude > 0.001f && handDorsal.sqrMagnitude > 0.001f)
+            {
+                float pronation = Vector3.SignedAngle(curForearmDorsal.normalized, handDorsal.normalized, wantLowerAxis);
+                pronation = Mathf.Clamp(pronation, -65f, 65f);
+                lower.rotation = Quaternion.AngleAxis(pronation * 0.30f, wantLowerAxis) * lower.rotation;
+                if (lowerTwist != null)
+                {
+                    lowerTwist.rotation = Quaternion.AngleAxis(pronation * 0.45f, wantLowerAxis) * lower.rotation;
+                }
+            }
         }
-        hand.rotation = handSaved;
+
+        hand.rotation = wantHandRot;
+
+        if (weight < 0.999f)
+        {
+            upper.rotation = Quaternion.Slerp(origUpper, upper.rotation, weight);
+            lower.rotation = Quaternion.Slerp(origLower, lower.rotation, weight);
+            hand.rotation = Quaternion.Slerp(origHand, hand.rotation, weight);
+        }
     }
 }

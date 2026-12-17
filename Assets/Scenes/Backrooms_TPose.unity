@@ -477,6 +477,7 @@ MonoBehaviour:
   preserveAimFraming: 1
   leanCameraLateral: 0.24
   leanCameraDrop: 0.03
+  crouchPivotDrop: 0.46
 --- !u!114 &1276541512
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -26,11 +26,14 @@ public static class DuelSceneBuilder
         Block("WestWall", root.transform, new Vector3(-20f, 1.5f, 11f), new Vector3(0.5f, 3f, 40f), wallMat);
         Block("EastWall", root.transform, new Vector3(20f, 1.5f, 11f), new Vector3(0.5f, 3f, 40f), wallMat);
 
-        Block("Cover_Front", root.transform, new Vector3(0f, 0.7f, 6f), new Vector3(5.0f, 1.4f, 0.6f), coverMat);
-        Block("Cover_Center", root.transform, new Vector3(0f, 0.6f, 11f), new Vector3(3.2f, 1.2f, 0.6f), coverMat);
-        Block("Cover_Left", root.transform, new Vector3(-4.5f, 0.8f, 15f), new Vector3(2.0f, 1.6f, 1.0f), coverMat);
-        Block("Cover_Right", root.transform, new Vector3(4.5f, 0.8f, 18.5f), new Vector3(2.0f, 1.6f, 1.0f), coverMat);
-        Block("Cover_Back", root.transform, new Vector3(0f, 0.55f, 23f), new Vector3(4.0f, 1.1f, 0.6f), coverMat);
+        // Low waist-high cover + flanking High Cover tactical pillars for pop-up & corner-peek combat
+        Block("Cover_Front", root.transform, new Vector3(0f, 0.63f, 5.5f), new Vector3(4.2f, 1.26f, 0.6f), coverMat);
+        Block("Cover_PillarLeft", root.transform, new Vector3(-4.2f, 1.15f, 6.2f), new Vector3(1.6f, 2.30f, 0.8f), coverMat);
+        Block("Cover_PillarRight", root.transform, new Vector3(4.2f, 1.15f, 6.2f), new Vector3(1.6f, 2.30f, 0.8f), coverMat);
+        Block("Cover_Center", root.transform, new Vector3(0f, 0.63f, 11.5f), new Vector3(3.2f, 1.26f, 0.6f), coverMat);
+        Block("Cover_Left", root.transform, new Vector3(-4.5f, 1.10f, 15.5f), new Vector3(2.0f, 2.20f, 1.0f), coverMat);
+        Block("Cover_Right", root.transform, new Vector3(4.5f, 1.10f, 18.5f), new Vector3(2.0f, 2.20f, 1.0f), coverMat);
+        Block("Cover_Back", root.transform, new Vector3(0f, 0.55f, 23f), new Vector3(4.0f, 1.10f, 0.6f), coverMat);
 
         var keyGo = new GameObject("Key Light");
         keyGo.transform.SetParent(root.transform);

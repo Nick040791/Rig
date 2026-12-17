@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 98c876597714fb126a992d63d05317ec, type: 3}
+  m_Name: TestArenaVfxLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::TestArenaVfxLibrary
+  concreteImpactPrefab: {fileID: 5781746859119500870, guid: 9294700acd12f894790247dc84b64156, type: 3}
+  woodImpactPrefab: {fileID: 6632117996712226670, guid: b5e1127835a2bd8b5a53917cf2430322, type: 3}
+  metalImpactPrefab: {fileID: 2938032070013760531, guid: 56ba183a437e1f98f9985b7364c4c3a9, type: 3}
+  glassImpactPrefab: {fileID: 2426578713919788279, guid: 22a3603ada5183e7bb702748fa1bbf41, type: 3}
+  drywallImpactPrefab: {fileID: 4964586264674445538, guid: e1bd3bb1f81a0dfa9b89ef94566d07f5, type: 3}
+  sandbagImpactPrefab: {fileID: 959554150675239908, guid: 1dc31806e72c8960083114f941c72726, type: 3}
+  combatantImpactPrefab: {fileID: 7492344097331093609, guid: 53426fec2d20b1d51935dd777682c587, type: 3}
+  mirzaBlastPrimaryPrefab: {fileID: 4193309508148691570, guid: 4613481ed95623b4ca81c27b9adaa018, type: 3}
+  mirzaBlastSecondaryPrefab: {fileID: 6910874965812751873, guid: a9cfc95a68790274183c0f9000829724, type: 3}
+  mirzaHeavyCoverPrefab: {fileID: 5488793821149183516, guid: dbf3f6d46cd12584e9b77d878e982179, type: 3}
+  vefectsFuelBlastShockwavePrefab: {fileID: 5336616406876565006, guid: f98ca427857792614813fb4ef8622514, type: 3}
+  vefectsHeavyCoverShockwavePrefab: {fileID: 8699670151944028389, guid: d510847868bd941bdaf45fcebc18ee67, type: 3}
+  hqExplosionPrimaryPrefab: {fileID: 821198791242392396, guid: 6877c06abcacbccbc964154284d1be21, type: 3}
+  hqExplosionSecondaryPrefab: {fileID: 6644521651724879981, guid: 7edeb33b03a68b5028c7c2e925deb17f, type: 3}

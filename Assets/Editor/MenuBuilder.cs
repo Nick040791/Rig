@@ -183,7 +183,7 @@ public static class MenuBuilder
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/MainMenu.unity");
 
         // ---- build settings: menu first, then the level ----
-        var scenes = new[] { "Assets/Scenes/MainMenu.unity", "Assets/Scenes/Backrooms_TPose.unity", "Assets/Scenes/Interiors.unity", "Assets/Scenes/TPP_OverShoulder.unity" }
+        var scenes = new[] { "Assets/Scenes/MainMenu.unity", "Assets/Scenes/Backrooms_TPose.unity", "Assets/Scenes/Backrooms_TPP.unity", "Assets/Scenes/YellowRooms.unity", "Assets/Scenes/TacticalDuel.unity" }
             .Where(p => AssetDatabase.LoadAssetAtPath<Object>(p) != null).ToList();
         EditorBuildSettings.scenes = scenes.Select(p => new EditorBuildSettingsScene(p, true)).ToArray();
 

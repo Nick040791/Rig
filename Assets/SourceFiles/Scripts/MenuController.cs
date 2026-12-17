@@ -61,7 +61,8 @@ public class MenuController : MonoBehaviour
     static readonly (string label, string scene)[] Maps =
     {
         ("BACKROOMS", "Backrooms_TPose"),
-        ("INTERIORS", "Interiors"),
+        ("BACKROOMS TPP", "Backrooms_TPP"),
+        ("YELLOW ROOMS", "YellowRooms"),
     };
     int mapIndex;
 

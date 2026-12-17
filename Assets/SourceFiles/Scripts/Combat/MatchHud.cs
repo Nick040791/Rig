@@ -221,18 +221,38 @@ public class MatchHud : MonoBehaviour
             healthFill.color = p.health > 40f ? new Color(0.75f, 0.24f, 0.20f) : new Color(0.9f, 0.15f, 0.1f);
 
             var w = p.GetComponent<PlayerCombat>();
+            var motor = p.GetComponent<PlayerMotor>();
             if (w != null)
             {
                 string lightTag = w.FlashlightOn ? "<color=#EDC954>LIGHT ON</color>" : "LIGHT";
+                string stanceTag = "STAND";
+                if (motor != null)
+                {
+                    if (motor.InCover)
+                    {
+                        string covKind = motor.CurrentCoverHeight == CoverHeight.Low ? "LOW COVER" : "HIGH COVER";
+                        string edgeHint = motor.CoverPeeking ? " · PEEKING" :
+                            ((motor.AtLeftCoverEdge || motor.AtRightCoverEdge) ? " · [RMB] CORNER PEEK" :
+                             (motor.CurrentCoverHeight == CoverHeight.Low ? " · [RMB] POP-UP" : ""));
+                        stanceTag = "<color=#7AD19A>" + covKind + edgeHint + "</color>";
+                    }
+                    else if (motor.CanEnterCover)
+                    {
+                        stanceTag = "<color=#EDC954>[X] TAKE " + (motor.CandidateCoverHeight == CoverHeight.Low ? "LOW " : "") + "COVER</color>";
+                    }
+                    else if (motor.IsCrouching)
+                    {
+                        stanceTag = "<color=#8CC6EC>CROUCH</color>";
+                    }
+                }
                 ammoText.text = (w.Reloading ? "RELOADING" : w.Ammo.ToString()) + " / " + w.Magazine
-                                + "\n<size=18><color=#9aa093>" + w.HeldName + "  [1/2] · [Q/E] LEAN · [F] " + lightTag + " · [V] VIEW</color></size>";
+                                + "\n<size=17><color=#9aa093>" + w.HeldName + " · " + stanceTag + " · [C] CROUCH · [X] COVER · [Q/E] LEAN · [F] " + lightTag + "</color></size>";
             }
 
             if (crosshairGroup != null)
             {
                 var cam = Camera.main != null ? Camera.main.GetComponent<OverShoulderCamera>() : null;
                 var anim = p.GetComponentInChildren<TacticalCharacterAnimation>();
-                var motor = p.GetComponent<PlayerMotor>();
                 float ads = anim != null ? anim.AimBlend : 0f;
                 float ads1P = (cam != null && cam.firstPerson) ? ads : 0f;
                 crosshairGroup.alpha = !p.Alive ? 0f : Mathf.Clamp01(1f - ads1P * 1.15f);

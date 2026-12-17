@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 5407458023024572657}
   - component: {fileID: 6771784734482475193}
   - component: {fileID: 8653626915973141655}
+  - component: {fileID: 1909259053313160461}
   m_Layer: 0
   m_Name: NicholasBot
   m_TagString: Untagged
@@ -79,6 +80,16 @@ MonoBehaviour:
   health: 100
   kills: 0
   deaths: 0
+  bloodColor: {r: 0.55, g: 0.07, b: 0.045, a: 1}
+  surfaceColor: {r: 1, g: 0.72, b: 0.32, a: 1}
+  bloodParticleCount: 12
+  surfaceParticleCount: 8
+  headDamageTaken: 0
+  bodyDamageTaken: 0
+  limbDamageTaken: 0
+  visualDamageThreshold: 25
+  damageTintColor: {r: 1, g: 0.2, b: 0.2, a: 1}
+  damageTintStrength: 0.4
   match: {fileID: 0}
   spawnPos: {x: 0, y: 0, z: 0}
 --- !u!114 &8653626915973141655
@@ -103,6 +114,26 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   weaponMuzzle: {fileID: 3210734597729809365}
+--- !u!114 &1909259053313160461
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1947002815007934612}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a34097bca120569ecb937ca4f9f58dee, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TacticalPhysicalBody
+  aliveHitSpringStrength: 1
+  momentumInertiaStrength: 0.65
+  fallDamageThresholdSpeed: 10.5
+  fallDamagePerMeterPerSec: 9.5
+  enableRagdollOnDeath: 1
+  deathBallisticImpulse: 34
+  dropPhysicalWeaponOnDeath: 1
+  droppedWeaponLifetime: 25
 --- !u!1 &5013143473909224198
 GameObject:
   m_ObjectHideFlags: 0
@@ -245,13 +276,37 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -6077284259493449710, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -6077284259493449710, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: -4454009677173566758, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
       objectReference: {fileID: 2100000, guid: 0ffccd71005068b0788dd2038e70fb95, type: 2}
+    - target: {fileID: -2249488150840901805, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -2249488150840901805, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
       propertyPath: m_Name
       value: Model
+      objectReference: {fileID: 0}
+    - target: {fileID: 5667219160841661371, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5667219160841661371, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 5866666021909216657, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
       propertyPath: m_Controller
@@ -260,6 +315,10 @@ PrefabInstance:
     - target: {fileID: 5866666021909216657, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
       propertyPath: m_ApplyRootMotion
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6655605552825261125, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 5866666021909216657, guid: 1d5aae28e7ef83240891e1ce52bdfff8, type: 3}
@@ -329,22 +388,31 @@ MonoBehaviour:
   aimBlendSpeed: 8
   recoilPitch: 2.2
   recoilBack: 0.018
-  maxLeanSpineAngle: 18
+  maxLeanSpineAngle: 21
   swayStrength: 0.004
   maxSwayDegrees: 1.2
   max3PParallaxDegrees: 4
   hipTwistDeadzone: 2
   hipTwistStabilization: 1
-  animationDrivenHip: 1
+  hipFireStabilization: 1
+  spineFluidity: 0.85
+  torsoRollStabilization: 0.88
+  turnLagStrength: 0.045
+  aimRunStabilizeSpeed: 1.5
+  aimRunStability: 0.35
+  animationDrivenHip: 0
   hipSupportIk: 1
   turnFootSpeedMax: 0.85
   turnFootBlend: 0.75
   turnFootForward: 0.05
   turnCadence: 4.6
-  accelerationLean: 0.35
-  accelerationHipShift: 0.002
+  accelerationLean: 0.42
+  accelerationHipShift: 0.0025
+  turnBankStrength: 0.018
   weaponSwitchTime: 0.25
   weaponSwitchDip: 0.18
+  footIkWeight: 0.85
+  flinchBurstCooldown: 0.15
 --- !u!95 &4944760447682579975
 Animator:
   serializedVersion: 7
