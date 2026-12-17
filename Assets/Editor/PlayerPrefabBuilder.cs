@@ -50,6 +50,7 @@ public static class PlayerPrefabBuilder
 
         root.AddComponent<PlayerMotor>();
         root.AddComponent<PlayerCombat>();
+        RigPlayerSetup.EnsureOnInstance(root);   // RigLocomotion + RigTraversalVfx (Milestone 1 traversal)
 
         var aim = new GameObject("AimPoint");
         aim.transform.SetParent(root.transform, false);

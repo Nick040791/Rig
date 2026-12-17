@@ -157,6 +157,15 @@ public class TacticalCharacterAnimation : MonoBehaviour
     // Smoothed foot IK offsets
     float leftFootOffset, rightFootOffset;
 
+    // Rig traversal -> Animator. The controller does not need clips for these yet: every parameter below is optional
+    // (HasParam guards each write) and the existing clips are driven through their old parameters as the fallback.
+    RigLocomotion rigLoc;
+    public static readonly string[] RigParameterNames =
+    {
+        "RigState", "RigSpeed", "RigSpeedNorm", "VerticalSpeed", "ChargeAmount", "AirDashCount",
+        "Charging", "WallRun", "WallClimb", "Gliding", "AirDashing", "Vaulting", "SuperJump", "AirDash", "Vault"
+    };
+
     public float AimBlend => aim;
     public float Recoil => recoil;
     public bool Dead => dead;
@@ -577,6 +586,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (anim == null) return;
         if (combat == null) combat = GetComponentInParent<PlayerCombat>();
         if (motor == null) motor = GetComponentInParent<PlayerMotor>();
+        if (rigLoc == null) rigLoc = GetComponentInParent<RigLocomotion>();
         if (footsteps == null) footsteps = GetComponent<FootstepReceiver>();
 
         float dt = Mathf.Clamp(Time.deltaTime, 0.0005f, 0.025f);
@@ -627,7 +637,15 @@ public class TacticalCharacterAnimation : MonoBehaviour
         bool grounded = motor == null || motor.Grounded;
         float crouchBlend = motor != null ? motor.CrouchBlend : 0f;
         bool crouching = motor != null && motor.IsCrouching && (!motor.InCover || motor.CoverPopUpBlend < 0.55f);
+
+        // Rig fallback mapping onto the existing clips: wall states play the run/walk cycle, charging reuses the crouch pose.
+        bool rigOwns = rigLoc != null && rigLoc.isActiveAndEnabled && rigLoc.OwnsVelocity;
+        bool rigOnWall = rigOwns && rigLoc.OnWall;
+        bool rigCharging = rigOwns && rigLoc.Charging;
+        if (rigOnWall) grounded = true;
+        if (rigCharging) { crouching = true; crouchBlend = Mathf.Max(crouchBlend, rigLoc.Charge01); }
         bool sprint = motor != null && motor.Sprinting && planarSpeed > 0.35f && !reloading && aim < 0.05f && crouchBlend < 0.2f;
+        if (rigOwns && rigLoc.State == RigState.WallClimb) planarSpeed = Mathf.Max(planarSpeed, rigLoc.Velocity.magnitude);
 
         sprintBlend = Mathf.MoveTowards(sprintBlend, sprint ? 1f : 0f, 6.5f * dt);
         float targetIk = (dead || reloading) ? 0f : 1f;
@@ -652,6 +670,8 @@ public class TacticalCharacterAnimation : MonoBehaviour
             float baseCadence = crouching
                 ? Mathf.Lerp(4.4f, 6.8f, Mathf.Clamp01(planarSpeed / 1.3f))
                 : Mathf.Lerp(5.6f, 10.2f, Mathf.Clamp01((planarSpeed - 1.3f) / 2.8f));
+            if (rigOwns && planarSpeed > 4.2f)   // Rig speeds: keep footfalls ahead of the stride
+                baseCadence = Mathf.Lerp(10.2f, 17f, Mathf.Clamp01((planarSpeed - 4.2f) / 14f));
             float cadence = planarSpeed > 0.22f ? baseCadence : turnCadence;
             gaitPhase += dt * cadence;
             if (gaitPhase >= nextStepPhase)
@@ -669,13 +689,15 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (HasParam("MoveX")) anim.SetFloat("MoveX", animDir.x, 0.08f, dt);
         if (HasParam("MoveY")) anim.SetFloat("MoveY", animDir.y, 0.08f, dt);
         if (HasParam("WalkPlay")) anim.SetFloat("WalkPlay", Mathf.Clamp(effectiveAnimSpeed / 1.70f, 0.45f, 1.60f));
-        if (HasParam("RunPlay")) anim.SetFloat("RunPlay", Mathf.Clamp(planarSpeed / 3.13f, 0.65f, 1.80f));
+        if (HasParam("RunPlay")) anim.SetFloat("RunPlay", Mathf.Clamp(planarSpeed / 3.13f, 0.65f, rigOwns ? 3.2f : 1.80f));
         if (HasParam("CrouchPlay")) anim.SetFloat("CrouchPlay", Mathf.Clamp(effectiveAnimSpeed / 1.18f, 0.50f, 1.50f));
         if (HasParam("Aim")) anim.SetFloat("Aim", aim);
         if (HasParam("Crouch")) anim.SetFloat("Crouch", crouchBlend, 0.06f, dt);
         if (HasParam("Crouching")) anim.SetBool("Crouching", crouching);
         if (HasParam("Grounded")) anim.SetBool("Grounded", grounded);
         if (HasParam("Sprint")) anim.SetBool("Sprint", sprint);
+
+        UpdateRigParameters(rigOwns, dt);
 
         if (HasParam("InCover")) anim.SetBool("InCover", inCoverTucked);
         if (HasParam("CoverHeight")) anim.SetInteger("CoverHeight", motor != null ? (int)motor.CurrentCoverHeight : 0);
@@ -684,6 +706,43 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
         if (anim.layerCount > 1) anim.SetLayerWeight(1, dead ? 0f : 1f);
         if (anim.layerCount > 2) anim.SetLayerWeight(2, dead ? 0f : 0.38f);
+    }
+
+    RigState lastRigState = RigState.Jog;
+    int lastLaunchCount;
+
+    void UpdateRigParameters(bool rigOwns, float dt)
+    {
+        if (rigLoc == null) return;
+        var st = rigLoc.State;
+        float spd = rigLoc.PlanarSpeed;
+        if (HasParam("RigState")) anim.SetInteger("RigState", rigOwns ? (int)st : (int)RigState.Jog);
+        if (HasParam("RigSpeed")) anim.SetFloat("RigSpeed", spd, 0.05f, dt);
+        if (HasParam("RigSpeedNorm")) anim.SetFloat("RigSpeedNorm", Mathf.Clamp01(spd / Mathf.Max(0.1f, rigLoc.MaxSprintSpeed)), 0.05f, dt);
+        if (HasParam("VerticalSpeed")) anim.SetFloat("VerticalSpeed", rigLoc.VerticalVelocity, 0.04f, dt);
+        if (HasParam("ChargeAmount")) anim.SetFloat("ChargeAmount", rigOwns ? rigLoc.Charge01 : 0f);
+        if (HasParam("AirDashCount")) anim.SetInteger("AirDashCount", rigLoc.AirDashesUsed);
+        if (HasParam("Charging")) anim.SetBool("Charging", rigOwns && rigLoc.Charging);
+        if (HasParam("WallRun")) anim.SetBool("WallRun", rigOwns && st == RigState.WallRun);
+        if (HasParam("WallClimb")) anim.SetBool("WallClimb", rigOwns && st == RigState.WallClimb);
+        if (HasParam("Gliding")) anim.SetBool("Gliding", rigOwns && st == RigState.Glide);
+        if (HasParam("AirDashing")) anim.SetBool("AirDashing", rigOwns && st == RigState.AirDash);
+        if (HasParam("Vaulting")) anim.SetBool("Vaulting", rigOwns && st == RigState.AutoVault);
+
+        if (st != lastRigState)
+        {
+            if (!dead)
+            {
+                if (st == RigState.AutoVault && HasParam("Vault")) anim.SetTrigger("Vault");
+                if (st == RigState.AirDash && HasParam("AirDash")) anim.SetTrigger("AirDash");
+            }
+            lastRigState = st;
+        }
+        if (rigLoc.LaunchCount != lastLaunchCount)
+        {
+            lastLaunchCount = rigLoc.LaunchCount;
+            if (!dead && HasParam("SuperJump")) anim.SetTrigger("SuperJump");
+        }
     }
 
     public Vector3 GetStabilizedEyePosition(Vector3 fallbackOrigin, float camYaw, float camPitch, float lean, float eyeForward = 0.10f)

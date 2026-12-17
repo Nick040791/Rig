@@ -459,6 +459,8 @@ public class TacticalPhysicalBody : MonoBehaviour
         Destroy(clone, droppedWeaponLifetime);
     }
 
+    RigLocomotion rigLoc;
+
     void LateUpdate()
     {
         float dt = Mathf.Clamp(Time.deltaTime, 0.0005f, 0.03f);
@@ -487,7 +489,10 @@ public class TacticalPhysicalBody : MonoBehaviour
                 headSpringVel += new Vector3(Mathf.Lerp(50f, 180f, impactNorm), 0f, 0f);
 
                 // Hard-drop fall damage + camera thud
-                if (peakFallSpeed >= fallDamageThresholdSpeed && combatant != null && combatant.Alive)
+                // The Rig's exo-actuators absorb traversal impacts (super-jump landings are survivable by design).
+                if (rigLoc == null) rigLoc = GetComponent<RigLocomotion>();
+                bool rigAbsorbs = rigLoc != null && rigLoc.negateFallDamage;
+                if (!rigAbsorbs && peakFallSpeed >= fallDamageThresholdSpeed && combatant != null && combatant.Alive)
                 {
                     float dmg = (peakFallSpeed - fallDamageThresholdSpeed) * fallDamagePerMeterPerSec;
                     combatant.TakeDamage(dmg, combatant, transform.position + Vector3.up * 0.35f, Vector3.down);

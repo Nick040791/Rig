@@ -1289,6 +1289,17 @@ public class BallisticVfxPool : MonoBehaviour
             stretched: true, bounce: false, growCurve: false);
     }
 
+    /// Fire one pooled Asset Store shockwave (Mirza distortion / Vefects ring) from the TestArenaVfxLibrary.
+    /// Used by RigTraversalVfx for super-jump launch, heavy landing and air dash.
+    public static bool SpawnShockwave(ShockwaveVfxKind kind, Vector3 position, Quaternion rotation, float scale)
+    {
+        var pool = Ensure();
+        if (pool == null) return false;
+        int before = TotalAssetStoreShockwavesSpawned;
+        pool.SpawnAssetStoreShockwaveInternal(kind, position, rotation, scale);
+        return TotalAssetStoreShockwavesSpawned > before;
+    }
+
     /// Pooled Asset Store shockwave impulse for stacked cover / structural collapses.
     public static void SpawnCollapseShockwave(Vector3 center, float radius = 1.6f)
     {

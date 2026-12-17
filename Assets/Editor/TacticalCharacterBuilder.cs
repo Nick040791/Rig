@@ -98,6 +98,7 @@ public static class TacticalCharacterBuilder
         c.AddParameter("Fire", AnimatorControllerParameterType.Trigger);
         c.AddParameter("Reload", AnimatorControllerParameterType.Trigger);
         c.AddParameter("Damage", AnimatorControllerParameterType.Trigger);
+        RigAnimatorParameters.Ensure(c);
 
         var parameters = c.parameters;
         for (int i = 0; i < parameters.Length; i++)

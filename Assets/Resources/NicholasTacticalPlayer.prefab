@@ -1640,6 +1640,8 @@ GameObject:
   - component: {fileID: 849380209950483686}
   - component: {fileID: 8939154483317646513}
   - component: {fileID: 4640214783758834676}
+  - component: {fileID: 1150082660029966519}
+  - component: {fileID: 2846898848531164005}
   m_Layer: 0
   m_Name: NicholasTacticalPlayer
   m_TagString: Untagged
@@ -1795,6 +1797,103 @@ MonoBehaviour:
   deathBallisticImpulse: 34
   dropPhysicalWeaponOnDeath: 1
   droppedWeaponLifetime: 25
+--- !u!114 &1150082660029966519
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7416930152866410101}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3f2297adaf78785e8b02246d8daf6e61, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RigLocomotion
+  tuning:
+    jogSpeed: 6
+    maxSprintSpeed: 18.5
+    groundAcceleration: 24
+    groundDeceleration: 36
+    groundTurnRate: 520
+    sprintEnterSpeed: 7
+    gravity: -30
+    terminalFallSpeed: -70
+    airAcceleration: 14
+    airTurnRate: 200
+    maxChargeTime: 0.85
+    minJumpHeight: 1.4
+    maxJumpHeight: 28
+    storyHeight: 3.5
+    chargeCarryAtFull: 0.55
+    baseAirDashCount: 3
+    maxAirDashCount: 3
+    airDashDistance: 11
+    airDashDuration: 0.2
+    airDashExitSpeed: 14
+    airDashCooldown: 0.1
+    landingSnapHeight: 3
+    glideSinkSpeed: 5.5
+    glideVerticalResponse: 14
+    glideTurnRate: 110
+    glideSpeedDecay: 0.9
+    glideMinSpeed: 11
+    glideEntryVerticalSpeed: 2
+    maxVaultHeight: 1.45
+    vaultClearance: 0.3
+    vaultMinSpeed: 5
+    wallProbeDistance: 0.75
+    wallMinHeight: 2.2
+    wallRunMinSpeed: 9
+    wallRunSpeedDecay: 0.8
+    wallRunMaxDuration: 6
+    wallJumpSpeed: 11
+    wallClimbSpeed: 4.2
+    wallClimbSideSpeed: 2.4
+    heavyLandingSpeed: 14
+  multipliers:
+    topSpeed: 1
+    acceleration: 1
+    jump: 1
+    airDashDistance: 1
+    extraAirDashCount: 0
+    glideDistance: 1
+  profileMode: 0
+  weaponLowerDelay: 1.25
+  tacticalHandoverSpeed: 5.2
+  tacticalBrakeTargetSpeed: 3
+  interpolateVisual: 1
+  autoWallClimb: 1
+  wallClimbHoldTime: 0.22
+  coyoteTime: 0.09
+  useDebugInput: 0
+  debugMove: {x: 0, y: 0}
+  debugSprintHeld: 0
+  debugJumpHeld: 0
+  debugAimWorldYawOverride: 0
+  debugWorldYaw: 0
+--- !u!114 &2846898848531164005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7416930152866410101}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d9ac846ec5d62ace58f1ce419be46554, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RigTraversalVfx
+  library: {fileID: 0}
+  locomotion: {fileID: 0}
+  launchMinCharge: 0.25
+  launchScaleMin: 2.2
+  launchScaleMax: 5.4
+  landingMinImpact: 14
+  landingScaleMin: 2
+  landingScaleMax: 4.6
+  landingBlastImpact: 28
+  dashScale: 2.1
+  dashBackOffset: 0.35
 --- !u!1 &7546761417111145015
 GameObject:
   m_ObjectHideFlags: 0

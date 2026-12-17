@@ -43,6 +43,8 @@ public static class TestArenaBuilder
     public static string Run()
     {
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        RigAnimatorParameters.EnsureOnDefaultController();   // Rig traversal Animator parameters (no new clips)
+        RigPlayerSetup.EnsureOnPrefab();                      // RigLocomotion + RigTraversalVfx on the player prefab
         AssetDatabase.ImportAsset(ModelPath, ImportAssetOptions.ForceUpdate);
         var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
         if (model == null) return "MISSING MODEL " + ModelPath;
@@ -233,6 +235,9 @@ public static class TestArenaBuilder
         var playerSpawn = Marker("PlayerSpawn", playerPos, botPos);
         playerSpawn.SetParent(root.transform, true);
 
+        // Rig traversal course (vault row, wall-run / climb tower, glide + dash gap) east of the arena apron
+        BuildRigTraversalCourse(root.transform);
+
         // =====================================================================
         // LIGHTING, REFLECTION PROBES, LIGHT PROBES, ATMOSPHERE & URP VOLUME
         // =====================================================================
@@ -412,6 +417,8 @@ public static class TestArenaBuilder
                 combatant.displayName = "YOU";
             }
 
+            RigPlayerSetup.EnsureOnInstance(playerGo);   // survives prefab regeneration
+
             var motor = playerGo.GetComponent<PlayerMotor>();
             if (motor != null) motor.cameraTransform = camGo.transform;
             ots.target = playerGo.transform;
@@ -423,6 +430,8 @@ public static class TestArenaBuilder
         vfxPoolGo.transform.SetParent(root.transform, false);
         var vfxPool = vfxPoolGo.AddComponent<BallisticVfxPool>();
         vfxPool.vfxLibrary = vfxLib;
+        foreach (var rigVfx in Object.FindObjectsByType<RigTraversalVfx>(FindObjectsInactive.Include))
+            rigVfx.library = vfxLib;
 
         EditorSceneManager.MarkSceneDirty(scene);
         bool savedOk = EditorSceneManager.SaveScene(scene, ScenePath);
@@ -1729,6 +1738,112 @@ public static class TestArenaBuilder
         {
             Object.DestroyImmediate(root);
         }
+    }
+
+
+    // =====================================================================
+    // RIG TRAVERSAL COURSE (Milestone 1)
+    // A lane east of the arena apron (x 80..120, z -40..275), start marker "RigCourseStart" (F9 teleports there):
+    //   z 30/60/90   three low vault obstacles (0.7 / 1.05 / 1.35 m) for sprint auto-vault
+    //   z 140..170   30 m tower: sprint into the face = wall run (top-out onto the roof), jog into it = wall climb
+    //   z 170..235   65 m open gap below the 30 m roof: glide, air dash chain, heavy landing from the roof
+    //   z 235..275   4 m landing deck
+    //   x 128 wall   16 m side wall for horizontal wall runs; x 84 pole = 10-story height gauge (3.5 m/story)
+    // =====================================================================
+    public static readonly Vector3 RigCourseStartPos = new Vector3(100f, 0.05f, -30f);
+
+    static Material CourseMat(string name, Color color, float smoothness = 0.25f, float emission = 0f)
+    {
+        EnsureFolder(MatDir);
+        string p = MatDir + "/" + name + ".mat";
+        var m = AssetDatabase.LoadAssetAtPath<Material>(p);
+        if (m == null)
+        {
+            m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+            AssetDatabase.CreateAsset(m, p);
+        }
+        m.shader = Shader.Find("Universal Render Pipeline/Lit");
+        m.SetColor("_BaseColor", color);
+        m.SetFloat("_Smoothness", smoothness);
+        m.SetFloat("_Metallic", 0f);
+        if (emission > 0f)
+        {
+            m.EnableKeyword("_EMISSION");
+            m.SetColor("_EmissionColor", color * emission);
+        }
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    static GameObject CourseBox(Transform parent, string name, Vector3 center, Vector3 size, Material mat, BallisticMaterialType surf = BallisticMaterialType.ReinforcedConcrete)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.position = center;
+        go.transform.localScale = size;
+        go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        var bs = go.AddComponent<BallisticSurface>();
+        bs.materialType = surf;
+        bs.isIndestructible = true;
+        bs.thicknessMeters = Mathf.Min(size.x, Mathf.Min(size.y, size.z));
+        GameObjectUtility.SetStaticEditorFlags(go, (StaticEditorFlags)(-1));
+        return go;
+    }
+
+    static void BuildRigTraversalCourse(Transform parent)
+    {
+        var courseRoot = new GameObject("RigTraversalCourse");
+        courseRoot.transform.SetParent(parent, false);
+        var t = courseRoot.transform;
+
+        var ground = CourseMat("RigCourse_Ground", new Color(0.20f, 0.21f, 0.22f), 0.18f);
+        var pad = CourseMat("RigCourse_Start", new Color(0.16f, 0.38f, 0.72f), 0.3f, 0.4f);
+        var vault = CourseMat("RigCourse_Vault", new Color(0.86f, 0.44f, 0.12f), 0.30f, 0.25f);
+        var tower = CourseMat("RigCourse_Tower", new Color(0.50f, 0.54f, 0.60f), 0.22f);
+        var roof = CourseMat("RigCourse_Roof", new Color(0.34f, 0.37f, 0.42f), 0.20f);
+        var stripe = CourseMat("RigCourse_Stripe", new Color(0.88f, 0.68f, 0.14f), 0.40f, 0.35f);
+        var deck = CourseMat("RigCourse_Deck", new Color(0.18f, 0.55f, 0.36f), 0.30f, 0.25f);
+        var gauge = CourseMat("RigCourse_GaugeA", new Color(0.92f, 0.92f, 0.90f), 0.35f);
+
+        CourseBox(t, "Course_Ground", new Vector3(100f, -0.5f, 120f), new Vector3(70f, 1f, 330f), ground, BallisticMaterialType.Asphalt);
+        CourseBox(t, "Course_StartPad", new Vector3(100f, 0.02f, -30f), new Vector3(8f, 0.06f, 8f), pad);
+
+        // lane distance stripes every 25 m so speed is readable on screen
+        for (int z = -15; z <= 125; z += 25)
+            CourseBox(t, "Course_Stripe_" + z, new Vector3(100f, 0.02f, z), new Vector3(40f, 0.04f, 0.6f), stripe);
+
+        // vault row
+        float[] vh = { 0.70f, 1.05f, 1.35f };
+        float[] vz = { 30f, 60f, 90f };
+        for (int i = 0; i < 3; i++)
+            CourseBox(t, "Course_Vault_" + vh[i].ToString("0.00"), new Vector3(100f, vh[i] * 0.5f, vz[i]), new Vector3(18f, vh[i], 0.5f), vault, BallisticMaterialType.Concrete);
+
+        // tower: wall run / climb face at z=140, roof at y=30
+        CourseBox(t, "Course_Tower", new Vector3(100f, 15f, 155f), new Vector3(30f, 30f, 30f), tower);
+        CourseBox(t, "Course_Roof_Trim", new Vector3(100f, 30.15f, 155f), new Vector3(30f, 0.3f, 30f), roof);   // flush with the tower: no overhang to catch a wall run
+
+        // landing deck across the gap
+        CourseBox(t, "Course_LandingDeck", new Vector3(100f, 2f, 255f), new Vector3(40f, 4f, 40f), deck);
+
+        // side wall for horizontal wall runs
+        CourseBox(t, "Course_SideWall", new Vector3(128f, 8f, 110f), new Vector3(1.5f, 16f, 50f), tower);
+
+        // 10-story height gauge (3.5 m per story)
+        for (int s = 0; s < 10; s++)
+        {
+            var band = CourseBox(t, "Course_Gauge_Story" + (s + 1), new Vector3(84f, 3.5f * s + 1.75f, 40f), new Vector3(0.5f, 3.5f, 0.5f), (s % 2 == 0) ? gauge : vault, BallisticMaterialType.HeavySteel);
+            band.GetComponent<Collider>().enabled = true;
+        }
+
+        var start = Marker("RigCourseStart", RigCourseStartPos, RigCourseStartPos + Vector3.forward * 10f);
+        start.SetParent(t, true);
+
+        var lightsGo = new GameObject("CourseLights");
+        lightsGo.transform.SetParent(t, false);
+        AddAccentPointLight(lightsGo.transform, "Course_StartLight", RigCourseStartPos + Vector3.up * 4f, new Color(0.45f, 0.70f, 1f), 10f, 14f);
+        AddAccentPointLight(lightsGo.transform, "Course_VaultLight", new Vector3(100f, 4f, 60f), new Color(1f, 0.62f, 0.30f), 12f, 26f);
+        AddAccentPointLight(lightsGo.transform, "Course_TowerLight", new Vector3(100f, 6f, 132f), new Color(0.85f, 0.90f, 1f), 14f, 30f);
     }
 
     static Vector3 PadCenter(GameObject level, string padName, Vector3 fallback)

@@ -288,6 +288,8 @@ public class PlayerCombat : MonoBehaviour
     public float LastHitMarkerTime { get; private set; } = -10f;
     public bool LastHitWasKill { get; private set; }
     public bool LastHitWasHeadshot { get; private set; }
+    /// Seconds since the last shot left the barrel (large when never fired). RigLocomotion uses it to decide the weapon is lowered.
+    public float SecondsSinceLastShot => Time.time - lastShotTime;
 
     int ammo;
     readonly bool[] weaponAvailability = Loadout.Select(_ => true).ToArray();
@@ -626,8 +628,13 @@ public class PlayerCombat : MonoBehaviour
         }
         if (pad != null)
         {
-            if (pad.rightTrigger.ReadValue() > 0.30f) fire = true;
-            if (pad.rightTrigger.wasPressedThisFrame) firePressed = true;
+            // With RigLocomotion present RT is sprint / wall-run / glide; it only fires while aiming (LT held).
+            // LB hip-fires so the weapon can still be used at a normal pace without aiming.
+            bool rtFires = GetComponent<RigLocomotion>() == null || pad.leftTrigger.ReadValue() > 0.30f;
+            if (rtFires && pad.rightTrigger.ReadValue() > 0.30f) fire = true;
+            if (rtFires && pad.rightTrigger.wasPressedThisFrame) firePressed = true;
+            if (pad.leftShoulder.isPressed) fire = true;
+            if (pad.leftShoulder.wasPressedThisFrame) firePressed = true;
             if (pad.buttonWest.wasPressedThisFrame) reload = true;
             if (pad.dpad.up.wasPressedThisFrame) toggleLight = true;
             if (pad.rightShoulder.wasPressedThisFrame) cycleDirection = 1;

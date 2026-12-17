@@ -1,0 +1,1154 @@
+using System;
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+/// Rig (Prototype-2 style) traversal for the player.
+///
+/// * Explicit state machine: Jog, Sprint, AutoVault, ChargedJump, WallRun, WallClimb, Glide, AirDash (+ Fall as the
+///   neutral airborne state). Simulated in FixedUpdate at the project's 60 Hz fixed step with a CharacterController;
+///   input is sampled in Update and latched so no press is lost between fixed ticks.
+/// * Velocity-preserving transitions (spec 4.1 #2): Sprint->ChargedJump, Sprint->WallRun, Glide<->AirDash never zero the
+///   horizontal velocity, and a dash just before touching down snaps horizontal speed to MaxSprintSpeed.
+/// * Single velocity owner: either this component (Owner == Rig) or PlayerMotor's tactical movement (Owner == Tactical),
+///   never both. Armed + aiming / cover / crouch / recently fired = Tactical; weapon lowered or unarmed = Rig.
+///   Jump, air dash, glide and wall run always work: an ability input while Tactical hands velocity to the Rig for the
+///   duration of the manoeuvre and hands it back after landing if the tactical intent still holds.
+/// * Tuning lives in RigLocomotionTuning + RigMultipliers so the Milestone 2 MSPRigUpgradeProfile only has to call
+///   SetMultipliers().
+///
+/// Controls (gamepad / keyboard): sprint, wall-run, glide = RT / Left Shift; jump + charge, air dash = A / Space;
+/// H or R3 (not aiming) toggles a tactical-pace stance. Aim (LT / RMB), cover, crouch, lean stay with PlayerMotor.
+[DefaultExecutionOrder(-30)]
+[RequireComponent(typeof(CharacterController))]
+public class RigLocomotion : MonoBehaviour
+{
+    public RigLocomotionTuning tuning = new RigLocomotionTuning();
+    public RigMultipliers multipliers = RigMultipliers.Identity;
+
+    [Header("Profile")]
+    public LocomotionProfileMode profileMode = LocomotionProfileMode.Auto;
+    [Tooltip("Seconds after the last shot before the weapon counts as lowered and the Rig profile resumes.")]
+    public float weaponLowerDelay = 1.25f;
+    [Tooltip("Rig-owned speed above this blocks the handover to tactical pacing; the Rig brakes to it first (m/s).")]
+    public float tacticalHandoverSpeed = 5.2f;
+    [Tooltip("While tactical intent is active and the Rig still owns velocity, ground speed is capped to this (m/s).")]
+    public float tacticalBrakeTargetSpeed = 3.0f;
+
+    [Header("Feel")]
+    [Tooltip("Interpolate the visual position between 60 Hz fixed steps so high refresh rates stay smooth.")]
+    public bool interpolateVisual = true;
+    public bool autoWallClimb = true;
+    public float wallClimbHoldTime = 0.22f;
+    public float coyoteTime = 0.09f;
+    [Tooltip("The Rig's exo-actuators absorb landing impacts: TacticalPhysicalBody skips fall damage while this is on.")]
+    public bool negateFallDamage = true;
+
+    [Header("Test hooks")]
+    public bool useDebugInput;
+    public Vector2 debugMove;
+    public bool debugSprintHeld;
+    public bool debugJumpHeld;
+    public bool debugAimWorldYawOverride;
+    public float debugWorldYaw;
+
+    // ---- telemetry ---------------------------------------------------------------------------------------------
+    public RigState State => state;
+    public LocomotionProfile Owner => owner;
+    public bool OwnsVelocity => owner == LocomotionProfile.Rig;
+    public bool Grounded => grounded;
+    public Vector3 PlanarVelocity => new Vector3(vel.x, 0f, vel.z);
+    public float VerticalVelocity => vel.y;
+    public Vector3 Velocity => vel;
+    public float PlanarSpeed => new Vector2(vel.x, vel.z).magnitude;
+    public float SpeedMph => PlanarSpeed * 2.23694f;
+    public float MaxSprintSpeed => tuning.maxSprintSpeed * Mul.topSpeed;
+    public float Charge01 => state == RigState.ChargedJump && charging ? Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, tuning.maxChargeTime)) : 0f;
+    public bool Charging => state == RigState.ChargedJump && charging;
+    public int AirDashesUsed => dashesUsed;
+    public int AirDashesAllowed => Mathf.Min(tuning.maxAirDashCount, tuning.baseAirDashCount + Mul.extraAirDashCount);
+    public bool IsSprintLike => state == RigState.Sprint || state == RigState.WallRun || state == RigState.AutoVault;
+    public bool IsAbilityState => state != RigState.Jog && state != RigState.Sprint;
+    public bool OnWall => state == RigState.WallRun || state == RigState.WallClimb;
+    public Vector3 WallNormal => wallNormal;
+    public int LaunchCount { get; private set; }
+    public string DebugWallExit = "";
+    public bool FacingValid { get; private set; }
+    public float DesiredYaw { get; private set; }
+    public bool TacticalIntent { get; private set; }
+    public float TimeInState => Time.time - stateEnterTime;
+    public RigMultipliers Mul => multipliers.Sanitized();
+    public float StoryHeight => tuning.storyHeight;
+    /// Planned max-charge jump apex (m) for the current multipliers.
+    public float MaxJumpHeight => tuning.maxJumpHeight * Mul.jump;
+
+    public event Action<RigState, RigState> StateChanged;
+    /// (charge01, launchPosition, launchHeightMetres)
+    public event Action<float, Vector3, float> SuperJumpLaunched;
+    /// (impactSpeed, isHeavy, position)
+    public event Action<float, bool, Vector3> Landed;
+    /// (dashIndex 1-based, direction, snappedToSprint)
+    public event Action<int, Vector3, bool> AirDashed;
+    public event Action<float> AutoVaulted;
+
+    // ---- internals ---------------------------------------------------------------------------------------------
+    CharacterController cc;
+    PlayerMotor motor;
+    PlayerCombat combat;
+    Combatant combatant;
+    TacticalCharacterAnimation characterAnim;
+
+    RigState state = RigState.Jog;
+    LocomotionProfile owner = LocomotionProfile.Rig;
+    float stateEnterTime;
+    Vector3 vel;                 // world velocity, m/s
+    bool grounded = true;
+    bool wasGrounded = true;
+    float coyoteTimer;
+
+    // input (sampled in Update, consumed in FixedUpdate)
+    Vector2 moveInput;
+    bool sprintHeld, jumpHeld;
+    bool jumpPressLatch, jumpReleaseLatch;
+    bool tacticalToggled;
+    bool inputBlocked;
+
+    // charged jump
+    bool charging;
+    float chargeTimer;
+    float chargeEntrySpeed;
+    Vector3 chargeEntryDir;
+    float launchTime = -10f;
+
+    // air dash
+    int dashesUsed;
+    float dashTimer;
+    float dashCooldownTimer;
+    Vector3 dashDir;
+    float dashSpeed;
+    float dashExitSpeed;
+    bool dashSnapped;
+
+    // vault
+    float vaultTimer;
+
+    // wall
+    Vector3 wallNormal = Vector3.back;
+    float wallPushTimer;
+    float wallSpeed;
+    float wallRunElapsed;
+    Vector3 wallRunDir = Vector3.up;
+
+    // fall bookkeeping
+    float airTime;
+    float lastVy;
+
+    // visual interpolation
+    Vector3 simPos, prevSimPos;
+    Vector3 appliedVisualPos;
+    bool visualApplied;
+    bool hasSimPos;
+
+    static readonly RaycastHit[] hitBuf = new RaycastHit[24];
+
+    void Awake()
+    {
+        cc = GetComponent<CharacterController>();
+        motor = GetComponent<PlayerMotor>();
+        combat = GetComponent<PlayerCombat>();
+        combatant = GetComponent<Combatant>();
+        characterAnim = GetComponentInChildren<TacticalCharacterAnimation>(true);
+        simPos = prevSimPos = transform.position;
+    }
+
+    void OnEnable()
+    {
+        vel = Vector3.zero;
+        SetState(RigState.Jog);
+        owner = LocomotionProfile.Rig;
+        simPos = prevSimPos = transform.position;
+        hasSimPos = true;
+    }
+
+    void OnDisable()
+    {
+        RestoreVisualPosition();
+    }
+
+    /// Milestone 2 hook: the MSPRigUpgradeProfile pushes its multipliers here.
+    public void SetMultipliers(RigMultipliers m) { multipliers = m.Sanitized(); }
+
+    /// Called by PlayerMotor when it consumes a jump press (stand up from crouch / leave cover) so the Rig doesn't also jump.
+    public void ConsumeJumpLatch() { jumpPressLatch = false; }
+
+    public void ResetMotion()
+    {
+        vel = Vector3.zero;
+        charging = false; chargeTimer = 0f;
+        dashesUsed = 0; dashTimer = 0f;
+        SetState(RigState.Jog);
+        simPos = prevSimPos = transform.position;
+        visualApplied = false;
+    }
+
+    // =============================================================================================================
+    // Input (Update)
+    // =============================================================================================================
+    void Update()
+    {
+        if (cc == null || !cc.enabled) return;
+        if (motor == null) motor = GetComponent<PlayerMotor>();
+        if (combat == null) combat = GetComponent<PlayerCombat>();
+        if (characterAnim == null) characterAnim = GetComponentInChildren<TacticalCharacterAnimation>(true);
+
+        bool alive = combatant == null || combatant.Alive;
+        inputBlocked = !alive || GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver);
+
+        Vector2 move = Vector2.zero;
+        bool sprint = false, jump = false;
+        bool jumpPressed = false, jumpReleased = false;
+
+        if (useDebugInput)
+        {
+            move = debugMove; sprint = debugSprintHeld; jump = debugJumpHeld;
+            jumpPressed = jump && !jumpHeld;
+            jumpReleased = !jump && jumpHeld;
+        }
+        else if (!inputBlocked)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var kb = Keyboard.current;
+            var pad = Gamepad.current;
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed) move.y += 1f;
+                if (kb.sKey.isPressed) move.y -= 1f;
+                if (kb.dKey.isPressed) move.x += 1f;
+                if (kb.aKey.isPressed) move.x -= 1f;
+                if (move.sqrMagnitude > 1f) move.Normalize();
+                sprint |= kb.leftShiftKey.isPressed;
+                jump |= kb.spaceKey.isPressed;
+                jumpPressed |= kb.spaceKey.wasPressedThisFrame;
+                jumpReleased |= kb.spaceKey.wasReleasedThisFrame;
+                if (kb.hKey.wasPressedThisFrame) tacticalToggled = !tacticalToggled;
+                if (kb.f9Key.wasPressedThisFrame) TeleportToCourse();
+            }
+            if (pad != null)
+            {
+                Vector2 stick = pad.leftStick.ReadValue();
+                float mag = stick.magnitude;
+                if (mag > 0.15f)
+                {
+                    float scaled = Mathf.Clamp01((mag - 0.15f) / 0.85f);
+                    move = stick.normalized * scaled;
+                }
+                bool aiming = pad.leftTrigger.ReadValue() > 0.30f;
+                // RT is sprint / wall-run / glide, except while aiming where it stays the fire trigger.
+                if (!aiming && pad.rightTrigger.ReadValue() > 0.30f) sprint = true;
+                jump |= pad.buttonSouth.isPressed;
+                jumpPressed |= pad.buttonSouth.wasPressedThisFrame;
+                jumpReleased |= pad.buttonSouth.wasReleasedThisFrame;
+                if (!aiming && pad.rightStickButton.wasPressedThisFrame) tacticalToggled = !tacticalToggled;
+            }
+#else
+            move = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            if (move.sqrMagnitude > 1f) move.Normalize();
+            sprint = Input.GetKey(KeyCode.LeftShift);
+            jump = Input.GetKey(KeyCode.Space);
+            jumpPressed = Input.GetKeyDown(KeyCode.Space);
+            jumpReleased = Input.GetKeyUp(KeyCode.Space);
+            if (Input.GetKeyDown(KeyCode.H)) tacticalToggled = !tacticalToggled;
+#endif
+        }
+
+        moveInput = move;
+        sprintHeld = sprint;
+        jumpHeld = jump;
+        if (jumpPressed) jumpPressLatch = true;
+        if (jumpReleased) jumpReleaseLatch = true;
+    }
+
+    void TeleportToCourse()
+    {
+        var start = GameObject.Find("RigCourseStart");
+        if (start == null) return;
+        TeleportTo(start.transform.position, start.transform.rotation);
+    }
+
+    public void TeleportTo(Vector3 position, Quaternion rotation)
+    {
+        RestoreVisualPosition();
+        bool was = cc.enabled;
+        cc.enabled = false;
+        transform.SetPositionAndRotation(position, rotation);
+        cc.enabled = was;
+        Physics.SyncTransforms();
+        ResetMotion();
+        motor?.AdoptVelocity(Vector3.zero, 0f);
+    }
+
+    // =============================================================================================================
+    // Simulation (FixedUpdate, 60 Hz)
+    // =============================================================================================================
+    void FixedUpdate()
+    {
+        if (cc == null || !cc.enabled) return;
+        if (motor == null) motor = GetComponent<PlayerMotor>();
+        float dt = Time.fixedDeltaTime;
+
+        // Undo the visual interpolation offset; if someone else moved us meanwhile treat it as a teleport.
+        if (visualApplied)
+        {
+            if ((transform.position - appliedVisualPos).sqrMagnitude > 1e-5f)
+            {
+                visualApplied = false;
+                simPos = prevSimPos = transform.position;
+                if (owner == LocomotionProfile.Rig && vel.sqrMagnitude > 0f) { vel = Vector3.zero; SetState(RigState.Jog); }
+            }
+            else RestoreVisualPosition();
+        }
+        else if (hasSimPos && (transform.position - simPos).sqrMagnitude > 2.25f && owner == LocomotionProfile.Rig)
+        {
+            // Teleported by respawn / scripts: drop stale velocity.
+            vel = Vector3.zero; charging = false; dashesUsed = 0; SetState(RigState.Jog);
+            simPos = prevSimPos = transform.position;
+        }
+
+        bool alive = combatant == null || combatant.Alive;
+        TacticalIntent = ComputeTacticalIntent();
+
+        UpdateOwner();
+
+        if (owner == LocomotionProfile.Tactical)
+        {
+            // PlayerMotor integrates; we only keep bookkeeping and watch for ability requests.
+            grounded = motor == null || motor.Grounded;
+            wasGrounded = grounded;
+            vel = motor != null ? motor.PlanarVelocity + Vector3.up * motor.VerticalVelocity : Vector3.zero;
+            jumpPressLatch = false; jumpReleaseLatch = false;
+            FacingValid = false;
+            RecordSim(transform.position);
+            return;
+        }
+
+        if (!alive) { moveInput = Vector2.zero; sprintHeld = false; jumpHeld = false; jumpPressLatch = false; }
+
+        Vector3 prev = transform.position;
+        Simulate(dt);
+        RecordSim(prev, transform.position);
+    }
+
+    void RecordSim(Vector3 now) { prevSimPos = simPos = now; hasSimPos = true; }
+    void RecordSim(Vector3 before, Vector3 after) { prevSimPos = before; simPos = after; hasSimPos = true; }
+
+    void RestoreVisualPosition()
+    {
+        if (!visualApplied) return;
+        transform.position = simPos;
+        Physics.SyncTransforms();
+        visualApplied = false;
+    }
+
+    void LateUpdate()
+    {
+        // Runs before the camera (order -30): present a position interpolated between the last two fixed steps.
+        if (!interpolateVisual || owner != LocomotionProfile.Rig || !hasSimPos || cc == null || !cc.enabled) return;
+        if ((transform.position - simPos).sqrMagnitude > 1e-6f) return; // moved by someone else this frame
+        float a = Mathf.Clamp01((Time.time - Time.fixedTime) / Mathf.Max(1e-4f, Time.fixedDeltaTime));
+        appliedVisualPos = Vector3.Lerp(prevSimPos, simPos, a);
+        transform.position = appliedVisualPos;
+        visualApplied = true;
+    }
+
+    // ---- profile ownership --------------------------------------------------------------------------------------
+    bool ComputeTacticalIntent()
+    {
+        if (profileMode == LocomotionProfileMode.ForceRig) return false;
+        if (profileMode == LocomotionProfileMode.ForceTactical) return true;
+        if (combat == null || motor == null) return false;           // unarmed = Rig
+        if (tacticalToggled) return true;
+        if (motor.Aiming || motor.InCover || motor.IsCrouching) return true;
+        return combat.SecondsSinceLastShot < weaponLowerDelay;       // weapon up while/after firing
+    }
+
+    void UpdateOwner()
+    {
+        if (motor == null) { owner = LocomotionProfile.Rig; return; }
+
+        if (owner == LocomotionProfile.Tactical)
+        {
+            bool abilityRequest = jumpPressLatch && !motor.InCover && !motor.IsCrouching
+                                  || (!motor.Grounded && (sprintHeld || jumpPressLatch));
+            if (!TacticalIntent || abilityRequest)
+                HandoverToRig();
+        }
+        else if (TacticalIntent && CanHandOverToTactical())
+        {
+            HandoverToTactical();
+        }
+    }
+
+    bool CanHandOverToTactical()
+    {
+        if (!grounded) return false;
+        if (state != RigState.Jog && state != RigState.Sprint) return false;
+        if (charging || jumpPressLatch) return false;
+        return PlanarSpeed <= tacticalHandoverSpeed;
+    }
+
+    void HandoverToTactical()
+    {
+        owner = LocomotionProfile.Tactical;
+        Vector3 planar = PlanarVelocity;
+        motor.AdoptVelocity(planar, vel.y);
+        charging = false;
+        SetState(RigState.Jog);
+    }
+
+    void HandoverToRig()
+    {
+        owner = LocomotionProfile.Rig;
+        vel = motor != null ? motor.PlanarVelocity + Vector3.up * motor.VerticalVelocity : vel;
+        grounded = motor == null || motor.Grounded;
+        wasGrounded = grounded;
+        coyoteTimer = grounded ? coyoteTime : 0f;
+        airTime = 0f;
+        dashesUsed = 0;
+        SetState(grounded ? (PlanarSpeed > tuning.sprintEnterSpeed ? RigState.Sprint : RigState.Jog) : RigState.Fall);
+    }
+
+    // ---- main step ------------------------------------------------------------------------------------------------
+    void Simulate(float dt)
+    {
+        Vector3 wishDir = WishWorld(out float wishMag);
+        grounded = cc.isGrounded;
+        if (grounded) coyoteTimer = coyoteTime; else coyoteTimer = Mathf.Max(0f, coyoteTimer - dt);
+        dashCooldownTimer = Mathf.Max(0f, dashCooldownTimer - dt);
+
+        bool tacticalBrake = TacticalIntent;       // Rig still owns velocity but tactical pace is wanted: slow down
+        bool jumpPress = jumpPressLatch;
+        bool jumpRelease = jumpReleaseLatch;
+        jumpPressLatch = false; jumpReleaseLatch = false;
+
+        // Touch-down: this tick starts grounded while still in an airborne state (impact = last tick's vertical speed).
+        if (grounded && IsAirborneState(state) && !(state == RigState.ChargedJump && charging))
+            OnTouchDown(lastVy);
+
+        switch (state)
+        {
+            case RigState.Jog:
+            case RigState.Sprint:
+                StepGround(dt, wishDir, wishMag, jumpPress, tacticalBrake);
+                break;
+            case RigState.ChargedJump:
+                StepChargedJump(dt, wishDir, wishMag, jumpPress, jumpRelease);
+                break;
+            case RigState.AutoVault:
+                StepVault(dt);
+                break;
+            case RigState.Fall:
+                StepFall(dt, wishDir, wishMag, jumpPress);
+                break;
+            case RigState.Glide:
+                StepGlide(dt, wishDir, wishMag, jumpPress);
+                break;
+            case RigState.AirDash:
+                StepAirDash(dt);
+                break;
+            case RigState.WallRun:
+                StepWallRun(dt, wishDir, wishMag, jumpPress);
+                break;
+            case RigState.WallClimb:
+                StepWallClimb(dt, wishDir, wishMag, jumpPress);
+                break;
+        }
+
+        wasGrounded = grounded;
+        lastVy = vel.y;
+        UpdateFacing(wishDir, wishMag);
+        if (grounded) airTime = 0f; else airTime += dt;
+
+        // Kill plane: fell out of the world.
+        if (transform.position.y < -40f)
+        {
+            bool was = cc.enabled;
+            cc.enabled = false;
+            transform.position = new Vector3(transform.position.x, 0.25f, transform.position.z);
+            cc.enabled = was;
+            ResetMotion();
+        }
+    }
+
+    static bool IsAirborneState(RigState s)
+    {
+        return s == RigState.Fall || s == RigState.Glide || s == RigState.AirDash || s == RigState.ChargedJump || s == RigState.AutoVault;
+    }
+
+    Vector3 WishWorld(out float mag)
+    {
+        Vector2 m = moveInput;
+        mag = Mathf.Clamp01(m.magnitude);
+        if (mag < 0.01f) return Vector3.zero;
+        float yaw = debugAimWorldYawOverride ? debugWorldYaw : (motor != null ? motor.AimYaw : transform.eulerAngles.y);
+        Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 w = q * new Vector3(m.x, 0f, m.y);
+        w.y = 0f;
+        return w.normalized;
+    }
+
+    // =============================================================================================================
+    // States
+    // =============================================================================================================
+    void StepGround(float dt, Vector3 wishDir, float wishMag, bool jumpPress, bool tacticalBrake)
+    {
+        // walked off a ledge
+        if (!grounded && coyoteTimer <= 0f)
+        {
+            SetState(RigState.Fall);
+            StepFall(dt, wishDir, wishMag, jumpPress);
+            return;
+        }
+
+        if (jumpPress && (grounded || coyoteTimer > 0f))
+        {
+            BeginCharge();
+            StepChargedJump(dt, wishDir, wishMag, false, false);
+            return;
+        }
+
+        bool sprintWanted = sprintHeld && wishMag > 0.25f && !tacticalBrake;
+
+        // Auto-vault: low obstacle ahead while running
+        if (grounded && wishMag > 0.3f && PlanarSpeed >= tuning.vaultMinSpeed && TryBeginVault())
+        {
+            StepVault(dt);
+            return;
+        }
+
+        // Wall interactions from the ground
+        if (grounded && wishMag > 0.3f && !tacticalBrake)
+        {
+            if (sprintHeld && PlanarSpeed >= tuning.wallRunMinSpeed * 0.8f && TryFindFrontWall(wishDir, out var wh) && IntentIntoWall(wishDir, wh.normal) > 0.35f)
+            {
+                BeginWallRun(wh.normal);
+                StepWallRun(dt, wishDir, wishMag, false);
+                return;
+            }
+            if (autoWallClimb && !sprintHeld && TryFindFrontWall(wishDir, out var ch) && IntentIntoWall(wishDir, ch.normal) > 0.6f)
+            {
+                wallPushTimer += dt;
+                if (wallPushTimer >= wallClimbHoldTime)
+                {
+                    BeginWallClimb(ch.normal);
+                    StepWallClimb(dt, wishDir, wishMag, false);
+                    return;
+                }
+            }
+            else wallPushTimer = 0f;
+        }
+        else wallPushTimer = 0f;
+
+        // ground velocity
+        Vector3 h = new Vector3(vel.x, 0f, vel.z);
+        float topTarget = sprintWanted ? MaxSprintSpeed : tuning.jogSpeed;
+        float target = wishMag > 0.05f ? topTarget * Mathf.Clamp01(wishMag) : 0f;
+        if (tacticalBrake) target = Mathf.Min(target, tacticalBrakeTargetSpeed);
+        h = SteerAndAccelerate(h, wishDir, wishMag, target, tuning.groundAcceleration * Mul.acceleration, tuning.groundDeceleration,
+                               tuning.groundTurnRate, dt);
+
+        vel.x = h.x; vel.z = h.z;
+        vel.y = grounded ? -3.5f : vel.y + tuning.gravity * dt;
+
+        MoveCharacter(vel * dt);
+        SnapToGround();
+
+        float sp = PlanarSpeed;
+        RigState want = (sprintWanted && sp >= tuning.sprintEnterSpeed) || (sp > tuning.jogSpeed * 1.25f && sprintHeld && wishMag > 0.25f)
+            ? RigState.Sprint : RigState.Jog;
+        if (want != state) SetState(want);
+    }
+
+    void BeginCharge()
+    {
+        charging = true;
+        chargeTimer = 0f;
+        Vector3 h = PlanarVelocity;
+        chargeEntrySpeed = h.magnitude;
+        chargeEntryDir = chargeEntrySpeed > 0.05f ? h / chargeEntrySpeed : transform.forward;
+        SetState(RigState.ChargedJump);
+    }
+
+    void StepChargedJump(float dt, Vector3 wishDir, float wishMag, bool jumpPress, bool jumpRelease)
+    {
+        if (charging)
+        {
+            chargeTimer += dt;
+            // Preserve momentum: horizontal speed bleeds toward chargeCarryAtFull of entry speed, never to zero.
+            float f = Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, tuning.maxChargeTime));
+            float carry = Mathf.Lerp(1f, Mathf.Clamp01(tuning.chargeCarryAtFull), f);
+            float targetSpeed = Mathf.Max(chargeEntrySpeed * carry, Mathf.Min(chargeEntrySpeed, 0.5f));
+            Vector3 h = new Vector3(vel.x, 0f, vel.z);
+            float sp = h.magnitude;
+            if (sp > targetSpeed + 0.01f && sp > 0.01f)
+            {
+                sp = Mathf.MoveTowards(sp, targetSpeed, (chargeEntrySpeed * (1f - carry) / Mathf.Max(0.05f, tuning.maxChargeTime) + 2f) * dt);
+                h = h / h.magnitude * sp;
+            }
+            vel.x = h.x; vel.z = h.z;
+            vel.y = grounded ? -3.5f : vel.y + tuning.gravity * dt;
+            MoveCharacter(vel * dt);
+            SnapToGround();
+
+            bool release = jumpRelease || !jumpHeld;
+            if (!grounded && coyoteTimer <= 0f) { charging = false; SetState(RigState.Fall); return; }   // slid off an edge
+            if (release || chargeTimer >= tuning.maxChargeTime)    // auto-release at peak charge (spec 4.1 #3)
+                LaunchSuperJump();
+            return;
+        }
+
+        // ascent after launch: air control, abilities
+        AirAbilities(dt, wishDir, wishMag, jumpPress);
+    }
+
+    void LaunchSuperJump()
+    {
+        float f = Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, tuning.maxChargeTime));
+        float height = Mathf.Lerp(tuning.minJumpHeight, tuning.maxJumpHeight, f) * Mul.jump;
+        vel.y = Mathf.Sqrt(2f * -tuning.gravity * height);
+        charging = false;
+        launchTime = Time.time;
+        LaunchCount++;
+        dashesUsed = 0;
+        airTime = 0f;
+        grounded = false; coyoteTimer = 0f;
+        characterAnim?.Jump();
+        SuperJumpLaunched?.Invoke(f, transform.position, height);
+        // first airborne move: keep horizontal velocity untouched (never zeroed)
+        MoveCharacter(vel * Time.fixedDeltaTime);
+    }
+
+    void StepFall(float dt, Vector3 wishDir, float wishMag, bool jumpPress)
+    {
+        AirAbilities(dt, wishDir, wishMag, jumpPress);
+    }
+
+    /// Shared airborne logic for Fall + the ascent of ChargedJump.
+    void AirAbilities(float dt, Vector3 wishDir, float wishMag, bool jumpPress)
+    {
+        bool ascending = state == RigState.ChargedJump;
+
+        // Air dash: jump press in the air (A / Space)
+        if (jumpPress && CanAirDash() && (!ascending || Time.time - launchTime > 0.12f))
+        {
+            BeginAirDash(wishDir, wishMag);
+            StepAirDash(dt);
+            return;
+        }
+
+        // Walls
+        if (!grounded && sprintHeld && wishMag > 0.3f && PlanarSpeed >= tuning.wallRunMinSpeed * 0.75f)
+        {
+            if (TryFindFrontWall(wishDir, out var wh) && IntentIntoWall(wishDir, wh.normal) > 0.35f)
+            { BeginWallRun(wh.normal); StepWallRun(dt, wishDir, wishMag, false); return; }
+            if (TryFindSideWall(wishDir, out var sh))
+            { BeginWallRun(sh.normal); StepWallRun(dt, wishDir, wishMag, false); return; }
+        }
+        if (!grounded && autoWallClimb && !sprintHeld && wishMag > 0.3f && vel.y < 2f && TryFindFrontWall(wishDir, out var ch) && IntentIntoWall(wishDir, ch.normal) > 0.6f)
+        {
+            BeginWallClimb(ch.normal);
+            StepWallClimb(dt, wishDir, wishMag, false);
+            return;
+        }
+
+        // Glide: RT held, falling (or at apex)
+        if (sprintHeld && airTime > 0.15f && vel.y <= tuning.glideEntryVerticalSpeed)
+        {
+            SetState(RigState.Glide);
+            StepGlide(dt, wishDir, wishMag, false);
+            return;
+        }
+
+        // Plain airborne motion
+        Vector3 h = new Vector3(vel.x, 0f, vel.z);
+        h = AirSteer(h, wishDir, wishMag, tuning.airTurnRate, dt, false);
+        vel.x = h.x; vel.z = h.z;
+        vel.y = Mathf.Max(tuning.terminalFallSpeed, vel.y + tuning.gravity * dt);
+        MoveCharacter(vel * dt);
+
+        if (state == RigState.ChargedJump && vel.y <= 0f) SetState(RigState.Fall);
+    }
+
+    void StepGlide(float dt, Vector3 wishDir, float wishMag, bool jumpPress)
+    {
+        if (grounded) return; // OnTouchDown already switched state next tick
+
+        if (jumpPress && CanAirDash())
+        {
+            BeginAirDash(wishDir, wishMag);
+            StepAirDash(dt);
+            return;
+        }
+        if (!sprintHeld) { SetState(RigState.Fall); StepFall(dt, wishDir, wishMag, false); return; }
+
+        if (wishMag > 0.3f && PlanarSpeed >= tuning.wallRunMinSpeed * 0.75f)
+        {
+            if (TryFindFrontWall(wishDir, out var wh) && IntentIntoWall(wishDir, wh.normal) > 0.35f)
+            { BeginWallRun(wh.normal); StepWallRun(dt, wishDir, wishMag, false); return; }
+            if (TryFindSideWall(wishDir, out var sh))
+            { BeginWallRun(sh.normal); StepWallRun(dt, wishDir, wishMag, false); return; }
+        }
+
+        Vector3 h = new Vector3(vel.x, 0f, vel.z);
+        h = AirSteer(h, wishDir, wishMag, tuning.glideTurnRate, dt, true);
+        float sink = tuning.glideSinkSpeed / Mathf.Max(0.1f, Mul.glideDistance);
+        vel.x = h.x; vel.z = h.z;
+        vel.y = Mathf.MoveTowards(vel.y, -sink, tuning.glideVerticalResponse * dt);
+        MoveCharacter(vel * dt);
+    }
+
+    bool CanAirDash()
+    {
+        return dashesUsed < AirDashesAllowed && dashCooldownTimer <= 0f && !grounded;
+    }
+
+    void BeginAirDash(Vector3 wishDir, float wishMag)
+    {
+        Vector3 h = PlanarVelocity;
+        float pre = h.magnitude;
+        Vector3 dir = wishMag > 0.2f ? wishDir : (pre > 1f ? h / pre : Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized);
+        dashDir = dir;
+
+        // A dash just before touching down snaps to MaxSprintSpeed (spec 4.1 #2).
+        bool snap = vel.y < 0f && HeightAboveGround() <= tuning.landingSnapHeight;
+        dashSnapped = snap;
+        dashSpeed = Mathf.Max(1f, (tuning.airDashDistance * Mul.airDashDistance) / Mathf.Max(0.05f, tuning.airDashDuration));
+        dashExitSpeed = snap ? MaxSprintSpeed : Mathf.Max(pre, Mathf.Min(tuning.airDashExitSpeed, MaxSprintSpeed));
+        dashTimer = tuning.airDashDuration;
+        dashesUsed++;
+        vel.y = Mathf.Max(vel.y, 0f);       // reset downward velocity so a glide can be chained afterwards
+        SetState(RigState.AirDash);
+        characterAnim?.Jump();
+        AirDashed?.Invoke(dashesUsed, dir, snap);
+    }
+
+    void StepAirDash(float dt)
+    {
+        if (grounded)
+        {
+            // touched down mid-dash: keep the dash heading at exit speed
+            Vector3 hv = dashDir * dashExitSpeed;
+            vel.x = hv.x; vel.z = hv.z;
+            dashTimer = 0f;
+            return; // OnTouchDown handles the state on the next tick via grounded flag
+        }
+        dashTimer -= dt;
+        Vector3 d = dashDir * dashSpeed;
+        vel.x = d.x; vel.z = d.z;
+        // gravity is suspended during the burst; vy is held (>= 0)
+        MoveCharacter(vel * dt);
+
+        if (dashTimer <= 0f)
+        {
+            Vector3 hv = dashDir * dashExitSpeed;
+            vel.x = hv.x; vel.z = hv.z;
+            dashCooldownTimer = tuning.airDashCooldown;
+            if (sprintHeld && vel.y <= tuning.glideEntryVerticalSpeed) SetState(RigState.Glide);
+            else SetState(RigState.Fall);
+        }
+    }
+
+    // ---- vault ----------------------------------------------------------------------------------------------------
+    bool TryBeginVault()
+    {
+        Vector3 h = PlanarVelocity;
+        float sp = h.magnitude;
+        if (sp < 0.1f) return false;
+        Vector3 dir = h / sp;
+        float feetY = transform.position.y;
+        float lookahead = Mathf.Clamp(sp * 0.38f + cc.radius + 0.3f, 1.0f, 9f);
+        float rayY = feetY + Mathf.Max(cc.stepOffset + 0.12f, 0.5f);
+        Vector3 origin = new Vector3(transform.position.x, rayY, transform.position.z);
+
+        if (!CastFiltered(origin, dir, lookahead, 0.12f, out var hit)) return false;
+        if (Mathf.Abs(hit.normal.y) > 0.5f) return false;
+        if (Vector3.Dot(-hit.normal, dir) < 0.35f) return false;
+
+        // top of the obstacle
+        Vector3 topOrigin = hit.point + dir * 0.18f + Vector3.up * (tuning.maxVaultHeight + 1.2f);
+        if (!CastFiltered(topOrigin, Vector3.down, tuning.maxVaultHeight + 1.2f + 0.3f, 0f, out var top)) return false;
+        float H = top.point.y - feetY;
+        if (H <= cc.stepOffset + 0.04f || H > tuning.maxVaultHeight) return false;
+
+        // headroom: nothing at body height above the obstacle ahead
+        Vector3 headOrigin = new Vector3(transform.position.x, feetY + H + tuning.vaultClearance + 0.5f, transform.position.z);
+        if (CastFiltered(headOrigin, dir, hit.distance + 0.4f, 0.15f, out _)) return false;
+
+        float g = -tuning.gravity;
+        float rise = H + tuning.vaultClearance;
+        float vy0 = Mathf.Sqrt(2f * g * rise) * 1.04f;
+        // time until feet are above the obstacle on the way up
+        float need = H + 0.05f;
+        float disc = Mathf.Max(0f, vy0 * vy0 - 2f * g * need);
+        float tClear = (vy0 - Mathf.Sqrt(disc)) / g;
+        float distToFace = hit.distance;
+        // sphere-cast distance is measured from the axis minus the 0.12 probe radius; launch once the capsule edge is within reach
+        if (distToFace + 0.12f - cc.radius > sp * tClear + 0.05f) return false; // not close enough yet
+
+        vel.y = vy0;
+        vaultTimer = 0f;
+        grounded = false; coyoteTimer = 0f;
+        SetState(RigState.AutoVault);
+        characterAnim?.Jump();
+        AutoVaulted?.Invoke(H);
+        return true;
+    }
+
+    void StepVault(float dt)
+    {
+        vaultTimer += dt;
+        // no steering, no drag: horizontal velocity is untouched (hurdle without speed loss)
+        vel.y = Mathf.Max(tuning.terminalFallSpeed, vel.y + tuning.gravity * dt);
+        MoveCharacter(vel * dt);
+        if (vaultTimer > 1.5f) SetState(RigState.Fall);
+    }
+
+    // ---- walls ----------------------------------------------------------------------------------------------------
+    float IntentIntoWall(Vector3 wishDir, Vector3 n)
+    {
+        Vector3 np = new Vector3(n.x, 0f, n.z);
+        if (np.sqrMagnitude < 1e-4f) return 0f;
+        return Vector3.Dot(wishDir, -np.normalized);
+    }
+
+    bool IsSheerWall(RaycastHit h)
+    {
+        return Mathf.Abs(h.normal.y) < 0.3f;
+    }
+
+    Vector3 ChestOrigin() { return transform.position + Vector3.up * Mathf.Max(0.9f, cc.height * 0.55f); }
+
+    /// A tall vertical surface in the intended travel direction (not a low obstacle: also present at wallMinHeight).
+    bool TryFindFrontWall(Vector3 wishDir, out RaycastHit hit)
+    {
+        hit = default;
+        Vector3 dir = wishDir;
+        if (dir.sqrMagnitude < 0.01f) return false;
+        float reach = tuning.wallProbeDistance + cc.radius;
+        if (!CastFiltered(ChestOrigin(), dir, reach, 0.1f, out hit)) return false;
+        if (!IsSheerWall(hit)) return false;
+        Vector3 high = transform.position + Vector3.up * tuning.wallMinHeight;
+        return CastFiltered(high, -new Vector3(hit.normal.x, 0f, hit.normal.z).normalized, reach + 0.4f, 0.05f, out _);
+    }
+
+    /// Wall beside us while airborne for a horizontal run: velocity must run roughly along it.
+    bool TryFindSideWall(Vector3 wishDir, out RaycastHit hit)
+    {
+        hit = default;
+        Vector3 h = PlanarVelocity;
+        if (h.sqrMagnitude < 1f) return false;
+        Vector3 fwd = h.normalized;
+        Vector3 right = Vector3.Cross(Vector3.up, fwd);
+        float reach = tuning.wallProbeDistance + cc.radius;
+        for (int s = -1; s <= 1; s += 2)
+        {
+            if (!CastFiltered(ChestOrigin(), right * s, reach, 0.1f, out var sh)) continue;
+            if (!IsSheerWall(sh)) continue;
+            if (Mathf.Abs(Vector3.Dot(fwd, sh.normal)) > 0.45f) continue;   // running into it head-on is the front-wall case
+            // stick must not be pushing away from the wall
+            if (wishDir.sqrMagnitude > 0.01f && Vector3.Dot(wishDir, sh.normal) > 0.55f) continue;
+            hit = sh;
+            return true;
+        }
+        return false;
+    }
+
+    void BeginWallRun(Vector3 normal)
+    {
+        wallNormal = new Vector3(normal.x, 0f, normal.z).normalized;
+        wallSpeed = Mathf.Max(PlanarSpeed, tuning.wallRunMinSpeed);
+        wallSpeed = Mathf.Min(wallSpeed, Mathf.Max(MaxSprintSpeed, PlanarSpeed));
+        wallRunElapsed = 0f;
+        wallRunDir = Vector3.up;
+        dashesUsed = 0;              // wall contact refreshes air dashes
+        charging = false;
+        SetState(RigState.WallRun);
+    }
+
+    void StepWallRun(float dt, Vector3 wishDir, float wishMag, bool jumpPress)
+    {
+        wallRunElapsed += dt;
+
+        // keep contact: re-probe toward the wall
+        bool contact = CastFiltered(ChestOrigin(), -wallNormal, tuning.wallProbeDistance + cc.radius + 0.25f, 0.1f, out var wh) && IsSheerWall(wh);
+        if (contact) wallNormal = new Vector3(wh.normal.x, 0f, wh.normal.z).normalized;
+
+        if (jumpPress) { WallJump(); return; }
+
+        // top-out: no wall at head height any more while climbing
+        bool headContact = CastFiltered(transform.position + Vector3.up * (cc.height - 0.15f), -wallNormal, tuning.wallProbeDistance + cc.radius + 0.35f, 0.05f, out _);
+        if (!sprintHeld || wallSpeed < tuning.wallRunMinSpeed * 0.6f || wallRunElapsed > tuning.wallRunMaxDuration)
+        { ExitWall(false); return; }
+        if (!contact || !headContact)
+        { ExitWall(wallRunDir.y > 0.3f); return; }
+
+        // direction on the wall plane from the stick: into the wall = up, along the wall = sideways
+        Vector3 tangent = Vector3.Cross(Vector3.up, wallNormal).normalized;
+        if (wishMag > 0.2f)
+        {
+            float a = Mathf.Clamp01(Vector3.Dot(wishDir, -wallNormal));
+            float b = Vector3.Dot(wishDir, tangent);
+            Vector3 v = Vector3.up * a + tangent * b;
+            if (v.sqrMagnitude > 0.01f) wallRunDir = Vector3.Slerp(wallRunDir, v.normalized, 1f - Mathf.Exp(-14f * dt)).normalized;
+        }
+        wallSpeed = Mathf.Max(0f, wallSpeed - tuning.wallRunSpeedDecay * dt);
+
+        Vector3 wv = wallRunDir * wallSpeed - wallNormal * 1.5f;
+        vel = wv;
+        MoveCharacter(vel * dt);
+
+        // bumped a ceiling / overhang while running up: let go and fall rather than grinding against it
+        if ((lastMoveFlags & CollisionFlags.Above) != 0 && wallRunDir.y > 0.3f) { ExitWall(false); vel.y = 0f; return; }
+
+        if (grounded && wallRunDir.y < 0.2f)     // ran along a wall at ground level: it's just sprinting
+        {
+            Vector3 hv = new Vector3(vel.x, 0f, vel.z);
+            vel.x = hv.x; vel.z = hv.z; vel.y = -3.5f;
+            SetState(RigState.Sprint);
+        }
+    }
+
+    void ExitWall(bool topOut)
+    {
+        if (topOut)
+        {
+            // pop over the lip carrying the run's momentum upward and a push onto the roof
+            float up = Mathf.Max(wallSpeed * 0.55f, MantleUpSpeed());
+            Vector3 fwd = -wallNormal * Mathf.Max(5f, wallSpeed * 0.3f);
+            vel = new Vector3(fwd.x, up, fwd.z);
+        }
+        else
+        {
+            vel = wallRunDir * wallSpeed;   // keep the run's velocity (never zeroed)
+        }
+        SetState(RigState.Fall);
+    }
+
+    /// Upward speed that lifts the feet from head-height-below-the-lip to just above the ledge (cc.height + margin).
+    float MantleUpSpeed()
+    {
+        return Mathf.Sqrt(2f * -tuning.gravity * (cc.height + 0.35f));
+    }
+
+    void WallJump()
+    {
+        Vector3 along = Vector3.ProjectOnPlane(wallRunDir * wallSpeed, wallNormal);
+        Vector3 h = new Vector3(along.x, 0f, along.z) + wallNormal * tuning.wallJumpSpeed;
+        vel = new Vector3(h.x, Mathf.Max(8f, along.y * 0.5f + 8f), h.z);
+        dashesUsed = 0;
+        launchTime = Time.time;
+        characterAnim?.Jump();
+        SetState(RigState.Fall);
+    }
+
+    void BeginWallClimb(Vector3 normal)
+    {
+        wallNormal = new Vector3(normal.x, 0f, normal.z).normalized;
+        dashesUsed = 0;
+        charging = false;
+        vel = Vector3.zero;       // precision climb: this one is meant to be slow
+        SetState(RigState.WallClimb);
+    }
+
+    void StepWallClimb(float dt, Vector3 wishDir, float wishMag, bool jumpPress)
+    {
+        bool contact = CastFiltered(ChestOrigin(), -wallNormal, tuning.wallProbeDistance + cc.radius + 0.25f, 0.1f, out var wh) && IsSheerWall(wh);
+        if (contact) wallNormal = new Vector3(wh.normal.x, 0f, wh.normal.z).normalized;
+
+        if (jumpPress) { wallRunDir = Vector3.up; wallSpeed = 0f; WallJump(); return; }
+
+        float into = wishMag > 0.2f ? Vector3.Dot(wishDir, -wallNormal) : 0f;
+        if (!contact || into < 0.15f)
+        {
+            // let go: fall away from the wall
+            DebugWallExit = "climb: contact=" + contact + " into=" + into.ToString("0.00") + " wishMag=" + wishMag.ToString("0.00") + " n=" + wallNormal;
+            vel = wallNormal * 1.5f;
+            SetState(RigState.Fall);
+            return;
+        }
+        bool headContact = CastFiltered(transform.position + Vector3.up * (cc.height - 0.1f), -wallNormal, tuning.wallProbeDistance + cc.radius + 0.35f, 0.05f, out _);
+        if (!headContact)
+        {
+            DebugWallExit = "climb: mantle at y=" + transform.position.y.ToString("0.00");
+            // mantle over the lip
+            vel = new Vector3(-wallNormal.x * 3.5f, MantleUpSpeed(), -wallNormal.z * 3.5f);
+            SetState(RigState.Fall);
+            return;
+        }
+
+        Vector3 tangent = Vector3.Cross(Vector3.up, wallNormal).normalized;
+        float side = Vector3.Dot(wishDir, tangent) * wishMag;
+        vel = Vector3.up * (tuning.wallClimbSpeed * Mathf.Clamp01(into)) + tangent * (side * tuning.wallClimbSideSpeed) - wallNormal * 1.0f;
+        MoveCharacter(vel * dt);
+        if ((lastMoveFlags & CollisionFlags.Above) != 0) { DebugWallExit = "climb: ceiling"; vel = wallNormal * 1.5f; SetState(RigState.Fall); return; }
+
+        if (grounded && vel.y <= 0.01f) SetState(RigState.Jog);
+    }
+
+    // ---- landing --------------------------------------------------------------------------------------------------
+    void OnTouchDown(float impactVy)
+    {
+        float impact = Mathf.Max(0f, -impactVy);
+        bool heavy = impact >= tuning.heavyLandingSpeed;
+        dashesUsed = 0;
+        charging = false;
+        dashTimer = 0f;
+
+        // horizontal momentum is kept. If a dash was snapped just before touch down, the exit speed is MaxSprintSpeed.
+        if (state == RigState.AirDash)
+        {
+            Vector3 hv = dashDir * dashExitSpeed;
+            vel.x = hv.x; vel.z = hv.z;
+        }
+        vel.y = -3.5f;
+        if (impact > 3.8f) characterAnim?.Land(impact);
+        Landed?.Invoke(impact, heavy, transform.position);
+
+        bool sprintingOn = sprintHeld && PlanarSpeed > tuning.sprintEnterSpeed * 0.8f;
+        SetState(sprintingOn || PlanarSpeed > tuning.jogSpeed * 1.25f ? RigState.Sprint : RigState.Jog);
+        // Sprint without RT decays naturally via ground deceleration (StepGround demotes to Jog).
+    }
+
+    // ---- movement helpers -----------------------------------------------------------------------------------------
+    Vector3 SteerAndAccelerate(Vector3 h, Vector3 wishDir, float wishMag, float target, float accel, float decel, float turnRate, float dt)
+    {
+        float sp = h.magnitude;
+        if (wishMag > 0.05f)
+        {
+            Vector3 dir = sp > 0.5f
+                ? Vector3.RotateTowards(h / sp, wishDir, turnRate * Mathf.Deg2Rad * dt, 0f)
+                : wishDir;
+            sp = sp < target ? Mathf.Min(target, sp + accel * dt) : Mathf.Max(target, sp - decel * dt);
+            return dir * sp;
+        }
+        if (sp > 0.001f)
+        {
+            float ns = Mathf.Max(0f, sp - decel * dt);
+            return ns < 0.02f ? Vector3.zero : h / sp * ns;
+        }
+        return Vector3.zero;
+    }
+
+    Vector3 AirSteer(Vector3 h, Vector3 wishDir, float wishMag, float turnRate, float dt, bool gliding)
+    {
+        float sp = h.magnitude;
+        if (wishMag > 0.05f)
+        {
+            Vector3 dir = sp > 0.5f ? Vector3.RotateTowards(h / sp, wishDir, turnRate * Mathf.Deg2Rad * dt, 0f) : wishDir;
+            float floor = gliding ? tuning.glideMinSpeed * 0.6f : tuning.jogSpeed;
+            if (sp < floor) sp = Mathf.Min(floor, sp + tuning.airAcceleration * Mul.acceleration * dt);
+            h = dir * sp;
+        }
+        if (gliding && tuning.glideSpeedDecay > 0f && sp > tuning.glideMinSpeed)
+        {
+            sp = Mathf.Max(tuning.glideMinSpeed, sp - tuning.glideSpeedDecay * dt);
+            if (h.sqrMagnitude > 1e-6f) h = h.normalized * sp;
+        }
+        return h;
+    }
+
+    CollisionFlags lastMoveFlags;
+
+    void MoveCharacter(Vector3 delta)
+    {
+        var flags = cc.Move(delta);
+        lastMoveFlags = flags;
+        grounded = (flags & CollisionFlags.Below) != 0 || cc.isGrounded;
+        if ((flags & CollisionFlags.Above) != 0 && vel.y > 0f) vel.y = 0f;
+    }
+
+    void SnapToGround()
+    {
+        if (grounded || vel.y > 0.1f) return;
+        float probe = cc.stepOffset + 0.25f;
+        Vector3 origin = transform.position + Vector3.up * 0.1f;
+        if (CastFiltered(origin, Vector3.down, probe + 0.1f, 0.05f, out var h) && h.normal.y > 0.6f)
+        {
+            float drop = h.distance - 0.1f - 0.05f;
+            if (drop > 0.001f) cc.Move(Vector3.down * drop);
+            grounded = true;
+        }
+    }
+
+    float HeightAboveGround()
+    {
+        Vector3 origin = transform.position + Vector3.up * 0.1f;
+        if (CastFiltered(origin, Vector3.down, 400f, 0f, out var h)) return Mathf.Max(0f, h.distance - 0.1f);
+        return 400f;
+    }
+
+    bool CastFiltered(Vector3 origin, Vector3 dir, float dist, float radius, out RaycastHit best)
+    {
+        int n = radius > 0.001f
+            ? Physics.SphereCastNonAlloc(origin, radius, dir, hitBuf, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            : Physics.RaycastNonAlloc(origin, dir, hitBuf, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        best = default;
+        float bd = float.MaxValue;
+        bool found = false;
+        for (int i = 0; i < n; i++)
+        {
+            var h = hitBuf[i];
+            var col = h.collider;
+            if (col == null || col.transform.IsChildOf(transform)) continue;
+            if (h.distance <= 0f && radius > 0.001f) continue;          // started inside: ignore
+            if (col.GetComponentInParent<Combatant>() != null) continue;
+            if (h.rigidbody != null && !h.rigidbody.isKinematic) continue;
+            if (h.distance < bd) { bd = h.distance; best = h; found = true; }
+        }
+        return found;
+    }
+
+    // ---- facing / state -------------------------------------------------------------------------------------------
+    void UpdateFacing(Vector3 wishDir, float wishMag)
+    {
+        FacingValid = false;
+        if (state == RigState.WallRun || state == RigState.WallClimb)
+        {
+            Vector3 face = -wallNormal;
+            if (state == RigState.WallRun && Mathf.Abs(wallRunDir.y) < 0.5f)
+            {
+                Vector3 along = new Vector3(vel.x, 0f, vel.z);
+                if (along.sqrMagnitude > 1f) face = along.normalized;
+            }
+            DesiredYaw = Mathf.Atan2(face.x, face.z) * Mathf.Rad2Deg;
+            FacingValid = true;
+            return;
+        }
+        if (TacticalIntent && owner == LocomotionProfile.Rig && state != RigState.AirDash) return;   // aim/cover pose: camera-facing logic in PlayerMotor
+        Vector3 h = state == RigState.AirDash ? dashDir : new Vector3(vel.x, 0f, vel.z);
+        if (h.sqrMagnitude > 1.0f)
+        {
+            DesiredYaw = Mathf.Atan2(h.x, h.z) * Mathf.Rad2Deg;
+            FacingValid = true;
+        }
+    }
+
+    void SetState(RigState next)
+    {
+        if (state == next) return;
+        var prev = state;
+        state = next;
+        stateEnterTime = Time.time;
+        if (next != RigState.ChargedJump) charging = false;
+        if (next != RigState.WallRun && next != RigState.WallClimb) wallPushTimer = 0f;
+        StateChanged?.Invoke(prev, next);
+    }
+
+    // ---- external adoption (PlayerMotor -> Rig) -------------------------------------------------------------------
+    public void AdoptFromMotor(Vector3 planar, float vertical, bool groundedNow)
+    {
+        vel = planar + Vector3.up * vertical;
+        grounded = groundedNow;
+        wasGrounded = groundedNow;
+    }
+}

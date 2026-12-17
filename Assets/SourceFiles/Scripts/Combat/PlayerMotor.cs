@@ -51,6 +51,7 @@ public class PlayerMotor : MonoBehaviour
     public float leanBlendSpeed = 10.5f;
 
     CharacterController cc;
+    RigLocomotion rig;
     TacticalCharacterAnimation characterAnim;
     OverShoulderCamera ots;
     Combatant combatant;
@@ -127,9 +128,27 @@ public class PlayerMotor : MonoBehaviour
 
     public Vector3 CoverRight => Vector3.Cross(Vector3.up, -CoverNormal).normalized;
 
+    // ---- Rig handover -------------------------------------------------------------------------------------------
+    // Exactly one component owns the player's velocity at a time. When a RigLocomotion is present and
+    // rig.OwnsVelocity is true, this motor keeps doing input / stance / aim / cover / lean / yaw / telemetry but does
+    // NOT integrate velocity or call CharacterController.Move. RigLocomotion hands over via AdoptVelocity().
+    public Vector3 PlanarVelocity => planarVelocity;
+    public float VerticalVelocity => verticalVelocity;
+    public bool OwnedByRig => rig != null && rig.isActiveAndEnabled && rig.OwnsVelocity;
+
+    /// Take over velocity ownership from the Rig, carrying its momentum so nothing snaps.
+    public void AdoptVelocity(Vector3 planar, float vertical)
+    {
+        planarVelocity = new Vector3(planar.x, 0f, planar.z);
+        previousPlanarVelocity = planarVelocity;
+        verticalVelocity = vertical;
+        if (cc != null && cc.isGrounded) groundedGraceTimer = 0.14f;
+    }
+
     void Awake()
     {
         cc = GetComponent<CharacterController>();
+        rig = GetComponent<RigLocomotion>();
         combatant = GetComponent<Combatant>();
         characterAnim = GetComponentInChildren<TacticalCharacterAnimation>(true);
         rootYaw = transform.eulerAngles.y;
@@ -247,6 +266,7 @@ public class PlayerMotor : MonoBehaviour
     void Update()
     {
         if (cc == null || !cc.enabled) return;
+        if (rig == null) rig = GetComponent<RigLocomotion>();
         ResolveCamera();
         if (characterAnim == null) characterAnim = GetComponentInChildren<TacticalCharacterAnimation>(true);
         if (!yawInitialized) { rootYaw = transform.eulerAngles.y; yawInitialized = true; }
@@ -406,13 +426,17 @@ public class PlayerMotor : MonoBehaviour
             {
                 ExitCover();
                 jump = false;
+                rig?.ConsumeJumpLatch();
             }
             else if ((crouchToggled || CrouchBlend > 0.4f) && CanStandUp())
             {
                 crouchToggled = false;
                 jump = false; // Stand up crisply from crouch on Space if crouched
+                rig?.ConsumeJumpLatch();
             }
         }
+        // With a RigLocomotion present it owns jump / charge / air abilities in both profiles.
+        if (rig != null) jump = false;
 
         Vector3 targetVelocity = Vector3.zero;
         int requestedLean = holdLean != 0 ? holdLean : leanToggle;
@@ -473,44 +497,62 @@ public class PlayerMotor : MonoBehaviour
 
         WallProximity = ComputeForwardWallProximity(forward);
 
-        float sharpness = targetVelocity.sqrMagnitude > planarVelocity.sqrMagnitude ? accelSharpness : decelSharpness;
-        if (!Grounded) sharpness *= airControl;
-        planarVelocity = Vector3.Lerp(planarVelocity, targetVelocity, 1f - Mathf.Exp(-sharpness * dt));
-        if (targetVelocity.sqrMagnitude < 0.0001f && planarVelocity.sqrMagnitude < 0.0004f)
-            planarVelocity = Vector3.zero;
-        Vector3 planarAcceleration = (planarVelocity - previousPlanarVelocity) / dt;
-        previousPlanarVelocity = planarVelocity;
-
-        if (cc.isGrounded)
+        bool rigOwns = rig != null && rig.isActiveAndEnabled && rig.OwnsVelocity;
+        Vector3 planarAcceleration;
+        if (rigOwns)
         {
-            groundedGraceTimer = 0.14f;
-            if (verticalVelocity < 0f) verticalVelocity = -3.5f;
+            // RigLocomotion integrates velocity (FixedUpdate @ 60 Hz). Mirror its state for animation, camera and combat.
+            planarVelocity = rig.PlanarVelocity;
+            verticalVelocity = rig.VerticalVelocity;
+            planarAcceleration = (planarVelocity - previousPlanarVelocity) / dt;
+            previousPlanarVelocity = planarVelocity;
+            Grounded = rig.Grounded;
+            wasGrounded = rig.Grounded;
+            groundedGraceTimer = rig.Grounded ? 0.14f : 0f;
+            Sprinting = rig.IsSprintLike;
+            PlanarSpeed = new Vector2(planarVelocity.x, planarVelocity.z).magnitude;
         }
         else
         {
-            groundedGraceTimer = Mathf.Max(0f, groundedGraceTimer - dt);
+            float sharpness = targetVelocity.sqrMagnitude > planarVelocity.sqrMagnitude ? accelSharpness : decelSharpness;
+            if (!Grounded) sharpness *= airControl;
+            planarVelocity = Vector3.Lerp(planarVelocity, targetVelocity, 1f - Mathf.Exp(-sharpness * dt));
+            if (targetVelocity.sqrMagnitude < 0.0001f && planarVelocity.sqrMagnitude < 0.0004f)
+                planarVelocity = Vector3.zero;
+            planarAcceleration = (planarVelocity - previousPlanarVelocity) / dt;
+            previousPlanarVelocity = planarVelocity;
+
+            if (cc.isGrounded)
+            {
+                groundedGraceTimer = 0.14f;
+                if (verticalVelocity < 0f) verticalVelocity = -3.5f;
+            }
+            else
+            {
+                groundedGraceTimer = Mathf.Max(0f, groundedGraceTimer - dt);
+            }
+
+            if (jump && groundedGraceTimer > 0.01f && !IsCrouching && !InCover)
+            {
+                groundedGraceTimer = 0f;
+                verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+                characterAnim?.Jump();
+            }
+            float preMoveVertVel = verticalVelocity;
+            verticalVelocity += gravity * dt;
+
+            cc.Move((planarVelocity + Vector3.up * verticalVelocity) * dt);
+
+            bool rawGrounded = cc.isGrounded;
+            if (rawGrounded) groundedGraceTimer = 0.14f;
+            Grounded = rawGrounded || groundedGraceTimer > 0f;
+
+            if (!wasGrounded && rawGrounded && preMoveVertVel < -3.8f)
+                characterAnim?.Land(Mathf.Abs(preMoveVertVel));
+            wasGrounded = rawGrounded;
+
+            PlanarSpeed = new Vector2(planarVelocity.x, planarVelocity.z).magnitude;
         }
-
-        if (jump && groundedGraceTimer > 0.01f && !IsCrouching && !InCover)
-        {
-            groundedGraceTimer = 0f;
-            verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
-            characterAnim?.Jump();
-        }
-        float preMoveVertVel = verticalVelocity;
-        verticalVelocity += gravity * dt;
-
-        cc.Move((planarVelocity + Vector3.up * verticalVelocity) * dt);
-
-        bool rawGrounded = cc.isGrounded;
-        if (rawGrounded) groundedGraceTimer = 0.14f;
-        Grounded = rawGrounded || groundedGraceTimer > 0f;
-
-        if (!wasGrounded && rawGrounded && preMoveVertVel < -3.8f)
-            characterAnim?.Land(Mathf.Abs(preMoveVertVel));
-        wasGrounded = rawGrounded;
-
-        PlanarSpeed = new Vector2(planarVelocity.x, planarVelocity.z).magnitude;
 
         // Tactical pelvis rotation + turn-in-place speed
         bool firstPerson = ots != null && ots.firstPerson;
@@ -521,6 +563,13 @@ public class PlayerMotor : MonoBehaviour
             rootYaw = AimYaw;
             rootYawVel = 0f;
             RootTurnSpeed = ots != null ? ots.YawVelocity : 0f;
+        }
+        else if (rigOwns && rig.FacingValid)
+        {
+            // Rig traversal: face the direction of travel (or into the wall while wall running)
+            float rigSmooth = rig.OnWall ? 0.05f : (rig.Grounded ? 0.07f : 0.10f);
+            rootYaw = Mathf.SmoothDampAngle(rootYaw, rig.DesiredYaw, ref rootYawVel, rigSmooth, maxRootTurnSpeed * 2f, dt);
+            RootTurnSpeed = Mathf.Clamp(Mathf.DeltaAngle(prevRootYaw, rootYaw) / dt, -maxRootTurnSpeed, maxRootTurnSpeed);
         }
         else if (InCover && !CoverPeeking)
         {
@@ -574,6 +623,7 @@ public class PlayerMotor : MonoBehaviour
             cc.enabled = false;
             transform.position = new Vector3(transform.position.x, 0.25f, transform.position.z);
             cc.enabled = true;
+            rig?.ResetMotion();
             planarVelocity = Vector3.zero;
             previousPlanarVelocity = Vector3.zero;
             LocalAcceleration = Vector3.zero;

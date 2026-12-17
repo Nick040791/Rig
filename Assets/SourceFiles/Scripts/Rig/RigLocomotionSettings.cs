@@ -1,0 +1,156 @@
+using System;
+using UnityEngine;
+
+/// Which movement rules currently own the player's velocity.
+/// Rig      = Prototype-2 style traversal (RigLocomotion integrates velocity at 60 Hz in FixedUpdate).
+/// Tactical = existing PlayerMotor walk / aim / crouch / cover / lean pacing (integrated in PlayerMotor.Update).
+/// Exactly one of the two owns velocity at any time; see RigLocomotion.Owner.
+public enum LocomotionProfile
+{
+    Rig = 0,
+    Tactical = 1
+}
+
+/// Optional manual override of the automatic profile choice.
+public enum LocomotionProfileMode
+{
+    /// Armed + aiming / in cover / crouched / recently fired = Tactical; weapon lowered or unarmed = Rig.
+    Auto = 0,
+    ForceRig = 1,
+    ForceTactical = 2
+}
+
+/// Rig traversal states (spec 4.1 / 4.2). Fall is the neutral airborne state between abilities.
+public enum RigState
+{
+    Jog = 0,
+    Sprint = 1,
+    AutoVault = 2,
+    ChargedJump = 3,   // charge phase (grounded) and the launch ascent until apex
+    WallRun = 4,
+    WallClimb = 5,
+    Glide = 6,
+    AirDash = 7,
+    Fall = 8
+}
+
+/// MSP Rig workbench multipliers (spec 1.2). Every field is neutral at its default so Milestone 1 plays
+/// at base values; the Milestone 2 MSPRigUpgradeProfile ScriptableObject only has to produce one of these
+/// and hand it to RigLocomotion.SetMultipliers().
+///   God Speed  -> topSpeed 1.5     Cheetah     -> acceleration 4     Jumpy        -> jump 1.25
+///   Dashing    -> airDashDistance 1.25   Extra Dashing -> extraAirDashCount 1   Jet Propulsion -> glideDistance 1.25
+[Serializable]
+public struct RigMultipliers
+{
+    [Tooltip("Scales MaxSprintSpeed (and jog speed's ceiling). God Speed = 1.5")]
+    public float topSpeed;
+    [Tooltip("Scales ground and air acceleration. Cheetah = 4")]
+    public float acceleration;
+    [Tooltip("Scales charged-jump height (and the plain jump). Jumpy = 1.25")]
+    public float jump;
+    [Tooltip("Scales air dash distance. Dashing = 1.25")]
+    public float airDashDistance;
+    [Tooltip("Added to the base air dash count, capped at RigLocomotionTuning.maxAirDashCount. Extra Dashing = 1")]
+    public int extraAirDashCount;
+    [Tooltip("Divides the glide sink rate, extending horizontal range. Jet Propulsion = 1.25")]
+    public float glideDistance;
+
+    public static RigMultipliers Identity => new RigMultipliers
+    {
+        topSpeed = 1f, acceleration = 1f, jump = 1f, airDashDistance = 1f, extraAirDashCount = 0, glideDistance = 1f
+    };
+
+    /// Unity zero-initialises structs on new components; treat <=0 as "not set" so a fresh component never freezes the player.
+    public RigMultipliers Sanitized()
+    {
+        var m = this;
+        if (m.topSpeed <= 0.01f) m.topSpeed = 1f;
+        if (m.acceleration <= 0.01f) m.acceleration = 1f;
+        if (m.jump <= 0.01f) m.jump = 1f;
+        if (m.airDashDistance <= 0.01f) m.airDashDistance = 1f;
+        if (m.glideDistance <= 0.01f) m.glideDistance = 1f;
+        if (m.extraAirDashCount < 0) m.extraAirDashCount = 0;
+        return m;
+    }
+}
+
+/// Base (un-upgraded) numbers for RigLocomotion. Metric units, 60 Hz FixedUpdate simulation.
+[Serializable]
+public class RigLocomotionTuning
+{
+    [Header("Ground")]
+    [Tooltip("Jog speed (m/s). ~13 mph.")]
+    public float jogSpeed = 6f;
+    [Tooltip("Sprint top speed (m/s). 18.5 m/s = 41.4 mph; spec asks for >40 mph (17.9 m/s).")]
+    public float maxSprintSpeed = 18.5f;
+    public float groundAcceleration = 24f;
+    public float groundDeceleration = 36f;
+    [Tooltip("Degrees/second the velocity vector may rotate toward the stick while on the ground (speed preserved).")]
+    public float groundTurnRate = 520f;
+    [Tooltip("Slowest speed that still counts as Sprint when stick + sprint are held (m/s).")]
+    public float sprintEnterSpeed = 7f;
+
+    [Header("Gravity & Air")]
+    public float gravity = -30f;
+    public float terminalFallSpeed = -70f;
+    public float airAcceleration = 14f;
+    public float airTurnRate = 200f;
+
+    [Header("Charged Jump")]
+    [Tooltip("Seconds to reach full charge. At this time the jump auto-releases (spec 4.1 #3).")]
+    public float maxChargeTime = 0.85f;
+    [Tooltip("Height (m) of an uncharged tap jump.")]
+    public float minJumpHeight = 1.4f;
+    [Tooltip("Height (m) at full charge with jump multiplier 1. 28 m = 8 stories; Jumpy (x1.25) = 35 m = 10 stories (spec).")]
+    public float maxJumpHeight = 28f;
+    [Tooltip("Story height used for reporting only (m).")]
+    public float storyHeight = 3.5f;
+    [Tooltip("Horizontal speed kept while charging, as a fraction of entry speed at full charge (never reaches zero).")]
+    public float chargeCarryAtFull = 0.55f;
+
+    [Header("Air Dash")]
+    [Tooltip("Dashes per jump before upgrades (spec: up to 3).")]
+    public int baseAirDashCount = 3;
+    [Tooltip("Hard cap on total dashes per jump regardless of multipliers.")]
+    public int maxAirDashCount = 3;
+    [Tooltip("Dash distance (m) at multiplier 1.")]
+    public float airDashDistance = 11f;
+    public float airDashDuration = 0.20f;
+    [Tooltip("Horizontal speed after a dash is at least this (m/s); the pre-dash speed is kept if higher.")]
+    public float airDashExitSpeed = 14f;
+    public float airDashCooldown = 0.10f;
+    [Tooltip("Dash within this height above ground while falling: snap horizontal speed to MaxSprintSpeed (spec 4.1 #2).")]
+    public float landingSnapHeight = 3.0f;
+
+    [Header("Glide")]
+    [Tooltip("Downward speed while gliding (m/s) at glide multiplier 1.")]
+    public float glideSinkSpeed = 5.5f;
+    public float glideVerticalResponse = 14f;
+    public float glideTurnRate = 110f;
+    [Tooltip("Glide horizontal speed bleeds toward the floor at this rate (m/s^2). 0 = no decay (late-game thrusters).")]
+    public float glideSpeedDecay = 0.9f;
+    public float glideMinSpeed = 11f;
+    [Tooltip("Glide may start once vertical speed is below this (m/s), i.e. at/after the jump apex.")]
+    public float glideEntryVerticalSpeed = 2f;
+
+    [Header("Auto-Vault")]
+    public float maxVaultHeight = 1.45f;
+    public float vaultClearance = 0.30f;
+    [Tooltip("Obstacle-ahead probe is speed*this + skin (s).")]
+    public float vaultMinSpeed = 5f;
+
+    [Header("Wall Run / Climb")]
+    public float wallProbeDistance = 0.75f;
+    public float wallMinHeight = 2.2f;
+    public float wallRunMinSpeed = 9f;
+    [Tooltip("Speed bleed while wall running (m/s^2). Small: spec says wall run preserves sprint speed.")]
+    public float wallRunSpeedDecay = 0.8f;
+    public float wallRunMaxDuration = 6f;
+    public float wallJumpSpeed = 11f;
+    public float wallClimbSpeed = 4.2f;
+    public float wallClimbSideSpeed = 2.4f;
+
+    [Header("Heavy Landing")]
+    [Tooltip("Impact speed (m/s) that counts as a heavy landing for VFX/animation.")]
+    public float heavyLandingSpeed = 14f;
+}
