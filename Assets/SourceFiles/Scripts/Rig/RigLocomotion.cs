@@ -269,11 +269,22 @@ public class RigLocomotion : MonoBehaviour
         if (jumpReleased) jumpReleaseLatch = true;
     }
 
+    // Fallback used when the RigCourseStart marker is missing (matches TestArenaBuilder.RigCourseStartPos).
+    static readonly Vector3 FallbackCourseStart = new Vector3(100f, 0.05f, -30f);
+
     void TeleportToCourse()
     {
         var start = GameObject.Find("RigCourseStart");
-        if (start == null) return;
-        TeleportTo(start.transform.position, start.transform.rotation);
+        if (start != null)
+        {
+            Debug.Log("[Rig] F9: teleporting to RigCourseStart " + start.transform.position);
+            TeleportTo(start.transform.position, start.transform.rotation);
+        }
+        else
+        {
+            Debug.LogWarning("[Rig] F9: no RigCourseStart marker in the scene (regenerate TestArena); using fallback position " + FallbackCourseStart);
+            TeleportTo(FallbackCourseStart, Quaternion.LookRotation(Vector3.forward, Vector3.up));
+        }
     }
 
     public void TeleportTo(Vector3 position, Quaternion rotation)

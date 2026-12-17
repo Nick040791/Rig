@@ -637,6 +637,18 @@ public static class RigVerification
             if (lmb) ms = ms.WithButton(MouseButton.Left, true);
             InputSystem.QueueStateEvent(mouse, ms);
         };
+        // F9 teleports to the traversal course start
+        Place(new Vector3(0f, 1f, 0f));
+        yield return 0.3f;
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.F9));
+        yield return 0.1f;
+        InputSystem.QueueStateEvent(kb, new KeyboardState());
+        yield return 0.4f;
+        var startGo = GameObject.Find("RigCourseStart");
+        float distToStart = startGo != null ? Vector3.Distance(player.transform.position, startGo.transform.position) : -1f;
+        Check("F9 teleports the player to RigCourseStart", startGo != null && distToStart < 2.5f, "marker=" + (startGo != null) + " dist=" + F(distToStart) + " pos=" + player.transform.position);
+        Place(RigPos(-5f));
+        yield return 0.6f;
         // a) sprint in Rig profile
         press(true, true, false, false, false);
         yield return 1.6f;
