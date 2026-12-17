@@ -59,3 +59,223 @@ MonoBehaviour:
     - {fileID: 8300000, guid: 2b0c5653779f53f47bdfef4344b73cd6, type: 3}
     - {fileID: 8300000, guid: 1adebd98321258449a4307c51780352e, type: 3}
     equipVolume: 1.8
+  additional:
+  - weaponName: Uzi
+    shots:
+    - {fileID: 8300000, guid: 7a1788b10a259394b9019d21bef463ae, type: 3}
+    - {fileID: 8300000, guid: 4ae73664f9fa52f41b51a2e050901696, type: 3}
+    - {fileID: 8300000, guid: ada2ae050ed4f114eba3fab31db4313e, type: 3}
+    tails:
+    - {fileID: 8300000, guid: a9195d3b8dbaef940af4175ce12d10e3, type: 3}
+    - {fileID: 8300000, guid: 699f3c622cf808749ad5090e05beb115, type: 3}
+    shotVolume: 0.66
+    tailVolume: 0.9
+    tailChance: 0.22
+    shotPitch: {x: 1.07, y: 1.13}
+    reloadStages:
+    - {fileID: 8300000, guid: 08edb2bef8ffb1f4a8de1858af2f36fb, type: 3}
+    - {fileID: 8300000, guid: ab3d477e689b7c640a37efec61f5a150, type: 3}
+    - {fileID: 8300000, guid: 84b8dc5699eea984d91a0a8e96178771, type: 3}
+    - {fileID: 8300000, guid: d80439cbec359c2429722491566cc218, type: 3}
+    reloadVolume: 1.1
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 1.8
+  - weaponName: M4_8
+    shots:
+    - {fileID: 8300000, guid: 7a1788b10a259394b9019d21bef463ae, type: 3}
+    - {fileID: 8300000, guid: 4ae73664f9fa52f41b51a2e050901696, type: 3}
+    - {fileID: 8300000, guid: ada2ae050ed4f114eba3fab31db4313e, type: 3}
+    tails:
+    - {fileID: 8300000, guid: a9195d3b8dbaef940af4175ce12d10e3, type: 3}
+    - {fileID: 8300000, guid: 699f3c622cf808749ad5090e05beb115, type: 3}
+    shotVolume: 0.8
+    tailVolume: 0.9
+    tailChance: 0.35
+    shotPitch: {x: 0.96, y: 1.03}
+    reloadStages:
+    - {fileID: 8300000, guid: 08edb2bef8ffb1f4a8de1858af2f36fb, type: 3}
+    - {fileID: 8300000, guid: ab3d477e689b7c640a37efec61f5a150, type: 3}
+    - {fileID: 8300000, guid: 84b8dc5699eea984d91a0a8e96178771, type: 3}
+    - {fileID: 8300000, guid: d80439cbec359c2429722491566cc218, type: 3}
+    reloadVolume: 1.1
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 2
+  - weaponName: AK74
+    shots:
+    - {fileID: 8300000, guid: 7a1788b10a259394b9019d21bef463ae, type: 3}
+    - {fileID: 8300000, guid: 4ae73664f9fa52f41b51a2e050901696, type: 3}
+    - {fileID: 8300000, guid: ada2ae050ed4f114eba3fab31db4313e, type: 3}
+    tails:
+    - {fileID: 8300000, guid: a9195d3b8dbaef940af4175ce12d10e3, type: 3}
+    - {fileID: 8300000, guid: 699f3c622cf808749ad5090e05beb115, type: 3}
+    shotVolume: 0.86
+    tailVolume: 0.9
+    tailChance: 0.45
+    shotPitch: {x: 0.87, y: 0.94}
+    reloadStages:
+    - {fileID: 8300000, guid: 08edb2bef8ffb1f4a8de1858af2f36fb, type: 3}
+    - {fileID: 8300000, guid: ab3d477e689b7c640a37efec61f5a150, type: 3}
+    - {fileID: 8300000, guid: 84b8dc5699eea984d91a0a8e96178771, type: 3}
+    - {fileID: 8300000, guid: d80439cbec359c2429722491566cc218, type: 3}
+    reloadVolume: 1.1
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 2
+  - weaponName: M249
+    shots:
+    - {fileID: 8300000, guid: 7a1788b10a259394b9019d21bef463ae, type: 3}
+    - {fileID: 8300000, guid: 4ae73664f9fa52f41b51a2e050901696, type: 3}
+    - {fileID: 8300000, guid: ada2ae050ed4f114eba3fab31db4313e, type: 3}
+    tails:
+    - {fileID: 8300000, guid: a9195d3b8dbaef940af4175ce12d10e3, type: 3}
+    - {fileID: 8300000, guid: 699f3c622cf808749ad5090e05beb115, type: 3}
+    shotVolume: 0.86
+    tailVolume: 0.9
+    tailChance: 0.42
+    shotPitch: {x: 0.82, y: 0.9}
+    reloadStages:
+    - {fileID: 8300000, guid: 08edb2bef8ffb1f4a8de1858af2f36fb, type: 3}
+    - {fileID: 8300000, guid: ab3d477e689b7c640a37efec61f5a150, type: 3}
+    - {fileID: 8300000, guid: 84b8dc5699eea984d91a0a8e96178771, type: 3}
+    - {fileID: 8300000, guid: d80439cbec359c2429722491566cc218, type: 3}
+    reloadVolume: 1.1
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 2
+  - weaponName: Bennelli_M4
+    shots:
+    - {fileID: 8300000, guid: a42a25bfe713e63498febabb408fceea, type: 3}
+    - {fileID: 8300000, guid: b322a4e6a9f59b04a82a3336dde02871, type: 3}
+    - {fileID: 8300000, guid: ae2d2db46850b7c47ab85240cdc448f9, type: 3}
+    tails:
+    - {fileID: 8300000, guid: 5efe7e8da212005439ca38f9d1208e4d, type: 3}
+    - {fileID: 8300000, guid: 0f3516a8b2677cd46a4e35d0cabce703, type: 3}
+    shotVolume: 0.92
+    tailVolume: 0.9
+    tailChance: 0.75
+    shotPitch: {x: 0.96, y: 1.02}
+    reloadStages:
+    - {fileID: 8300000, guid: 0131125a5e370054d8c35f9d76872305, type: 3}
+    - {fileID: 8300000, guid: b36593ecec3d81d4a959516b91c8f25e, type: 3}
+    - {fileID: 8300000, guid: d99d971ec0a16cb40a74f53191fb704b, type: 3}
+    - {fileID: 8300000, guid: 1e33cfc113bf1b945b17141369ca7953, type: 3}
+    - {fileID: 8300000, guid: a9ba81f40042d9a459cc55ed3001caa1, type: 3}
+    reloadVolume: 1.1
+    equip:
+    - {fileID: 8300000, guid: 22eeebf8ebfe4fe41b78c2508d1f8ea8, type: 3}
+    - {fileID: 8300000, guid: 31297ebcdacc8f04eac0b21df172502c, type: 3}
+    equipVolume: 1.8
+  - weaponName: M107
+    shots:
+    - {fileID: 8300000, guid: 7a1788b10a259394b9019d21bef463ae, type: 3}
+    - {fileID: 8300000, guid: 4ae73664f9fa52f41b51a2e050901696, type: 3}
+    - {fileID: 8300000, guid: ada2ae050ed4f114eba3fab31db4313e, type: 3}
+    tails:
+    - {fileID: 8300000, guid: a9195d3b8dbaef940af4175ce12d10e3, type: 3}
+    - {fileID: 8300000, guid: 699f3c622cf808749ad5090e05beb115, type: 3}
+    shotVolume: 0.98
+    tailVolume: 0.9
+    tailChance: 0.9
+    shotPitch: {x: 0.74, y: 0.8}
+    reloadStages:
+    - {fileID: 8300000, guid: 08edb2bef8ffb1f4a8de1858af2f36fb, type: 3}
+    - {fileID: 8300000, guid: ab3d477e689b7c640a37efec61f5a150, type: 3}
+    - {fileID: 8300000, guid: 84b8dc5699eea984d91a0a8e96178771, type: 3}
+    - {fileID: 8300000, guid: d80439cbec359c2429722491566cc218, type: 3}
+    reloadVolume: 1.1
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 2.2
+  - weaponName: M2_50cal
+    shots:
+    - {fileID: 8300000, guid: 7a1788b10a259394b9019d21bef463ae, type: 3}
+    - {fileID: 8300000, guid: 4ae73664f9fa52f41b51a2e050901696, type: 3}
+    - {fileID: 8300000, guid: ada2ae050ed4f114eba3fab31db4313e, type: 3}
+    tails:
+    - {fileID: 8300000, guid: a9195d3b8dbaef940af4175ce12d10e3, type: 3}
+    - {fileID: 8300000, guid: 699f3c622cf808749ad5090e05beb115, type: 3}
+    shotVolume: 0.94
+    tailVolume: 0.9
+    tailChance: 0.72
+    shotPitch: {x: 0.77, y: 0.84}
+    reloadStages:
+    - {fileID: 8300000, guid: 08edb2bef8ffb1f4a8de1858af2f36fb, type: 3}
+    - {fileID: 8300000, guid: ab3d477e689b7c640a37efec61f5a150, type: 3}
+    - {fileID: 8300000, guid: 84b8dc5699eea984d91a0a8e96178771, type: 3}
+    - {fileID: 8300000, guid: d80439cbec359c2429722491566cc218, type: 3}
+    reloadVolume: 1.1
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 2.2
+  - weaponName: RPG7
+    shots:
+    - {fileID: 8300000, guid: a98537918d51770428f1314034a17112, type: 3}
+    tails: []
+    shotVolume: 0.92
+    tailVolume: 0.9
+    tailChance: 0
+    shotPitch: {x: 0.82, y: 0.88}
+    reloadStages:
+    - {fileID: 8300000, guid: dc159cd35eef8f34ca16c2a347948b91, type: 3}
+    - {fileID: 8300000, guid: 0e62a987cd8ba71459592120ff2f26fc, type: 3}
+    - {fileID: 8300000, guid: 16e30dc43355cf740bc197145fefdff0, type: 3}
+    - {fileID: 8300000, guid: cdae3b170ecf26e4fa1e9a6e4dec6195, type: 3}
+    reloadVolume: 1.1
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 2
+  - weaponName: RGD-5
+    shots: []
+    tails: []
+    shotVolume: 0.8
+    tailVolume: 0.9
+    tailChance: 0
+    shotPitch: {x: 0.97, y: 1.03}
+    reloadStages:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    reloadVolume: 0.75
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 1.2
+  - weaponName: Smoke
+    shots: []
+    tails: []
+    shotVolume: 0.8
+    tailVolume: 0.9
+    tailChance: 0
+    shotPitch: {x: 0.97, y: 1.03}
+    reloadStages:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    reloadVolume: 0.75
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 1.2
+  - weaponName: Flash
+    shots: []
+    tails: []
+    shotVolume: 0.8
+    tailVolume: 0.9
+    tailChance: 0
+    shotPitch: {x: 0.97, y: 1.03}
+    reloadStages:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    reloadVolume: 0.75
+    equip:
+    - {fileID: 8300000, guid: 43c1734fa36d1674caeee38cab0f249e, type: 3}
+    - {fileID: 8300000, guid: d0b14abf562284a408a90d207c988ce6, type: 3}
+    equipVolume: 1.2
+  explosion: {fileID: 8300000, guid: c9330f7fdb6947b408350d570dc862ea, type: 3}

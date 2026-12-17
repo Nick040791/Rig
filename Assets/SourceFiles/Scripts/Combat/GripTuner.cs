@@ -41,7 +41,7 @@ public class GripTuner : MonoBehaviour
         // belt and braces: never start with the inspection camera or a stale panel active
         foreach (var c in GetComponentsInChildren<Camera>(true))
             if (c.name == "GripCam") c.enabled = false;
-        foreach (var c in FindObjectsByType<Camera>(FindObjectsSortMode.None))
+        foreach (var c in FindObjectsByType<Camera>(FindObjectsInactive.Exclude))
             if (c.name != "GripCam") c.enabled = true;
 
         CaptureDefaults();
@@ -125,7 +125,7 @@ public class GripTuner : MonoBehaviour
         var motor = GetComponent<PlayerMotor>();
         if (motor != null) motor.enabled = !opening;          // stand still while framing the hands
 
-        var cams = FindObjectsByType<Camera>(FindObjectsSortMode.None);
+        var cams = FindObjectsByType<Camera>(FindObjectsInactive.Exclude);
         var grips = cams.Where(c => c.name == "GripCam").ToArray();
         var mains = cams.Where(c => c.name != "GripCam").ToArray();
         foreach (var g in grips) g.enabled = opening && g == (gripCam != null ? gripCam : g);
@@ -163,7 +163,7 @@ public class GripTuner : MonoBehaviour
             Destroy(stale.gameObject);
 
         mainCam = Camera.main;
-        if (mainCam == null) mainCam = FindObjectsByType<Camera>(FindObjectsSortMode.None).FirstOrDefault(c => c.name != "GripCam");
+        if (mainCam == null) mainCam = FindObjectsByType<Camera>(FindObjectsInactive.Exclude).FirstOrDefault(c => c.name != "GripCam");
         var camGo = new GameObject("GripCam", typeof(Camera));
         camGo.transform.SetParent(transform, false);
         gripCam = camGo.GetComponent<Camera>();

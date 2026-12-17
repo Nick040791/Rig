@@ -45,7 +45,7 @@ public class HorrorPostProcessing : MonoBehaviour
     void Awake()
     {
         if (volume == null)
-            volume = FindObjectOfType<Volume>();
+            volume = FindAnyObjectByType<Volume>();
         if (volume == null)
         {
             Debug.LogWarning("[HorrorPostProcessing] No Volume found in scene — post-processing will not be tuned.");

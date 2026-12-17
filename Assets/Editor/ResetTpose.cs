@@ -45,7 +45,7 @@ public static class ResetTpose
         cc.height = 1.78f; cc.radius = 0.30f; cc.center = new Vector3(0f, 0.89f, 0f);
 
         // camera: reuse the level's, reframed over the shoulder
-        var cams = Object.FindObjectsByType<Camera>(FindObjectsSortMode.None);
+        var cams = Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude);
         GameObject camGo; Camera cam;
         if (cams.Length > 0)
         {

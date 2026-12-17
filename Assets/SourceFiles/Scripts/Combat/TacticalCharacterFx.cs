@@ -121,7 +121,7 @@ public class TacticalCharacterFx : MonoBehaviour
         if (dynamicVolume != null) return;
 
         // Sample baseline values from any existing Global Volume in the scene so our overlay matches cleanly
-        var volumes = Object.FindObjectsByType<Volume>(FindObjectsSortMode.None);
+        var volumes = Object.FindObjectsByType<Volume>(FindObjectsInactive.Exclude);
         for (int i = 0; i < volumes.Length; i++)
         {
             var v = volumes[i];

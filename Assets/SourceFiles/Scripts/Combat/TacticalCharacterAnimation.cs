@@ -116,6 +116,8 @@ public class TacticalCharacterAnimation : MonoBehaviour
     bool shoulderRestCaptured;
 
     SkinnedMeshRenderer firstPersonArms;
+    const float firstPersonReachFraction = 0.93f;
+    const float firstPersonMaxShoulderShift = 0.45f;
     bool armsSetupAttempted;
 
     float aim;
@@ -425,12 +427,12 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (Time.time >= nextFireAnim)
         {
             if (HasParam("Fire")) anim.SetTrigger("Fire");
-            nextFireAnim = Time.time + (combat != null && combat.Current.name == "P90" ? 0.18f : 0.12f);
+            nextFireAnim = Time.time + (combat != null ? combat.Current.fireAnimationInterval : 0.12f);
         }
         float crouchScale = motor != null ? Mathf.Lerp(1f, 0.78f, motor.CrouchBlend) : 1f;
-        float kick = (combat != null && combat.Index == 1 ? 28f : 20f) * crouchScale;
-        recoilVel = Mathf.Min(recoilVel + kick, 30f);
-        recoil = Mathf.Clamp01(recoil + 0.64f * crouchScale);
+        float kick = (combat != null ? combat.Current.recoilKick : 22f) * crouchScale;
+        recoilVel = Mathf.Min(recoilVel + kick, 52f);
+        recoil = Mathf.Clamp01(recoil + (combat != null ? combat.Current.recoilAmount : 0.64f) * crouchScale);
     }
 
     /// Body flinch from discharging the weapon. Gated by flinchBurstCooldown so
@@ -540,7 +542,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (anim == null) return;
         if (HasParam("Dead")) anim.SetBool("Dead", false);
         if (anim.layerCount > 1)
-            anim.Play(combat != null && combat.Index == 1 ? "M1911_Move" : "P90_Move", 1, 0f);
+            anim.Play(combat != null && combat.Current.AnimationIndex == 1 ? "M1911_Move" : "P90_Move", 1, 0f);
     }
 
     public void Jump()
@@ -585,7 +587,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         {
             bool initial = lastWeapon < 0;
             lastWeapon = combat.Index;
-            if (HasParam("Weapon")) anim.SetInteger("Weapon", lastWeapon);
+            if (HasParam("Weapon")) anim.SetInteger("Weapon", combat.Current.AnimationIndex);
             if (!initial) weaponSwitch = 0f;
         }
         weaponSwitch = Mathf.MoveTowards(weaponSwitch, 1f, dt / Mathf.Max(0.05f, weaponSwitchTime));
@@ -1304,7 +1306,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         float tAim = aim * aim * (3f - 2f * aim);
 
         Vector3 worldAimPoint = ots != null
-            ? ots.GetWorldAimPoint(combat.range, combat.hitMask)
+            ? ots.GetWorldAimPoint(combat.Current.maxRange, combat.hitMask)
             : cam.transform.position + cam.transform.forward * 60f;
 
         Vector3 weaponRootPos;
@@ -1371,7 +1373,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
             // 3P Tactical High-Ready / Low-Ready relaxation
             float lowReadyBlend = (combatReadyTimer <= 0.01f && aim < 0.05f) ? 1f : 0f;
-            float idleRelaxPitch = lowReadyBlend * (spec.name == "M1911" ? 9f : 6.5f);
+            float idleRelaxPitch = lowReadyBlend * (spec.oneHanded ? 9f : 6.5f);
             Vector3 gripAnchorHip = chestRef.position
                                   + flatYaw * new Vector3(spec.hipOffset3P.x + leanInwardX, spec.hipOffset3P.y - lowReadyBlend * 0.025f, 0f)
                                   + lookBasis * new Vector3(bobX * 0.65f, bobY * 0.65f, spec.hipOffset3P.z - recoilBack * recoil - wallProx * 0.055f);
@@ -1436,7 +1438,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         Vector3 wantLeftHandPos = supportWorld - leftSupportFrame * spec.supportInHand;
 
         float rightArmW = ikWeight;
-        float supportW = ikWeight * (spec.name == "M1911" ? Mathf.Lerp(1f, 0.55f, sprintBlend) : 1f);
+        float supportW = ikWeight * (spec.oneHanded ? Mathf.Lerp(1f, 0.55f, sprintBlend) : 1f);
         if (animationDrivenHip && !firstPerson && coverTuckBlend < 0.01f)
         {
             rightArmW = ikWeight * Mathf.Max(tAim, sprintBlend);
@@ -1444,7 +1446,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         }
 
         // Pistol is cleanly ONE-HANDED (right firing hand only; left arm hangs naturally down at left hip/thigh!)
-        bool isPistol = spec.name == "M1911";
+        bool isPistol = spec.oneHanded;
         if (isPistol)
         {
             supportW = 0f;
@@ -1492,6 +1494,15 @@ public class TacticalCharacterAnimation : MonoBehaviour
         Vector3 uFwd = upperChest != null ? upperChest.forward : transform.root.forward;
         Vector3 rightPoleDir = (uRight * 0.42f + Vector3.down * 1.0f - uFwd * 0.42f).normalized;
         Vector3 leftPoleDir = (-uRight * 0.34f + Vector3.down * 1.0f - uFwd * 0.24f).normalized;
+
+        // 2b. First person viewmodel reach: the arm rig is short and the camera sits ahead of the shoulders, so grips of
+        // long guns lie beyond reach. Translate the shoulder girdle toward the target (the shoulders are never on
+        // screen in 1P) instead of letting the weapon drift off the sight line.
+        if (firstPerson)
+        {
+            if (rightArmW > 0.001f) ExtendShoulderReach(rightShoulder, rightUpper, rightLower, rightHand, wantRightHandPos, rightArmW);
+            if (!isPistol && supportW > 0.01f) ExtendShoulderReach(leftShoulder, leftUpper, leftLower, leftHand, wantLeftHandPos, supportW);
+        }
 
         // 3. Twist-Safe Analytical Two-Bone Arm + Forearm Pronation Share (utilizing lowerarm_twist_l/r + exact T-pose dorsal axes)
         if (rightUpper != null && rightLower != null && rightHand != null && rightArmW > 0.001f)
@@ -1638,6 +1649,16 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
     /// Analytical two-bone arm IK with humerus dorsal-axis stabilization and forearm pronation sharing.
     /// Prevents shoulder deltoid candy-wrapper twist and elbow collapse across cross-body reaches.
+    void ExtendShoulderReach(Transform shoulder, Transform upper, Transform lower, Transform hand, Vector3 wristTarget, float weight)
+    {
+        if (shoulder == null || upper == null || lower == null || hand == null) return;
+        float reach = (Vector3.Distance(upper.position, lower.position) + Vector3.Distance(lower.position, hand.position)) * firstPersonReachFraction;
+        Vector3 toTarget = wristTarget - upper.position;
+        float deficit = toTarget.magnitude - reach;
+        if (deficit <= 0f) return;
+        shoulder.position += toTarget.normalized * (Mathf.Min(deficit, firstPersonMaxShoulderShift) * weight);
+    }
+
     void SolveArmTwistSafe(Transform upper, Transform lower, Transform lowerTwist, Transform hand, Vector3 upperDorsalLocal, Vector3 lowerDorsalLocal, Vector3 handDorsalLocal, Vector3 target, Quaternion wantHandRot, Vector3 fallbackPoleDir, float weight)
     {
         Vector3 a = upper.position;

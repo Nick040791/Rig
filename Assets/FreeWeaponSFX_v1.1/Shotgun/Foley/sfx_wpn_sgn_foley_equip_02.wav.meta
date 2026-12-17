@@ -1,5 +1,12 @@
 fileFormatVersion: 2
 guid: 31297ebcdacc8f04eac0b21df172502c
+AssetOrigin:
+  serializedVersion: 1
+  productId: 388474
+  packageName: Free Weapon Sound Effects
+  packageVersion: 1.1.0
+  assetPath: Assets/FreeWeaponSFX_v1.1/Shotgun/Foley/sfx_wpn_sgn_foley_equip_02.wav
+  uploadId: 1004276
 AudioImporter:
   externalObjects: {}
   serializedVersion: 8
@@ -11,7 +18,7 @@ AudioImporter:
     compressionFormat: 1
     quality: 1
     conversionMode: 0
-    preloadAudioData: 0
+    preloadAudioData: 1
   platformSettingOverrides: {}
   forceToMono: 0
   normalize: 1
@@ -21,10 +28,3 @@ AudioImporter:
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-AssetOrigin:
-  serializedVersion: 1
-  productId: 388474
-  packageName: Free Weapon Sound Effects
-  packageVersion: 1.1.0
-  assetPath: Assets/FreeWeaponSFX_v1.1/Shotgun/Foley/sfx_wpn_sgn_foley_equip_02.wav
-  uploadId: 1004276

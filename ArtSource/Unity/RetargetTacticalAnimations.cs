@@ -119,6 +119,8 @@ public static class TacticalAnimationAuthoring
         var leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
         var rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
         var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+        animator.runtimeAnimatorController = null;
+        animator.enabled = false;
         var binding = EditorCurveBinding.FloatCurve("", typeof(Animator), "RootT.y");
         var curve = AnimationUtility.GetEditorCurve(destination, binding);
         var times = curve.keys.Select(key => key.time).ToArray();
@@ -145,6 +147,37 @@ public static class TacticalAnimationAuthoring
         }
         destination.SampleAnimation(animator.gameObject, destination.length * 0.35f);
         return new { maximumGroundError = maximumError, pelvisHeight = hips.position.y };
+    }
+
+    public static object Diagnose()
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/NicholasTacticalPlayer.prefab");
+        var avatarObject = UnityEngine.Object.Instantiate(prefab);
+        avatarObject.hideFlags = HideFlags.HideAndDontSave;
+        var animator = avatarObject.GetComponentInChildren<Animator>(true);
+        animator.runtimeAnimatorController = null;
+        animator.enabled = false;
+        var results = new List<object>();
+        foreach (var name in new[] { "P90_Aim", "Crouch_Idle", "CoverLow_Right" })
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(DestinationRoot + name + ".anim");
+            clip.SampleAnimation(animator.gameObject, clip.length * 0.35f);
+            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            var leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            var rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            var binding = EditorCurveBinding.FloatCurve("", typeof(Animator), "RootT.y");
+            results.Add(new
+            {
+                name,
+                rootHeight = AnimationUtility.GetEditorCurve(clip, binding).Evaluate(clip.length * 0.35f),
+                humanScale = animator.humanScale,
+                hips = hips.position.ToString("F4"),
+                leftFoot = leftFoot.position.ToString("F4"),
+                rightFoot = rightFoot.position.ToString("F4"),
+            });
+        }
+        UnityEngine.Object.DestroyImmediate(avatarObject);
+        return results;
     }
 
     public static object Apply()

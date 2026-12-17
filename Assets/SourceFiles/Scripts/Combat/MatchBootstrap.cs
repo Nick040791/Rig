@@ -19,7 +19,7 @@ public class MatchBootstrap : MonoBehaviour
     {
         if (!SessionConfig.Active) return;
         if (scene.name == "MainMenu") return;
-        if (Object.FindFirstObjectByType<MatchManager>() != null) return;
+        if (Object.FindAnyObjectByType<MatchManager>() != null) return;
 
         var botPrefab = Resources.Load<GameObject>("InsurgentBot");
         if (botPrefab == null)

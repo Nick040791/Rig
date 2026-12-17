@@ -62,7 +62,7 @@ public class DebrisFragment : MonoBehaviour
             var p = transform.position;
             p.y = 0.8f;
             transform.position = p;
-            if (rb != null)
+            if (rb != null && !rb.isKinematic)
             {
                 rb.linearVelocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero;

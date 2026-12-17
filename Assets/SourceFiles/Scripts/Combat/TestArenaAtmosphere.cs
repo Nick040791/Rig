@@ -58,7 +58,7 @@ public class TestArenaAtmosphere : MonoBehaviour
 
         if (keyLight == null)
         {
-            var lights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+            var lights = Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude);
             for (int i = 0; i < lights.Length; i++)
             {
                 if (lights[i] != null && lights[i].type == LightType.Directional)

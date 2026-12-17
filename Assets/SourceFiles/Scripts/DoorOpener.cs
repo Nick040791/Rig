@@ -29,7 +29,7 @@ public class DoorOpener : MonoBehaviour
 
     void BuildLeaves()
     {
-        foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+        foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Exclude))
         {
             if (!t.name.EndsWith("_Door")) continue;                 // the leaf, not the knob
             if (t.parent != null && t.parent.name.StartsWith("Hinge_")) continue;   // already handled

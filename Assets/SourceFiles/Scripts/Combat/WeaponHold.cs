@@ -97,7 +97,7 @@ public class WeaponHold : MonoBehaviour
         // the support hand only joins the weapon while aiming; hip fire is one-handed.
         // For pistols (one-handed), keep the support hand weight low unless aiming.
         float supportK = k * aim;
-        if (spec.name == "M1911")
+        if (spec.oneHanded)
             supportK *= Mathf.Lerp(0.25f, 1f, aim); // pistol: left hand mostly tucked at hip
         SolveArm(upArmL, loArmL, handL, support, supportK);
 

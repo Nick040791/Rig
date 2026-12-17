@@ -261,13 +261,14 @@ public class TacticalPhysicalBody : MonoBehaviour
             var l = limbs[i];
             if (l.rb != null)
             {
-                l.rb.isKinematic = !active;
-                l.rb.useGravity = active;
-                if (!active)
+                // Unity warns when velocity is written on a kinematic body, so clear it while still dynamic.
+                if (!active && !l.rb.isKinematic)
                 {
                     l.rb.linearVelocity = Vector3.zero;
                     l.rb.angularVelocity = Vector3.zero;
                 }
+                l.rb.isKinematic = !active;
+                l.rb.useGravity = active;
             }
             if (l.col != null)
                 l.col.enabled = active;
@@ -338,7 +339,7 @@ public class TacticalPhysicalBody : MonoBehaviour
         Vector3 inheritVel = Vector3.ClampMagnitude(estimatedVelocity, 9f);
         for (int i = 0; i < limbs.Count; i++)
         {
-            if (limbs[i].rb != null)
+            if (limbs[i].rb != null && !limbs[i].rb.isKinematic)
                 limbs[i].rb.linearVelocity = inheritVel;
         }
 
@@ -438,9 +439,9 @@ public class TacticalPhysicalBody : MonoBehaviour
         foreach (var col in clone.GetComponentsInChildren<Collider>(true)) Destroy(col);
 
         var box = clone.AddComponent<BoxCollider>();
-        box.size = combat.Current.name == "P90" ? new Vector3(0.06f, 0.16f, 0.44f) : new Vector3(0.04f, 0.13f, 0.22f);
+        box.size = combat.Current.dropSize;
         var rb = clone.AddComponent<Rigidbody>();
-        rb.mass = combat.Current.name == "P90" ? 2.6f : 1.15f;
+        rb.mass = combat.Current.dropMass;
         rb.useGravity = true;
         rb.linearDamping = 0.2f;
         rb.angularDamping = 0.4f;

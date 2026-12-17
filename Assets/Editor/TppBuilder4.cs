@@ -206,13 +206,13 @@ public static class TppBuilder4
         fill.color = new Color(1f, 0.96f, 0.88f); fill.shadows = LightShadows.None;
 
         // ---------- camera ----------
-        var cams = Object.FindObjectsByType<Camera>(FindObjectsSortMode.None);
+        var cams = Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude);
         GameObject camGo; Camera cam;
         if (cams.Length > 0)
         {
             cam = cams[0]; camGo = cam.gameObject;
             foreach (var extra in cams.Skip(1)) Object.DestroyImmediate(extra.gameObject);
-            foreach (var al in Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Skip(1))
+            foreach (var al in Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude).Skip(1))
                 Object.DestroyImmediate(al);
             foreach (var mb in camGo.GetComponents<MonoBehaviour>()) Object.DestroyImmediate(mb);
         }

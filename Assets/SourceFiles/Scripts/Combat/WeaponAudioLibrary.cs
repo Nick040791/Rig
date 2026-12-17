@@ -27,11 +27,16 @@ public class WeaponAudioLibrary : ScriptableObject
 
     public WeaponSet p90;
     public WeaponSet m1911;
+    public WeaponSet[] additional = new WeaponSet[0];
+    public AudioClip explosion;
 
     public WeaponSet For(string weaponName)
     {
         if (weaponName == "P90") return p90;
         if (weaponName == "M1911") return m1911;
+        if (additional != null)
+            foreach (var set in additional)
+                if (set != null && set.weaponName == weaponName) return set;
         return null;
     }
 }

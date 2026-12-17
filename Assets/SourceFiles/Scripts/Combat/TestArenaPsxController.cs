@@ -130,7 +130,7 @@ public class TestArenaPsxController : MonoBehaviour
 
         if (targetVolume == null)
         {
-            var vols = Object.FindObjectsByType<Volume>(FindObjectsSortMode.None);
+            var vols = Object.FindObjectsByType<Volume>(FindObjectsInactive.Exclude);
             for (int i = 0; i < vols.Length; i++)
             {
                 if (vols[i] != null && vols[i].isGlobal && vols[i].sharedProfile != null &&

@@ -39,6 +39,13 @@ public class DestructiblePart : MonoBehaviour, IDestructible
     public bool Detached => detached;
     public BallisticMaterialType MaterialType => surface != null ? surface.materialType : BallisticSurface.InferMaterial(GetComponent<Collider>());
 
+    // Collider.ClosestPoint only supports primitives and convex meshes; anything else falls back to its bounds.
+    public static Vector3 SafeClosestPoint(Collider c, Vector3 point)
+    {
+        bool supported = c is BoxCollider || c is SphereCollider || c is CapsuleCollider || (c is MeshCollider mc && mc.convex);
+        return supported ? c.ClosestPoint(point) : c.bounds.ClosestPoint(point);
+    }
+
     void Awake()
     {
         surface = GetComponent<BallisticSurface>();
@@ -119,7 +126,7 @@ public class DestructiblePart : MonoBehaviour, IDestructible
                         float dist = to.magnitude;
                         float falloff = Mathf.Clamp01(1f - dist / blastRadius);
                         Vector3 dir = dist > 0.01f ? to / dist : Vector3.up;
-                        part.TakeDamage(55f * falloff, c.ClosestPoint(center), dir);
+                        part.TakeDamage(55f * falloff, SafeClosestPoint(c, center), dir);
                     }
                 }
                 else if (c.attachedRigidbody != null && !c.attachedRigidbody.isKinematic && hitBodies.Add(c.attachedRigidbody))
@@ -153,6 +160,7 @@ public class DestructiblePart : MonoBehaviour, IDestructible
         }
         var rb = GetComponent<Rigidbody>();
         if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
+        rb.isKinematic = false;
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         rb.mass = Mathf.Max(0.4f, mass * profile.debrisMassScale);
         rb.linearDamping = profile.debrisLinearDamping;
@@ -271,6 +279,7 @@ public class DestructiblePart : MonoBehaviour, IDestructible
             rb.mass = Mathf.Clamp((mass / count) * profile.debrisMassScale, 0.12f, 18f);
             rb.linearDamping = profile.debrisLinearDamping;
             rb.angularDamping = profile.debrisAngularDamping;
+            rb.isKinematic = false;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
 
             Vector3 outward = offset.sqrMagnitude > 0.002f ? offset.normalized : Random.onUnitSphere;

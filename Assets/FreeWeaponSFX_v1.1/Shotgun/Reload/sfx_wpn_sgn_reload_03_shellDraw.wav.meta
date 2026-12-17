@@ -1,5 +1,12 @@
 fileFormatVersion: 2
 guid: d99d971ec0a16cb40a74f53191fb704b
+AssetOrigin:
+  serializedVersion: 1
+  productId: 388474
+  packageName: Free Weapon Sound Effects
+  packageVersion: 1.1.0
+  assetPath: Assets/FreeWeaponSFX_v1.1/Shotgun/Reload/sfx_wpn_sgn_reload_03_shellDraw.wav
+  uploadId: 1004276
 AudioImporter:
   externalObjects: {}
   serializedVersion: 8
@@ -11,7 +18,7 @@ AudioImporter:
     compressionFormat: 1
     quality: 1
     conversionMode: 0
-    preloadAudioData: 0
+    preloadAudioData: 1
   platformSettingOverrides: {}
   forceToMono: 0
   normalize: 1
@@ -21,10 +28,3 @@ AudioImporter:
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-AssetOrigin:
-  serializedVersion: 1
-  productId: 388474
-  packageName: Free Weapon Sound Effects
-  packageVersion: 1.1.0
-  assetPath: Assets/FreeWeaponSFX_v1.1/Shotgun/Reload/sfx_wpn_sgn_reload_03_shellDraw.wav
-  uploadId: 1004276
