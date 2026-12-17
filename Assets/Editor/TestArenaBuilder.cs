@@ -227,13 +227,11 @@ public static class TestArenaBuilder
             if (!reachable.Contains(info.part)) { info.part.isGrounded = true; groundedFallback++; }
         }
 
-        // Spawn markers placed on the actual oriented pads (Player South z~-14.8 facing +Z)
+        // Spawn marker + standalone Player placed on the oriented South pad (z~-14.8 facing +Z)
         Vector3 playerPos = PadCenter(level, "SpawnPad_A_Decal", new Vector3(0f, 0.05f, -14.8f));
         Vector3 botPos = PadCenter(level, "SpawnPad_B_Decal", new Vector3(0f, 0.05f, 14.8f));
-        var playerSpawn = Marker("DuelPlayerSpawn", playerPos, botPos);
-        var botSpawn = Marker("DuelBotSpawn", botPos, playerPos);
+        var playerSpawn = Marker("PlayerSpawn", playerPos, botPos);
         playerSpawn.SetParent(root.transform, true);
-        botSpawn.SetParent(root.transform, true);
 
         // =====================================================================
         // LIGHTING, REFLECTION PROBES, LIGHT PROBES, ATMOSPHERE & URP VOLUME
@@ -399,14 +397,25 @@ public static class TestArenaBuilder
         var ots = camGo.AddComponent<OverShoulderCamera>();
         ots.cinematic = true;
 
-        var directorGo = new GameObject("DuelDirector");
-        directorGo.transform.SetParent(root.transform);
-        var director = directorGo.AddComponent<DuelDirector>();
-        director.botPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/NicholasBot.prefab");
-        director.playerSpawn = playerSpawn;
-        director.botSpawn = botSpawn;
-        director.scoreLimit = 5;
-        director.respawnDelay = 2.5f;
+        var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/NicholasTacticalPlayer.prefab");
+        if (playerPrefab != null)
+        {
+            var playerGo = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab, root.transform);
+            playerGo.name = "Player";
+            playerGo.transform.position = playerPos + Vector3.up * 0.15f;
+            playerGo.transform.rotation = playerSpawn.rotation;
+
+            var combatant = playerGo.GetComponent<Combatant>();
+            if (combatant != null)
+            {
+                combatant.isPlayer = true;
+                combatant.displayName = "YOU";
+            }
+
+            var motor = playerGo.GetComponent<PlayerMotor>();
+            if (motor != null) motor.cameraTransform = camGo.transform;
+            ots.target = playerGo.transform;
+        }
 
         // 8. Asset Store Impact VFX (Vefects) & Shockwave VFX (Mirza + Vefects) Library + Scene Pool
         var vfxLib = BuildAssetStoreVfxLibrary();
@@ -424,16 +433,14 @@ public static class TestArenaBuilder
             EditorSceneManager.OpenScene(old.path, OpenSceneMode.Single);
         }
 
-        var scenes = EditorBuildSettings.scenes.ToList();
-        if (scenes.All(s => s.path != ScenePath)) scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
-        EditorBuildSettings.scenes = scenes.ToArray();
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         AssetDatabase.SaveAssets();
 
         return $"saved {ScenePath}: renderers={srcRenderers.Count} indestructible={indestructibleCount} " +
                $"destructible={parts.Count} (penetrable={penetrableCount}, impenetrable={impenetrableCount}) " +
                $"colliders={colliders} materials={matMap.Count} highBayLights={highBayCount} lightProbes={lpPositions.Count} " +
                $"supportEdges={supportEdges} adjacencyEdges={adjacencyEdges} " +
-               $"groundedFallback={groundedFallback} playerSpawn={playerPos} botSpawn={botPos}";
+               $"groundedFallback={groundedFallback} playerSpawn={playerPos}";
     }
 
     class ChunkInfo { public DestructiblePart part; public Bounds bounds; }

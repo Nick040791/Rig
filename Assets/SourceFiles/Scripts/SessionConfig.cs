@@ -9,8 +9,8 @@ public static class SessionConfig
     public static bool Active;
     public static GameMode Mode = GameMode.FreeForAll;
     public static BotDifficulty Difficulty = BotDifficulty.Normal;
-    public static string MapScene = "Backrooms_TPose";
-    public static string MapLabel = "BACKROOMS";
+    public static string MapScene = "TestArena";
+    public static string MapLabel = "TEST ARENA";
     public static int BotCount = 4;
 
     public static string ModeLabel => Mode switch
@@ -52,8 +52,8 @@ public static class SessionConfig
         Active = false;
         Mode = GameMode.FreeForAll;
         Difficulty = BotDifficulty.Normal;
-        MapScene = "Backrooms_TPose";
-        MapLabel = "BACKROOMS";
+        MapScene = "TestArena";
+        MapLabel = "TEST ARENA";
         BotCount = 4;
     }
 }

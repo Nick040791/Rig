@@ -230,7 +230,10 @@ public class MatchManager : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         Time.timeScale = 1f;
-        SceneManager.LoadScene("MainMenu");
+        if (Application.CanStreamedLevelBeLoaded("MainMenu"))
+            SceneManager.LoadScene("MainMenu");
+        else
+            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
     // safety net: anything that slips through the map comes back instead of falling forever

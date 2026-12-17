@@ -256,13 +256,18 @@ public class BallisticVfxPool : MonoBehaviour
     {
         if (instance != null)
         {
-            if (!instance.initialized) instance.Init();
+            if (!instance.initialized || instance.shellPool == null)
+            {
+                instance.initialized = false;
+                instance.Init();
+            }
             return instance;
         }
         var existing = Object.FindAnyObjectByType<BallisticVfxPool>();
         if (existing != null)
         {
             instance = existing;
+            if (instance.shellPool == null) instance.initialized = false;
             instance.Init();
             return instance;
         }
