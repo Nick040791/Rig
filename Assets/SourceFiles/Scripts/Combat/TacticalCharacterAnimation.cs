@@ -164,8 +164,15 @@ public class TacticalCharacterAnimation : MonoBehaviour
     public static readonly string[] RigParameterNames =
     {
         "RigState", "RigSpeed", "RigSpeedNorm", "VerticalSpeed", "ChargeAmount", "AirDashCount",
-        "Charging", "WallRun", "WallClimb", "Gliding", "AirDashing", "Vaulting", "SuperJump", "AirDash", "Vault"
+        "Charging", "WallRun", "WallClimb", "Gliding", "AirDashing", "Vaulting", "SuperJump", "AirDash", "Vault",
+        // Milestone 2: launcher recoil backflip (full-body override state) and the firearm override layer weight.
+        "RecoilFlip", "RecoilBackflip", "FirearmOverride"
     };
+
+    /// Smoothed 0..1 weight of the upper-body Firearm Override layer (1 in InfantryFirearm / HeavyTurret mode).
+    public float FirearmOverrideWeight => firearmOverride;
+    float firearmOverride;
+    int firearmLayer = -2;
 
     public float AimBlend => aim;
     public float Recoil => recoil;
@@ -610,14 +617,20 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (float.IsNaN(hitFlinch) || float.IsNaN(hitFlinchVel)) { hitFlinch = 0f; hitFlinchVel = 0f; }
         if (float.IsNaN(landDisp) || float.IsNaN(landVel)) { landDisp = 0f; landVel = 0f; }
         if (float.IsNaN(recoil) || float.IsNaN(recoilVel)) { recoil = 0f; recoilVel = 0f; }
-        if (combat != null && combat.Index != lastWeapon)
+        if (combat != null && combat.EquipSerial != lastWeapon)
         {
             bool initial = lastWeapon < 0;
-            lastWeapon = combat.Index;
+            lastWeapon = combat.EquipSerial;
             if (HasParam("Weapon")) anim.SetInteger("Weapon", combat.Current.AnimationIndex);
             if (!initial) weaponSwitch = 0f;
         }
         weaponSwitch = Mathf.MoveTowards(weaponSwitch, 1f, dt / Mathf.Max(0.05f, weaponSwitchTime));
+
+        // Firearm override (spec 4.1 #4): upper-body layer weight 1.0 while a firearm / stripped weapon is drawn.
+        firearmOverride = Mathf.MoveTowards(firearmOverride, combat != null && combat.IsArmed && !dead ? 1f : 0f, dt * 8f);
+        if (HasParam("FirearmOverride")) anim.SetFloat("FirearmOverride", firearmOverride);
+        if (firearmLayer == -2) firearmLayer = anim.GetLayerIndex("Firearm Override");
+        if (firearmLayer >= 0) anim.SetLayerWeight(firearmLayer, firearmOverride);
 
         // Second-order hit flinch spring
         hitFlinchVel += (-140f * hitFlinch - 20f * hitFlinchVel) * dt;
@@ -755,6 +768,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (HasParam("Gliding")) anim.SetBool("Gliding", rigOwns && st == RigState.Glide);
         if (HasParam("AirDashing")) anim.SetBool("AirDashing", rigOwns && st == RigState.AirDash);
         if (HasParam("Vaulting")) anim.SetBool("Vaulting", rigOwns && st == RigState.AutoVault);
+        if (HasParam("RecoilFlip")) anim.SetBool("RecoilFlip", rigOwns && st == RigState.RecoilFlip);
 
         if (st != lastRigState)
         {
@@ -762,6 +776,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
             {
                 if (st == RigState.AutoVault && HasParam("Vault")) anim.SetTrigger("Vault");
                 if (st == RigState.AirDash && HasParam("AirDash")) anim.SetTrigger("AirDash");
+                if (st == RigState.RecoilFlip && HasParam("RecoilBackflip")) anim.SetTrigger("RecoilBackflip");
             }
             lastRigState = st;
         }
@@ -831,6 +846,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         // 3. Grounded foot & ankle IK (keeps feet planted during crouch, lean hip-shift, cover & slopes)
         ApplyGroundedFootIK();
         if (combat != null && !combat.IsArmed) ApplyUnarmedStrike(combat.Melee);
+        ApplyShieldPose();
 
         // 4. Place camera on this exact frame
         if (motor != null)
@@ -1265,6 +1281,9 @@ public class TacticalCharacterAnimation : MonoBehaviour
     }
 
     float chargePose, launchPose, dashPose, glidePose, vaultPose, landingCompression, sprintPose, firingPose;
+    /// Backflip rotation currently applied to the hips (degrees, backwards). Fallback pose until a clip exists.
+    public float RecoilFlipAngle { get; private set; }
+    float flipTuck;
 
     // Additive, in the player's coordinate frame. Leave arms to the weapon solver and
     // feet to ground IK. None of these transforms move the capsule or camera.
@@ -1300,7 +1319,13 @@ public class TacticalCharacterAnimation : MonoBehaviour
         // Lead knee punches up on takeoff and folds into a hurdle, then both legs
         // stream behind the hips for the thrust stroke and ease apart into glide.
         float coil = state == RigState.AirDash ? 1f - Mathf.SmoothStep(0f, 1f, rigLoc.DashProgress / 0.42f) : 0f;
-        float lift = launchPose * 0.85f + vaultPose + coil;
+        // Recoil backflip fallback: the whole body pitches a full backward turn about the hips with the knees tucked.
+        float flipP = state == RigState.RecoilFlip ? rigLoc.RecoilFlipProgress : 0f;
+        RecoilFlipAngle = state == RigState.RecoilFlip ? 360f * Mathf.SmoothStep(0f, 1f, flipP) : 0f;
+        flipTuck = Mathf.Lerp(flipTuck, state == RigState.RecoilFlip ? Mathf.Sin(Mathf.Clamp01(flipP) * Mathf.PI) : 0f, blend);
+        if (state == RigState.RecoilFlip && hips != null)
+            hips.rotation = Quaternion.AngleAxis(-RecoilFlipAngle, right) * hips.rotation;
+        float lift = launchPose * 0.85f + vaultPose + coil + flipTuck;
         float trail = Mathf.Clamp01(glidePose + dashPose) * (1f - coil);
         float weight = Mathf.Clamp01(lift + trail);
         if (weight < 0.001f) return;
@@ -1439,6 +1464,37 @@ public class TacticalCharacterAnimation : MonoBehaviour
                 * (j == 0 && Mathf.Abs(splay0) > 0.01f ? Quaternion.AngleAxis(splay0, fd.splayAxisLocal) : Quaternion.identity);
             fd.bone.localRotation = Quaternion.Slerp(fd.bone.localRotation, target, w);
         }
+    }
+
+    // Kinetic Shield fallback pose: both forearms raised across the chest, hands out in front. Pure bone solve, no clip.
+    RigKineticShield shieldRig;
+    float shieldPose;
+
+    void ApplyShieldPose()
+    {
+        if (shieldRig == null && motor != null) shieldRig = motor.GetComponent<RigKineticShield>();
+        float want = shieldRig != null ? shieldRig.Deploy : 0f;
+        shieldPose = Mathf.MoveTowards(shieldPose, want, Time.deltaTime * 10f);
+        float w = Mathf.SmoothStep(0f, 1f, shieldPose);
+        if (w <= 0.01f || leftUpper == null || rightUpper == null || leftHand == null || rightHand == null) return;
+        Vector3 f = shieldRig.Facing;
+        Vector3 r = Vector3.Cross(Vector3.up, f);
+        Vector3 chest = motor.transform.position + Vector3.up * 1.30f;
+        AimArm(rightUpper, rightLower, rightHand, chest + f * 0.50f + r * 0.30f + Vector3.up * 0.10f, w);
+        AimArm(leftUpper, leftLower, leftHand, chest + f * 0.50f - r * 0.30f + Vector3.up * 0.10f, w);
+    }
+
+    static void AimArm(Transform upper, Transform lower, Transform hand, Vector3 target, float w)
+    {
+        if (upper == null || lower == null || hand == null) return;
+        Vector3 have = (hand.position - upper.position).normalized;
+        Vector3 want = (target - upper.position).normalized;
+        if (have.sqrMagnitude > 0.001f && want.sqrMagnitude > 0.001f)
+            upper.rotation = Quaternion.Slerp(upper.rotation, Quaternion.FromToRotation(have, want) * upper.rotation, w);
+        have = (hand.position - lower.position).normalized;
+        want = (target - lower.position).normalized;
+        if (have.sqrMagnitude > 0.001f && want.sqrMagnitude > 0.001f)
+            lower.rotation = Quaternion.Slerp(lower.rotation, Quaternion.FromToRotation(have, want) * lower.rotation, w);
     }
 
     public Vector3 StrikePoint
