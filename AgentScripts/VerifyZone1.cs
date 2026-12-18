@@ -259,6 +259,19 @@ public static class VerifyZone1
         Check("Civilians spawned in Near cells (staggered reveal finished)", civs.Count >= 60 && civs.Count <= 44 * 5, "count=" + civs.Count + " pending=" + CivilianCrowd.Pending);
         Check("Civilians use humanoid animators with valid avatars", civs.All(c => c.animator != null && c.animator.avatar != null && c.animator.avatar.isHuman && c.animator.isHuman), "");
         Check("Civilians have a Combatant + hit capsule", civs.All(c => c.GetComponent<Combatant>() != null && c.hitCapsule != null && c.hitCapsule.enabled), "");
+        // sidewalks only: every route point lies inside a block slab (|local| < 35 m from its centre, blocks sit on a 90 m pitch) at slab height
+        int offWalk = 0; float worstInset = 99f;
+        foreach (var c in civs)
+            foreach (var rp in c.route)
+            {
+                float lx = rp.x - Mathf.Round(rp.x / 90f) * 90f, lz = rp.z - Mathf.Round(rp.z / 90f) * 90f;
+                float inset = 35f - Mathf.Max(Mathf.Abs(lx), Mathf.Abs(lz));
+                worstInset = Mathf.Min(worstInset, inset);
+                if (inset < 0.5f || Mathf.Abs(rp.y - 0.15f) > 0.02f) offWalk++;
+            }
+        Check("Civilians walk on the sidewalk, never in the road", offWalk == 0, $"offSidewalkPoints={offWalk} closestToKerb={worstInset:F2} m");
+        int standingInRoad = civs.Count(c => c.Current != CivilianAgent.State.Flying && Mathf.Abs(c.transform.position.y - 0.15f) > 0.3f && c.Current != CivilianAgent.State.Down);
+        Check("No civilian is standing at road level", standingInRoad == 0, "count=" + standingInRoad);
         var sharedMat = civs[0].GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial;
         Check("Every civilian renders with ONE shared single-submesh material", civs.All(c => { var r = c.GetComponentInChildren<SkinnedMeshRenderer>(); return r.sharedMaterials.Length == 1 && r.sharedMaterial == sharedMat && r.sharedMesh.subMeshCount == 1; }), "material=" + sharedMat.name);
         var walker = civs.Where(c => !c.loiter).OrderBy(c => (c.transform.position - new Vector3(45, 0, 45)).sqrMagnitude).FirstOrDefault();

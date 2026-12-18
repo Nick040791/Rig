@@ -88,6 +88,9 @@ public static class Zone1MapBuilder
     // ------------------------------------------------------------------ cells
     public class CellStats { public int buildings, props, parts, windowRows, civilians; public int tallest; }
 
+    /// Clear sidewalk width between the block edge and the nearest building wall, keyed by block centre (used for civilian lanes).
+    static readonly Dictionary<Vector3, float> BlockMargin = new();
+
     static void PlaceBlock(Transform blockRoot, Vector3 bc, System.Random rng, int cx, int cy, CellStats stats, Dictionary<string, Material> mats)
     {
         float dist = new Vector2(bc.x, bc.z).magnitude;
@@ -95,6 +98,7 @@ public static class Zone1MapBuilder
         int pattern = r < 0.25 ? 0 : (r < 0.65 ? 1 : 2);
         if (dist < 220f && rng.NextDouble() < 0.5) pattern = 0;     // downtown towers near the centre
         float tier = Mathf.Clamp01(1f - dist / 520f);
+        BlockMargin[bc] = pattern == 0 ? 7f : (pattern == 1 ? 3.5f : 2f);   // L 56 / four M 28 / pair of W 66x31
 
         string Pick(int cls)
         {
@@ -183,10 +187,12 @@ public static class Zone1MapBuilder
     }
 
     public const int CiviliansPerCellMax = 44;
+    public const float SidewalkY = 0.15f;   // top of the block slab; the street is at 0
 
-    /// Ambient pedestrians (Low Poly Character Pack, one shared palette material): each walks a rectangular loop in the street
-    /// around its block at its own lane offset, or loiters near the buildings. Near cells only (DistantCellBuilder strips the
-    /// "Civilians" root). Saved inactive; CivilianCrowd reveals them a couple per frame when the cell streams in.
+    /// Ambient pedestrians (Low Poly Character Pack, one shared palette material). They stay on the SIDEWALK, the block slab
+    /// between the kerb and the building walls, because vehicles will own the road: each walks a rectangular loop at its own
+    /// lane inside the kerb, or loiters beside the buildings. Near cells only (DistantCellBuilder strips the "Civilians" root).
+    /// Saved inactive; CivilianCrowd reveals them a couple per frame when the cell streams in.
     static void PlaceCivilians(Transform cellRoot, int cx, int cy, CellStats stats)
     {
         var prefabs = Zone1CivilianBuilder.Models.Select(m => Load<GameObject>(Zone1CivilianBuilder.PrefabPath(m))).Where(g => g != null).ToArray();
@@ -194,20 +200,30 @@ public static class Zone1MapBuilder
         var parent = new GameObject("Civilians").transform; parent.SetParent(cellRoot, false);
         parent.gameObject.AddComponent<CivilianCrowd>();
         var rng = new System.Random(cx * 15485863 + cy * 32452843 + 99);
+        float half = Zone1Grid.BlockSize * 0.5f;
         for (int by = 0; by < 3; by++)
             for (int bx = 0; bx < 3; bx++)
             {
                 var bc = Zone1Grid.BlockCenter(cx, cy, bx, by);
+                float margin = BlockMargin.TryGetValue(bc, out var mg) ? mg : 2f;
                 int n = 3 + rng.Next(4);                       // 3-6 per block
                 for (int k = 0; k < n && stats.civilians < CiviliansPerCellMax; k++)
                 {
                     bool loiter = rng.NextDouble() < 0.25;
-                    // lane offset from the block edge: loiterers hug the buildings, walkers use the whole street
-                    float o = Zone1Grid.BlockSize * 0.5f + (loiter ? 1.3f + (float)rng.NextDouble() * 1.5f : 1.8f + (float)rng.NextDouble() * 6.5f);
+                    // distance in from the kerb: loiterers stand beside the wall, walkers use lanes across the free width
+                    float inset;
+                    if (loiter) inset = Mathf.Max(0.8f, margin - 0.9f - (float)rng.NextDouble() * 0.5f);
+                    else
+                    {
+                        float lo = 0.8f, hi = Mathf.Max(lo + 0.2f, margin - 0.8f);
+                        inset = Mathf.Lerp(lo, hi, (float)rng.NextDouble());
+                    }
+                    float o = half - inset;
+                    float y = bc.y + SidewalkY;
                     var route = new[]
                     {
-                        new Vector3(bc.x - o, 0f, bc.z - o), new Vector3(bc.x - o, 0f, bc.z + o),
-                        new Vector3(bc.x + o, 0f, bc.z + o), new Vector3(bc.x + o, 0f, bc.z - o),
+                        new Vector3(bc.x - o, y, bc.z - o), new Vector3(bc.x - o, y, bc.z + o),
+                        new Vector3(bc.x + o, y, bc.z + o), new Vector3(bc.x + o, y, bc.z - o),
                     };
                     var prefab = prefabs[rng.Next(prefabs.Length)];
                     int edge = rng.Next(4); float t = (float)rng.NextDouble();
