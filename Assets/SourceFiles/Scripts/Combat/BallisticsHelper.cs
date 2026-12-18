@@ -51,6 +51,7 @@ public static class BallisticsHelper
         bool allowExitDeflection = true,
         List<BallisticHitRecord> scratchRecords = null)
     {
+        if (shooter != null && shooter.isPlayer) ZoneAlert.Report(origin, 35f);
         scratchRecords?.Clear();
         var result = new BallisticShotResult
         {

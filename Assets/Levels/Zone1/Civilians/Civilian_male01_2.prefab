@@ -102,6 +102,8 @@ MonoBehaviour:
   isPlayer: 0
   maxHealth: 60
   health: 60
+  playerExplosiveDamageScale: 0.45
+  playerMaxExplosiveHit: 120
   kills: 0
   deaths: 0
   heavyImpactDamage: 25
@@ -131,7 +133,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 47d60000dadbbe545bf4f51d035e16ad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CivilianAgent
-  animator: {fileID: 5555943149643769595}
+  animator: {fileID: 6156812824621773023}
   hitCapsule: {fileID: 7040169161906166468}
   walkSpeed: 1.4
   runSpeed: 4.2
@@ -241,7 +243,7 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 8738495721609720183, guid: cf551a8bd10eb4a4abc34c01305ff4da, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 5555943149643769595}
+      addedObject: {fileID: 6156812824621773023}
   m_SourcePrefab: {fileID: 100100000, guid: cf551a8bd10eb4a4abc34c01305ff4da, type: 3}
 --- !u!4 &3759563361030833480 stripped
 Transform:
@@ -253,7 +255,7 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 8738495721609720183, guid: cf551a8bd10eb4a4abc34c01305ff4da, type: 3}
   m_PrefabInstance: {fileID: 4507717521002778230}
   m_PrefabAsset: {fileID: 0}
---- !u!95 &5555943149643769595
+--- !u!95 &6156812824621773023
 Animator:
   serializedVersion: 7
   m_ObjectHideFlags: 0

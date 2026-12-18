@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec1e91a147775a426a427c7324dfd6ad, type: 3}
+  m_Name: LargeObject
+  m_EditorClassIdentifier: Assembly-CSharp::RigHeavyObjectSet
+  pickup: {fileID: 7400000, guid: edd937283821d7e54909a2d67d661eb9, type: 2}
+  carry: {fileID: 7400000, guid: 5bf4b658bcf6598e8bb8fda1b7438020, type: 2}
+  throwClip: {fileID: 7400000, guid: bea4a079375268beb86b9bb949a10c64, type: 2}
+  grabFrame: 10
+  releaseFrame: 17
+  liftSound: {fileID: 8300000, guid: c01bbab8442e45146be860df82582360, type: 3}
+  throwSound: {fileID: 8300000, guid: 633ef7ed447959c4b9b34971d144ab6f, type: 3}

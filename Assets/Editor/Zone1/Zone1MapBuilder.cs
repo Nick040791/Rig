@@ -1,3 +1,4 @@
+using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
@@ -186,7 +187,7 @@ public static class Zone1MapBuilder
         }
     }
 
-    public const int CiviliansPerCellMax = 44;
+    public const int CiviliansPerCellMax = 380;
     public const float SidewalkY = 0.15f;   // top of the block slab; the street is at 0
 
     /// Ambient pedestrians (Low Poly Character Pack, one shared palette material). They stay on the SIDEWALK, the block slab
@@ -208,7 +209,7 @@ public static class Zone1MapBuilder
             {
                 var bc = Zone1Grid.BlockCenter(cx, cy, bx, by);
                 float margin = BlockMargin.TryGetValue(bc, out var mg) ? mg : 2f;
-                int n = 3 + rng.Next(4);                       // 3-6 per block
+                int n = 30 + rng.Next(9);                      // 30-38 per block
                 for (int k = 0; k < n && stats.civilians < CiviliansPerCellMax; k++)
                 {
                     bool loiter = rng.NextDouble() < 0.25;
@@ -291,11 +292,23 @@ public static class Zone1MapBuilder
         RenderSettings.sun = sun;
 
         var profile = Load<VolumeProfile>("Assets/Levels/TestArena/TestArenaProfile.asset");
+        Volume globalVolume = null;
         if (profile != null)
         {
             var vg = new GameObject("Global Volume"); vg.transform.SetParent(root.transform, false);
-            var vol = vg.AddComponent<Volume>(); vol.isGlobal = true; vol.priority = 10f; vol.sharedProfile = profile;
+            globalVolume = vg.AddComponent<Volume>(); globalVolume.isGlobal = true; globalVolume.priority = 10f; globalVolume.sharedProfile = profile;
         }
+        var psxGo = new GameObject("PSXShaderManager"); psxGo.transform.SetParent(root.transform, false);
+        var psxMgr = psxGo.AddComponent<PSXShaderKit.PSXShaderManager>();
+        var psxSo = new SerializedObject(psxMgr);
+        psxSo.FindProperty("_TextureWarpingFactor").floatValue = 0f;
+        psxSo.FindProperty("_VertexGridResolution").floatValue = 0f;
+        psxSo.FindProperty("_UseRetroVertexLighting").boolValue = false;
+        psxSo.ApplyModifiedPropertiesWithoutUndo();
+        psxMgr.UpdateValues();
+        var psxCtrl = psxGo.AddComponent<TestArenaPsxController>();
+        psxCtrl.targetVolume = globalVolume;
+        psxCtrl.ApplyPreset(TestArenaPsxController.PsxPreset.TacticalPsx);
 
         // spawn marker: street intersection NE of the centre block
         var spawn = new GameObject("PlayerSpawn"); spawn.transform.SetParent(root.transform, false);
@@ -330,6 +343,7 @@ public static class Zone1MapBuilder
             var motor = playerGo.GetComponent<PlayerMotor>();
             if (motor != null) motor.cameraTransform = camGo.transform;
             ots.target = playerGo.transform;
+            if (playerGo.GetComponent<CarGrabber>() == null) playerGo.AddComponent<CarGrabber>();
             playerGo.SetActive(false);      // activated by ZoneStreamingManager once the first cells are resident
         }
 
@@ -342,6 +356,19 @@ public static class Zone1MapBuilder
         var fog = zm.AddComponent<ZoneFogController>(); fog.layout = layout; fog.targetCamera = cam;
         var sm = zm.AddComponent<ZoneStreamingManager>();
         sm.layout = layout; sm.spawnPoint = spawn.transform; sm.deferredPlayer = playerGo;
+
+        var trafficGo = new GameObject("Traffic"); trafficGo.transform.SetParent(root.transform, false);
+        var tm = trafficGo.AddComponent<TrafficManager>();
+        tm.carPrefabs = Directory.GetFiles(Zone1VehicleBuilder.OutDir, "Z1_Car_*.prefab").Select(f => Load<GameObject>(f.Replace('\\', '/'))?.GetComponent<CarAgent>()).Where(c => c != null).ToArray();
+        MilitaryVehicle Mil(string path) => Load<GameObject>(path)?.GetComponent<MilitaryVehicle>();
+        tm.patrolPrefabs = new[] { Mil(Zone1VehicleBuilder.HummerPath), Mil(Zone1VehicleBuilder.TruckPath) }.Where(m => m != null).ToArray();
+        tm.reinforcementPrefabs = new[] { Mil(Zone1VehicleBuilder.HummerPath), Mil(Zone1VehicleBuilder.TankPath), Mil(Zone1VehicleBuilder.TruckPath) }.Where(m => m != null).ToArray();
+        var sman = trafficGo.AddComponent<SoldierManager>();
+        sman.prefabs = new[] { Load<GameObject>(Zone1VehicleBuilder.SoldierPath)?.GetComponent<SoldierAgent>() }.Where(x => x != null).ToArray();
+        var air = trafficGo.AddComponent<AirTraffic>();
+        air.attackPrefab = Load<GameObject>(Zone1VehicleBuilder.HeliPath("Attack"))?.GetComponent<HelicopterAgent>();
+        air.transportPrefab = Load<GameObject>(Zone1VehicleBuilder.HeliPath("Transport"))?.GetComponent<HelicopterAgent>();
+        air.heavyPrefab = Load<GameObject>(Zone1VehicleBuilder.HeliPath("Heavy"))?.GetComponent<HelicopterAgent>();
 
         EditorSceneManager.MarkSceneDirty(scene);
         bool ok = EditorSceneManager.SaveScene(scene, WorldPath);

@@ -170,7 +170,18 @@ public class PlayerCombatProjectile : MonoBehaviour
             {
                 Vector3 point = combatant.AimPoint != null ? combatant.AimPoint.position : col.bounds.center;
                 if (HasBlastLine(position, point, combatant.transform))
-                    combatant.TakeDamage(amount, shooter, point, direction);
+                {
+                    combatant.TakeExplosiveDamage(amount, shooter, point, direction);
+                    var launch = combatant.GetComponent<ILaunchable>();
+                    if (launch != null)
+                    {
+                        Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+                        flat = flat.sqrMagnitude > 0.01f ? flat.normalized : Random.insideUnitSphere.normalized;
+                        float hSpd = combatant.isPlayer ? Mathf.Lerp(12f, 26f, scale) : Mathf.Lerp(7f, 20f, scale);
+                        float vSpd = combatant.isPlayer ? Mathf.Lerp(8f, 15f, scale) : Mathf.Lerp(4f, 11f, scale);
+                        launch.Launch(flat * hSpd + Vector3.up * vSpd);
+                    }
+                }
             }
 
             var part = col.GetComponentInParent<IDestructible>();

@@ -1705,8 +1705,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Combatant
   displayName: YOU
   isPlayer: 1
-  maxHealth: 100
-  health: 100
+  maxHealth: 500
+  health: 500
   kills: 0
   deaths: 0
   heavyImpactDamage: 25

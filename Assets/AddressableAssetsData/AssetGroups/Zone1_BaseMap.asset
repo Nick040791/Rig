@@ -87,6 +87,15 @@ MonoBehaviour:
     - zone1-shared
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: 19b964860b078e564ac56921279d6bfb
+    m_Address: Zone1/Cell_2_1_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-2-1
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: 1c237976c80579d5aac7ef22d5f4e452
     m_Address: Zone1/Cell_0_2_Near
     m_ReadOnly: 0
@@ -94,6 +103,15 @@ MonoBehaviour:
     - zone1
     - zone1-cell-0-2
     - zone1-near
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 1f589a2382f7c175d9c6838958e95aad
+    m_Address: Zone1/Cell_1_0_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-1-0
+    - zone1-distant
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
   - m_GUID: 1f6f317fe3506151aa21efff287274f0
@@ -207,15 +225,6 @@ MonoBehaviour:
     - zone1-near
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
-  - m_GUID: 5903f65662d68f065a271bee4d7406a3
-    m_Address: Zone1/Cell_2_1_Distant
-    m_ReadOnly: 0
-    m_SerializedLabels:
-    - zone1
-    - zone1-cell-2-1
-    - zone1-distant
-    FlaggedDuringContentUpdateRestriction: 0
-    m_FolderGuid: 
   - m_GUID: 592ffa334bfeb12ea9597e6224ec88fd
     m_Address: Zone1/Shared/Z1_Drum
     m_ReadOnly: 0
@@ -236,6 +245,15 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels:
     - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 5a406f11bb6f53f21818e59510df49a6
+    m_Address: Zone1/Cell_0_1_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-0-1
+    - zone1-distant
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
   - m_GUID: 5b47e8ac1ce6c5c479313da4094e8caf
@@ -261,15 +279,6 @@ MonoBehaviour:
     - zone1
     - zone1-cell-2-2
     - zone1-near
-    FlaggedDuringContentUpdateRestriction: 0
-    m_FolderGuid: 
-  - m_GUID: 63dbe624fb9745e0aa76e2ddebec21ab
-    m_Address: Zone1/Cell_2_2_Distant
-    m_ReadOnly: 0
-    m_SerializedLabels:
-    - zone1
-    - zone1-cell-2-2
-    - zone1-distant
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
   - m_GUID: 662d0c8504255ee60b743a9c71069606
@@ -308,15 +317,6 @@ MonoBehaviour:
     - zone1-shared
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
-  - m_GUID: 820b2bd2c4870ec80a7f841b16ee45b2
-    m_Address: Zone1/Cell_2_0_Distant
-    m_ReadOnly: 0
-    m_SerializedLabels:
-    - zone1
-    - zone1-cell-2-0
-    - zone1-distant
-    FlaggedDuringContentUpdateRestriction: 0
-    m_FolderGuid: 
   - m_GUID: 8242b18fc7252af44a453bcfefda7e7c
     m_Address: Zone1/Shared/Civilians/male01_1.fbx
     m_ReadOnly: 0
@@ -353,15 +353,6 @@ MonoBehaviour:
     - zone1-shared
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
-  - m_GUID: 87010e40aa1d15642bde8273dfd90280
-    m_Address: Zone1/Cell_0_2_Distant
-    m_ReadOnly: 0
-    m_SerializedLabels:
-    - zone1
-    - zone1-cell-0-2
-    - zone1-distant
-    FlaggedDuringContentUpdateRestriction: 0
-    m_FolderGuid: 
   - m_GUID: 89ec959954575f94b93e606fff2cb187
     m_Address: Zone1/Shared/Civilians/male02_2.fbx
     m_ReadOnly: 0
@@ -374,15 +365,6 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels:
     - zone1-shared
-    FlaggedDuringContentUpdateRestriction: 0
-    m_FolderGuid: 
-  - m_GUID: 97e9a24dc1a83e8cfa6c38e877f2dbe5
-    m_Address: Zone1/Cell_0_0_Distant
-    m_ReadOnly: 0
-    m_SerializedLabels:
-    - zone1
-    - zone1-cell-0-0
-    - zone1-distant
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
   - m_GUID: 9aa493dddf0e1945c806abe4be2218ea
@@ -406,6 +388,15 @@ MonoBehaviour:
     - zone1-shared
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: a07fa3c7b5188c06293927a1b16ea8ad
+    m_Address: Zone1/Cell_0_2_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-0-2
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: a168964764ff0eb40934c99bb292c446
     m_Address: Zone1/Shared/Civilians/male02_1.prefab
     m_ReadOnly: 0
@@ -418,15 +409,6 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels:
     - zone1-shared
-    FlaggedDuringContentUpdateRestriction: 0
-    m_FolderGuid: 
-  - m_GUID: a5a757c9c1f76e678a2620122dd5713d
-    m_Address: Zone1/Cell_0_1_Distant
-    m_ReadOnly: 0
-    m_SerializedLabels:
-    - zone1
-    - zone1-cell-0-1
-    - zone1-distant
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
   - m_GUID: a6601d09a68e1643cb770efb01d59cea
@@ -465,15 +447,6 @@ MonoBehaviour:
     - zone1-shared
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
-  - m_GUID: b246785d0157bb2248a8c8a8cc5488cc
-    m_Address: Zone1/Cell_1_1_Distant
-    m_ReadOnly: 0
-    m_SerializedLabels:
-    - zone1
-    - zone1-cell-1-1
-    - zone1-distant
-    FlaggedDuringContentUpdateRestriction: 0
-    m_FolderGuid: 
   - m_GUID: b2b478c6d88b6574ab256e6c62352056
     m_Address: Zone1/Shared/Z1_Sandbag
     m_ReadOnly: 0
@@ -498,11 +471,47 @@ MonoBehaviour:
     - zone1-near
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: c21dcd5a8d4fbc365a37b1e1b66752b8
+    m_Address: Zone1/Cell_2_2_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-2-2
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: c303e8be6f902bfd7bd2781a26555f51
+    m_Address: Zone1/Cell_1_1_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-1-1
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: c3225e2c97793ec498b5f7c48fcdfe64
+    m_Address: Zone1/Cell_0_0_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-0-0
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: c403deafb3c3d76c9832adb9f19423db
     m_Address: Zone1/Shared/Civilians/Civilian_male03_1.prefab
     m_ReadOnly: 0
     m_SerializedLabels:
     - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: c628163e44b983d5d8c49d50b8e276e1
+    m_Address: Zone1/Cell_1_2_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-1-2
+    - zone1-distant
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
   - m_GUID: c6517a31f508bbb41b8db055d367558b
@@ -558,6 +567,15 @@ MonoBehaviour:
     - zone1-shared
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: e56a78c3834ae7860ac5d835fa7c4591
+    m_Address: Zone1/Cell_2_0_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-2-0
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: e78cd13ebd18f1712bc3c252c603e98c
     m_Address: Zone1/Shared/Z1_Dumpster
     m_ReadOnly: 0
@@ -580,29 +598,11 @@ MonoBehaviour:
     - zone1-shared
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
-  - m_GUID: e9c18c74e14c6d7c296a87cbecda128a
-    m_Address: Zone1/Cell_1_2_Distant
-    m_ReadOnly: 0
-    m_SerializedLabels:
-    - zone1
-    - zone1-cell-1-2
-    - zone1-distant
-    FlaggedDuringContentUpdateRestriction: 0
-    m_FolderGuid: 
   - m_GUID: eddf8bbd19a4351e7a2729295eafd270
     m_Address: Zone1/Shared/Civilians/Civilian_male02_1.prefab
     m_ReadOnly: 0
     m_SerializedLabels:
     - zone1-shared
-    FlaggedDuringContentUpdateRestriction: 0
-    m_FolderGuid: 
-  - m_GUID: ef64e3e7d87f9925dac44d9ecc7de878
-    m_Address: Zone1/Cell_1_0_Distant
-    m_ReadOnly: 0
-    m_SerializedLabels:
-    - zone1
-    - zone1-cell-1-0
-    - zone1-distant
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
   - m_GUID: f52270ac26208d528aabe940b3f2fae7

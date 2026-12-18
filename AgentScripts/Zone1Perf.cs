@@ -21,6 +21,13 @@ public static class Zone1Perf
         var s = f.OrderBy(x => x).ToArray();
         return $"{n}: frames={f.Length} avg={f.Average():F1}ms p95={s[(int)(s.Length * .95f)]:F1} p99={s[(int)(s.Length * .99f)]:F1} max={s.Last():F1} over33ms={f.Count(x => x > 33.3f)} over50ms={f.Count(x => x > 50f)} | cpuMain avg={(cpuMs.Count > 0 ? cpuMs.Average() : 0):F1} max={(cpuMs.Count > 0 ? cpuMs.Max() : 0):F1} gpu avg={(gpuMs.Count > 0 ? gpuMs.Average() : 0):F1} max={(gpuMs.Count > 0 ? gpuMs.Max() : 0):F1}";
     }
+    /// Passive: samples whatever is happening now for 8 s without moving anything (safe while someone is playing).
+    public static async Task<string> Steady()
+    {
+        var f = await Sample(8f);
+        return Fmt("passive", f) + $" | civilians={CivilianAgent.All.Count} soldiers={SoldierAgent.All.Count} helis={HelicopterAgent.All.Count} cars={VehicleBody.All.Count}";
+    }
+
     public static async Task<string> Run()
     {
         var sb = new StringBuilder();

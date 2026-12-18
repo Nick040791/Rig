@@ -22,7 +22,7 @@ using UnityEngine.InputSystem;
 /// H or R3 (not aiming) toggles a tactical-pace stance. Aim (LT / RMB), cover, crouch, lean stay with PlayerMotor.
 [DefaultExecutionOrder(-30)]
 [RequireComponent(typeof(CharacterController))]
-public class RigLocomotion : MonoBehaviour
+public class RigLocomotion : MonoBehaviour, ILaunchable
 {
     public RigLocomotionTuning tuning = new RigLocomotionTuning();
     public RigMultipliers multipliers = RigMultipliers.Identity;
@@ -144,6 +144,7 @@ public class RigLocomotion : MonoBehaviour
     // fall bookkeeping
     float airTime;
     float lastVy;
+    float launchGraceTimer;
 
     // visual interpolation
     Vector3 simPos, prevSimPos;
@@ -304,6 +305,30 @@ public class RigLocomotion : MonoBehaviour
         motor?.AdoptVelocity(Vector3.zero, 0f);
     }
 
+    /// Sends the player flying from an explosive blast or heavy knockback without killing them.
+    public void Launch(Vector3 velocity)
+    {
+        if (!enabled) return;
+        RestoreVisualPosition();
+        if (motor != null && motor.InCover) motor.ExitCover();
+        if (owner != LocomotionProfile.Rig) HandoverToRig();
+        charging = false;
+        dashTimer = 0f;
+        vaultTimer = 0f;
+        vel = new Vector3(vel.x * 0.35f + velocity.x, Mathf.Max(velocity.y, 9f), vel.z * 0.35f + velocity.z);
+        grounded = false;
+        wasGrounded = false;
+        coyoteTimer = 0f;
+        airTime = 0f;
+        lastVy = vel.y;
+        launchGraceTimer = 0.12f;
+        SetState(RigState.Fall);
+        motor?.AdoptVelocity(PlanarVelocity, vel.y);
+        if (cc != null && cc.enabled) cc.Move(Vector3.up * 0.12f);
+        simPos = prevSimPos = transform.position;
+        hasSimPos = true;
+    }
+
     // =============================================================================================================
     // Simulation (FixedUpdate, 60 Hz)
     // =============================================================================================================
@@ -437,6 +462,11 @@ public class RigLocomotion : MonoBehaviour
     {
         Vector3 wishDir = WishWorld(out float wishMag);
         grounded = cc.isGrounded;
+        if (launchGraceTimer > 0f)
+        {
+            launchGraceTimer = Mathf.Max(0f, launchGraceTimer - dt);
+            grounded = false;
+        }
         if (grounded) coyoteTimer = coyoteTime; else coyoteTimer = Mathf.Max(0f, coyoteTimer - dt);
         dashCooldownTimer = Mathf.Max(0f, dashCooldownTimer - dt);
 

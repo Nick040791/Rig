@@ -390,6 +390,7 @@ public static class RigVerification
         if (Want("S7")) yield return S7_GlideGapAndHeavyLanding();
         if (Want("S8")) yield return S8_Handover();
         if (Want("S9")) yield return S9_Impacts();
+        if (Want("S10")) yield return S10_HeavyObjectPickupThrow();
 
         Log("VFX telemetry: launchShockwaves=" + RigTraversalVfx.LaunchShockwaves + " landingShockwaves=" + RigTraversalVfx.LandingShockwaves +
             " dashShockwaves=" + RigTraversalVfx.DashShockwaves + " skippedMissingPrefab=" + RigTraversalVfx.SkippedMissingPrefab +
@@ -1142,5 +1143,128 @@ public static class RigVerification
             BallisticVfxPool.GetAssetStoreImpactSpawns(ImpactVfxCategory.Combatant) == hits + 2, "damage=" + F(victim.LastDamage));
         yield return .3f;
         Check("Damage zoom fades", damageFx.ZoomIntensity == 0f, F(damageFx.ZoomIntensity));
+
+        // Durability and non-lethal explosive knockback
+        Check("Player has increased durability (>= 400 max HP)", victim.maxHealth >= 400f, "maxHealth=" + F(victim.maxHealth));
+        Place(RigPos(0f));
+        Drive(0f, false, false);
+        yield return 0.4f;
+        victim.health = 25f; // Low HP: a massive nearby blast must still leave the player alive and launch them
+        Vector3 blastPos = player.transform.position - player.transform.forward * 2.0f + Vector3.up * 0.5f;
+        Vector3 startPos = player.transform.position;
+        Blast.Explode(blastPos, 9f, 500f, null, null, 0f);
+        yield return 0.25f;
+        float distFlown = Vector3.Distance(player.transform.position, startPos);
+        Check("Massive explosion sends the player flying without killing them",
+            victim.Alive && victim.health >= 1f && !rig.Grounded && distFlown > 2.5f && player.transform.position.y > startPos.y + 1.0f,
+            $"alive={victim.Alive} hp={F(victim.health)} grounded={rig.Grounded} flew={F(distFlown)}m y={F(player.transform.position.y)}");
+        yield return Until(() => rig.Grounded, 6f);
+        Check("Player survives landing after explosive launch", victim.Alive && victim.health >= 1f, "hp=" + F(victim.health));
+        victim.health = victim.maxHealth;
+    }
+
+    static IEnumerator S10_HeavyObjectPickupThrow()
+    {
+        Log("\n== S10 large object pickup, overhead carry and throw animation ==");
+        Place(RigPos(0f));
+        Drive(0f, false, false);
+        yield return 0.5f;
+
+        var set = Resources.Load<RigHeavyObjectSet>("HeavyLift/LargeObject");
+        Check("Heavy object animation set baked and loadable",
+            set != null && set.pickup != null && set.carry != null && set.throwClip != null,
+            set != null ? $"pickup={F(set.pickup?.length ?? 0)}s carry={F(set.carry?.length ?? 0)}s throw={F(set.throwClip?.length ?? 0)}s" : "missing");
+        if (set == null || set.pickup == null || set.carry == null || set.throwClip == null) yield break;
+
+        var grabber = player.GetComponent<CarGrabber>() ?? player.AddComponent<CarGrabber>();
+        var anim = player.GetComponentInChildren<Animator>();
+        var lHand = anim != null ? anim.GetBoneTransform(HumanBodyBones.LeftHand) : null;
+        var rHand = anim != null ? anim.GetBoneTransform(HumanBodyBones.RightHand) : null;
+        var headBone = anim != null ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+        var hipsBone = anim != null ? anim.GetBoneTransform(HumanBodyBones.Hips) : null;
+
+        GameObject propGo = null;
+        var carPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Levels/Zone1/Vehicles/Z1_Car_N_Muscle_Car_10.prefab");
+        if (carPrefab != null)
+        {
+            propGo = UnityEngine.Object.Instantiate(carPrefab, player.transform.position + player.transform.forward * 2.6f, Quaternion.LookRotation(player.transform.right, Vector3.up));
+        }
+        else
+        {
+            propGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            propGo.name = "HeavyProp";
+            propGo.transform.position = player.transform.position + player.transform.forward * 2.6f + Vector3.up * 0.7f;
+            propGo.transform.localScale = new Vector3(1.9f, 1.4f, 4.2f);
+            var rb = propGo.AddComponent<Rigidbody>();
+            rb.mass = 1500f;
+            propGo.AddComponent<CarAgent>();
+        }
+        var vehicle = propGo.GetComponent<VehicleBody>();
+        vehicle.Init();
+
+        bool wasArmed = combat != null && combat.IsArmed;
+        float standHipsY = hipsBone != null ? hipsBone.position.y : player.transform.position.y + 0.9f;
+        bool grabbed = grabber.TryGrab(vehicle);
+        Check("TryGrab starts pickup phase and stows weapon",
+            grabbed && grabber.CurrentPhase == CarGrabber.Phase.PickingUp && (combat == null || !combat.IsArmed),
+            "phase=" + grabber.CurrentPhase + " armed=" + (combat != null && combat.IsArmed));
+
+        // Grab contact squat frame
+        yield return Mathf.Max(0.05f, set.GrabTime - 0.02f);
+        float squatHipsY = hipsBone != null ? hipsBone.position.y : standHipsY;
+        ExternalShotAt("heavy_pickup_squat", player.transform.position, new Vector3(3.6f, 1.5f, 1.6f), 1.0f, 52f);
+        Check("Pickup animation drops into a deep squat at grab contact",
+            squatHipsY < standHipsY - 0.15f && grabber.AnimActive,
+            $"standHipsY={F(standHipsY)} squatHipsY={F(squatHipsY)}");
+
+        // Mid-heave lifting up
+        yield return 0.18f;
+        ExternalShotAt("heavy_pickup_lift", player.transform.position, new Vector3(3.8f, 1.8f, 1.4f), 1.3f, 52f);
+
+        // Settle into overhead carry
+        yield return 0.55f;
+        float handsY = (lHand != null && rHand != null) ? 0.5f * (lHand.position.y + rHand.position.y) : 0f;
+        float headY = headBone != null ? headBone.position.y : player.transform.position.y + 1.65f;
+        ExternalShotAt("heavy_carry_overhead", player.transform.position, new Vector3(4.6f, 2.3f, 1.6f), 1.9f, 54f);
+        Shot("heavy_carry_followcam");
+        Check("Pickup completes into overhead carry with hands raised above head",
+            grabber.CurrentPhase == CarGrabber.Phase.Holding && handsY > headY + 0.12f
+            && vehicle.transform.position.y > player.transform.position.y + 2.5f,
+            $"phase={grabber.CurrentPhase} handsY={F(handsY)} headY={F(headY)} carY={F(vehicle.transform.position.y)}");
+
+        // Sprint while carrying overhead (lower body runs, arms stay raised)
+        Drive(1f, true, false);
+        yield return 0.45f;
+        float sprintHandsY = (lHand != null && rHand != null) ? 0.5f * (lHand.position.y + rHand.position.y) : 0f;
+        float sprintHeadY = headBone != null ? headBone.position.y : player.transform.position.y + 1.65f;
+        ExternalShotAt("heavy_carry_sprint", player.transform.position, new Vector3(4.8f, 2.3f, 1.4f), 1.9f, 54f);
+        Check("Running while carrying keeps both hands raised overhead",
+            rig.PlanarSpeed > 4f && sprintHandsY > sprintHeadY + 0.10f,
+            $"speed={F(rig.PlanarSpeed)} handsY={F(sprintHandsY)} headY={F(sprintHeadY)}");
+        Drive(0f, false, false);
+        yield return 0.45f;
+
+        // Throw: wind-up -> explosive release -> weapon restore
+        grabber.Toggle(player.transform.forward);
+        Check("Toggle while holding starts throw windup before release",
+            grabber.CurrentPhase == CarGrabber.Phase.Throwing && vehicle.mode == VehicleBody.Mode.Held,
+            "phase=" + grabber.CurrentPhase + " mode=" + vehicle.mode);
+
+        yield return set.ReleaseTime * 0.58f;
+        ExternalShotAt("heavy_throw_windup", player.transform.position, new Vector3(4.6f, 2.2f, 1.4f), 1.7f, 54f);
+
+        yield return set.ReleaseTime * 0.52f;
+        ExternalShotAt("heavy_throw_release", player.transform.position, new Vector3(4.8f, 2.2f, 2.0f), 1.7f, 54f);
+        Check("Throw releases object at release frame with high velocity",
+            vehicle.mode == VehicleBody.Mode.Thrown && vehicle.rb != null && vehicle.rb.linearVelocity.magnitude > 20f,
+            $"mode={vehicle.mode} speed={F(vehicle.rb != null ? vehicle.rb.linearVelocity.magnitude : 0f)}");
+
+        yield return 0.65f;
+        Check("Throw finishes cleanly back to Idle and restores weapon",
+            grabber.CurrentPhase == CarGrabber.Phase.Idle && (!wasArmed || (combat != null && combat.IsArmed)),
+            "phase=" + grabber.CurrentPhase + " armed=" + (combat != null && combat.IsArmed));
+
+        if (propGo != null) UnityEngine.Object.Destroy(propGo);
+        yield return 0.2f;
     }
 }
