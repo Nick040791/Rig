@@ -25,7 +25,7 @@ public class RigTraversalVfx : MonoBehaviour
     public float dashScale = 1.5f;
     public float dashBackOffset = 0.35f;
     [Tooltip("Directional blur inside the third-person silhouette at peak dash speed.")]
-    [Range(0f, .75f)] public float dashBodyBlur = .42f;
+    [Range(0f, .85f)] public float dashBodyBlur = .56f;
 
     [Header("Cinematic effects")]
     [Range(0f, 1f)] public float distortionOpacity = 0.68f;

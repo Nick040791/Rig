@@ -380,6 +380,7 @@ public static class RigVerification
 #if ENABLE_INPUT_SYSTEM
         if (only == "3P") yield return MeasureViews();
 #endif
+        if (Want("S0")) yield return S0_ReactiveAnimation();
         if (Want("S1")) yield return S1_TopSpeedAndVault();
         if (Want("S2")) yield return S2_ChargedJump();
         if (Want("S3")) yield return S3_DashAndGlide();
@@ -400,6 +401,58 @@ public static class RigVerification
             && RigTraversalVfx.SkippedMissingPrefab == 0,
             "launch=" + RigTraversalVfx.LaunchShockwaves + " land=" + RigTraversalVfx.LandingShockwaves + " dash=" + RigTraversalVfx.DashShockwaves + " missing=" + RigTraversalVfx.SkippedMissingPrefab);
         Check("No console errors during play", errors.Count == 0, errors.Count + " errors/exceptions");
+    }
+
+    // ---- S0 ------------------------------------------------------------------------------------------------------
+    static IEnumerator S0_ReactiveAnimation()
+    {
+        Log("\n== S0 reactive physical animation (surge, bank, brake, settle) ==");
+        var animator = player.GetComponentInChildren<Animator>();
+        var hip = animator != null ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
+        var chestBone = animator != null ? (animator.GetBoneTransform(HumanBodyBones.UpperChest) ?? animator.GetBoneTransform(HumanBodyBones.Chest)) : null;
+        var response = player.GetComponentInChildren<TacticalCharacterAnimation>();
+        var leanField = typeof(TacticalCharacterAnimation).GetField("bodyLean", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (response == null || leanField == null || hip == null || chestBone == null)
+        {
+            Check("Reactive animation components available", false, "missing bones/field");
+            yield break;
+        }
+
+        foreach (int side in new[] { 1, -1 })
+        {
+            string tag = side > 0 ? "right" : "left";
+            Place(RigPos(-2f));
+            Drive(0f, false, false);
+            yield return 0.6f;
+
+            // Sprint start acceleration surge
+            Drive(1f, true, false);
+            yield return 0.24f;
+            Vector2 surgeLean = (Vector2)leanField.GetValue(response);
+            if (side > 0) Check("Sprint start pitches torso forward into acceleration", surgeLean.y > 1.5f, "lean=" + surgeLean);
+
+            // Build speed then cut sharply left/right
+            yield return 0.36f;
+            rig.debugMove = new Vector2(side, 0f);
+            yield return 0.22f;
+            Vector2 cutLean = (Vector2)leanField.GetValue(response);
+            Vector3 chestLocal = player.transform.InverseTransformDirection(chestBone.position - hip.position);
+            Shot("reactive_cut_" + tag);
+            Check("Body banks into " + tag + " cut", side * cutLean.x > 4.5f,
+                "lean=" + cutLean + " chestOffset=" + chestLocal.ToString("F3"));
+
+            // Release input to brake hard
+            Drive(0f, false, false);
+            yield return 0.16f;
+            Vector2 brakeLean = (Vector2)leanField.GetValue(response);
+            if (side > 0) Shot("reactive_brake");
+            Check("Hard stop shifts weight back on " + tag + " brake", brakeLean.y < -1.2f, "lean=" + brakeLean);
+
+            // Settle cleanly to neutral
+            yield return 0.85f;
+            Vector2 settled = (Vector2)leanField.GetValue(response);
+            Check("Weight transfer settles cleanly after " + tag + " stop", settled.magnitude < 0.5f, "lean=" + settled);
+        }
     }
 
     // ---- S1 ------------------------------------------------------------------------------------------------------
