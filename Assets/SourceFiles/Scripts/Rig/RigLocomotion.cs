@@ -43,9 +43,6 @@ public class RigLocomotion : MonoBehaviour
     public bool autoWallClimb = true;
     public float wallClimbHoldTime = 0.22f;
     public float coyoteTime = 0.09f;
-    [Tooltip("The Rig's exo-actuators absorb landing impacts: TacticalPhysicalBody skips fall damage while this is on.")]
-    public bool negateFallDamage = true;
-
     [Header("Test hooks")]
     public bool useDebugInput;
     public Vector2 debugMove;
@@ -68,7 +65,7 @@ public class RigLocomotion : MonoBehaviour
     public float Charge01 => state == RigState.ChargedJump && charging ? Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, tuning.maxChargeTime)) : 0f;
     public bool Charging => state == RigState.ChargedJump && charging;
     public int AirDashesUsed => dashesUsed;
-    public int AirDashesAllowed => Mathf.Min(tuning.maxAirDashCount, tuning.baseAirDashCount + Mul.extraAirDashCount);
+    public int AirDashesAllowed => Mathf.Clamp(tuning.baseAirDashCount + Mul.extraAirDashCount, 0, Mathf.Clamp(tuning.maxAirDashCount, 0, 3));
     public bool IsSprintLike => state == RigState.Sprint || state == RigState.WallRun || state == RigState.AutoVault;
     public bool IsAbilityState => state != RigState.Jog && state != RigState.Sprint;
     public bool OnWall => state == RigState.WallRun || state == RigState.WallClimb;
@@ -355,6 +352,10 @@ public class RigLocomotion : MonoBehaviour
         RecordSim(prev, transform.position);
     }
 
+    // PlayerMotor runs after the Rig on each fixed tick. Share its actual
+    // displacement with the same visual interpolation used during traversal.
+    internal void RecordTacticalStep(Vector3 before, Vector3 after) => RecordSim(before, after);
+
     void RecordSim(Vector3 now) { prevSimPos = simPos = now; hasSimPos = true; }
     void RecordSim(Vector3 before, Vector3 after) { prevSimPos = before; simPos = after; hasSimPos = true; }
 
@@ -369,7 +370,7 @@ public class RigLocomotion : MonoBehaviour
     void LateUpdate()
     {
         // Runs before the camera (order -30): present a position interpolated between the last two fixed steps.
-        if (!interpolateVisual || owner != LocomotionProfile.Rig || !hasSimPos || cc == null || !cc.enabled) return;
+        if (!interpolateVisual || !hasSimPos || cc == null || !cc.enabled) return;
         if (visualApplied && (transform.position - appliedVisualPos).sqrMagnitude > 1e-6f) return;
         if (!visualApplied && (transform.position - simPos).sqrMagnitude > 1e-6f) return; // moved by someone else this frame
         float a = Mathf.Clamp01((Time.time - Time.fixedTime) / Mathf.Max(1e-4f, Time.fixedDeltaTime));

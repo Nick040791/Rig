@@ -491,7 +491,8 @@ public class TacticalPhysicalBody : MonoBehaviour
                 // Hard-drop fall damage + camera thud
                 // The Rig's exo-actuators absorb traversal impacts (super-jump landings are survivable by design).
                 if (rigLoc == null) rigLoc = GetComponent<RigLocomotion>();
-                bool rigAbsorbs = rigLoc != null && rigLoc.negateFallDamage;
+                bool rigAbsorbs = rigLoc != null && rigLoc.isActiveAndEnabled && rigLoc.tuning.negateFallDamage
+                    && (motor != null ? motor.LastLandingInRig : rigLoc.OwnsVelocity);
                 if (!rigAbsorbs && peakFallSpeed >= fallDamageThresholdSpeed && combatant != null && combatant.Alive)
                 {
                     float dmg = (peakFallSpeed - fallDamageThresholdSpeed) * fallDamagePerMeterPerSec;

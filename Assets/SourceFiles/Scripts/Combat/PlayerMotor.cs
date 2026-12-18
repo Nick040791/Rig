@@ -61,6 +61,9 @@ public class PlayerMotor : MonoBehaviour
     float verticalVelocity;
     float groundedGraceTimer = 0.15f;
     bool wasGrounded = true;
+    // Retain the owner at contact even if another fixed tick hands movement back
+    // to Tactical before TacticalPhysicalBody reads the impact in LateUpdate.
+    public bool LastLandingInRig { get; private set; }
 
     // Smooth tactical pelvis tracking + turn-in-place velocity (deg/s) for aim-walk stepping
     float rootYaw;
@@ -174,8 +177,16 @@ public class PlayerMotor : MonoBehaviour
         Grounded = true;
     }
 
+    // Held values are reused on catch-up ticks. Button edges survive short render
+    // frames and are consumed exactly once by the next physics tick.
+    bool sprintHeld, crouchHeld, jumpPending, coverPending;
+    int leanHeld;
+    Vector3 cornerReturn;
+
     void OnDisable()
     {
+        ClearInput();
+        cornerReturn = Vector3.zero;
         Aiming = Sprinting = IsCrouching = InCover = CoverPeeking = false;
         CurrentCoverHeight = CoverHeight.None;
         CrouchBlend = CoverPopUpBlend = CoverCornerBlend = CoverMoveAlong = 0f;
@@ -228,7 +239,7 @@ public class PlayerMotor : MonoBehaviour
         if (!InCover) return;
         // Undo any temporary corner step offset cleanly
         if (Mathf.Abs(appliedCornerStep) > 0.001f && cc != null && cc.enabled)
-            cc.Move(-CoverRight * appliedCornerStep);
+            cornerReturn -= CoverRight * appliedCornerStep;
         appliedCornerStep = 0f;
         InCover = false;
         CoverPeeking = false;
@@ -265,18 +276,24 @@ public class PlayerMotor : MonoBehaviour
             crouchToggled = true;
     }
 
+    void ClearInput()
+    {
+        RawMoveInput = Vector2.zero;
+        Aiming = sprintHeld = crouchHeld = jumpPending = coverPending = false;
+        leanHeld = 0;
+    }
+
     void Update()
     {
-        if (cc == null || !cc.enabled) return;
+        if (cc == null || !cc.enabled) { ClearInput(); return; }
         if (rig == null) rig = GetComponent<RigLocomotion>();
         ResolveCamera();
         if (characterAnim == null) characterAnim = GetComponentInChildren<TacticalCharacterAnimation>(true);
         if (!yawInitialized) { rootYaw = transform.eulerAngles.y; yawInitialized = true; }
 
-        float dt = Mathf.Max(Time.deltaTime, 0.0005f);
         bool blockedUI = GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver);
         bool alive = combatant == null || combatant.Alive;
-        if (!alive && InCover) ExitCover();
+        if (!alive || blockedUI) ClearInput();
 
         Vector2 move = Vector2.zero;
         bool sprintInput = false, jump = false, aimInput = false, coverPressed = false;
@@ -395,6 +412,28 @@ public class PlayerMotor : MonoBehaviour
 
         RawMoveInput = move;
         Aiming = aimInput && (weapons == null || weapons.IsArmed);
+        sprintHeld = sprintInput;
+        crouchHeld = holdCrouch;
+        leanHeld = holdLean;
+        coverPending |= coverPressed;
+        jumpPending |= jump;
+        // RigLocomotion runs first on the next tick. Reserve a stand/exit press here.
+        if (jump && Grounded && (InCover || ((crouchToggled || CrouchBlend > .4f) && CanStandUp())))
+            rig?.ConsumeJumpLatch();
+    }
+
+    void FixedUpdate()
+    {
+        if (cc == null || !cc.enabled) { ClearInput(); return; }
+        if (combatant != null && !combatant.Alive) { ClearInput(); ExitCover(); }
+
+        float dt = Time.fixedDeltaTime;
+        Vector3 start = transform.position;
+        Vector2 move = RawMoveInput;
+        bool sprintInput = sprintHeld, holdCrouch = crouchHeld;
+        int holdLean = leanHeld;
+        bool jump = jumpPending, coverPressed = coverPending;
+        jumpPending = coverPending = false;
 
         Quaternion yawRot = Quaternion.Euler(0f, AimYaw, 0f);
         Vector3 forward = yawRot * Vector3.forward;
@@ -428,17 +467,15 @@ public class PlayerMotor : MonoBehaviour
             {
                 ExitCover();
                 jump = false;
-                rig?.ConsumeJumpLatch();
             }
             else if ((crouchToggled || CrouchBlend > 0.4f) && CanStandUp())
             {
                 crouchToggled = false;
                 jump = false; // Stand up crisply from crouch on Space if crouched
-                rig?.ConsumeJumpLatch();
             }
         }
         // With a RigLocomotion present it owns jump / charge / air abilities in both profiles.
-        if (rig != null) jump = false;
+        if (rig != null && rig.isActiveAndEnabled) jump = false;
 
         Vector3 targetVelocity = Vector3.zero;
         int requestedLean = holdLean != 0 ? holdLean : leanToggle;
@@ -494,12 +531,15 @@ public class PlayerMotor : MonoBehaviour
             : 0f;
         CrouchBlend = Mathf.MoveTowards(CrouchBlend, targetCrouchBlend, crouchBlendSpeed * dt);
         float desiredCapsuleH = Mathf.Lerp(standingHeight, crouchHeight, CrouchBlend);
-        cc.height = desiredCapsuleH;
-        cc.center = new Vector3(0f, desiredCapsuleH * 0.5f, 0f);
+        if (!Mathf.Approximately(cc.height, desiredCapsuleH))
+        {
+            cc.height = desiredCapsuleH;
+            cc.center = new Vector3(0f, desiredCapsuleH * 0.5f, 0f);
+        }
 
         WallProximity = ComputeForwardWallProximity(forward);
 
-        bool rigOwns = rig != null && rig.isActiveAndEnabled && rig.OwnsVelocity;
+        bool rigOwns = OwnedByRig;
         Vector3 planarAcceleration;
         if (rigOwns)
         {
@@ -509,6 +549,7 @@ public class PlayerMotor : MonoBehaviour
             planarAcceleration = (planarVelocity - previousPlanarVelocity) / dt;
             previousPlanarVelocity = planarVelocity;
             Grounded = rig.Grounded;
+            if (Grounded && !wasGrounded) LastLandingInRig = true;
             wasGrounded = rig.Grounded;
             groundedGraceTimer = rig.Grounded ? 0.14f : 0f;
             Sprinting = rig.IsSprintLike;
@@ -543,12 +584,15 @@ public class PlayerMotor : MonoBehaviour
             float preMoveVertVel = verticalVelocity;
             verticalVelocity += gravity * dt;
 
-            cc.Move((planarVelocity + Vector3.up * verticalVelocity) * dt);
+            cc.Move((planarVelocity + Vector3.up * verticalVelocity) * dt + cornerReturn);
+            cornerReturn = Vector3.zero;
+            if (rig != null && rig.isActiveAndEnabled) rig.RecordTacticalStep(start, transform.position);
 
             bool rawGrounded = cc.isGrounded;
             if (rawGrounded) groundedGraceTimer = 0.14f;
             Grounded = rawGrounded || groundedGraceTimer > 0f;
 
+            if (!wasGrounded && rawGrounded) LastLandingInRig = false;
             if (!wasGrounded && rawGrounded && preMoveVertVel < -3.8f)
             {
                 characterAnim?.Land(-preMoveVertVel);
@@ -715,7 +759,7 @@ public class PlayerMotor : MonoBehaviour
         // Apply physical corner step-out displacement cleanly via CharacterController
         float desiredStep = CoverCornerBlend * coverCornerStepMax;
         float stepDelta = desiredStep - appliedCornerStep;
-        if (Mathf.Abs(stepDelta) > 0.0005f)
+        if (!OwnedByRig && Mathf.Abs(stepDelta) > 0.0005f)
         {
             cc.Move(cRight * stepDelta);
             appliedCornerStep = desiredStep;

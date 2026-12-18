@@ -1828,7 +1828,7 @@ MonoBehaviour:
     maxJumpHeight: 28
     storyHeight: 3.5
     chargeCarryAtFull: 0.55
-    baseAirDashCount: 3
+    baseAirDashCount: 2
     maxAirDashCount: 3
     airDashDistance: 11
     airDashDuration: 0.2
@@ -1852,6 +1852,7 @@ MonoBehaviour:
     wallJumpSpeed: 11
     wallClimbSpeed: 4.2
     wallClimbSideSpeed: 2.4
+    negateFallDamage: 1
     heavyLandingSpeed: 20
   multipliers:
     topSpeed: 1
@@ -1867,7 +1868,6 @@ MonoBehaviour:
   autoWallClimb: 1
   wallClimbHoldTime: 0.22
   coyoteTime: 0.09
-  negateFallDamage: 1
   useDebugInput: 0
   debugMove: {x: 0, y: 0}
   debugSprintHeld: 0

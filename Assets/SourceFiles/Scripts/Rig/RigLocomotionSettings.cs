@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// Which movement rules currently own the player's velocity.
 /// Rig      = Prototype-2 style traversal (RigLocomotion integrates velocity at 60 Hz in FixedUpdate).
-/// Tactical = existing PlayerMotor walk / aim / crouch / cover / lean pacing (integrated in PlayerMotor.Update).
+/// Tactical = existing PlayerMotor walk / aim / crouch / cover / lean pacing (integrated in PlayerMotor.FixedUpdate).
 /// Exactly one of the two owns velocity at any time; see RigLocomotion.Owner.
 public enum LocomotionProfile
 {
@@ -51,7 +51,7 @@ public struct RigMultipliers
     [Tooltip("Scales air dash distance. Dashing = 1.25")]
     public float airDashDistance;
     [Tooltip("Added to the base air dash count, capped at RigLocomotionTuning.maxAirDashCount. Extra Dashing = 1")]
-    public int extraAirDashCount;
+    [Range(0, 1)] public int extraAirDashCount;
     [Tooltip("Divides the glide sink rate, extending horizontal range. Jet Propulsion = 1.25")]
     public float glideDistance;
 
@@ -69,7 +69,7 @@ public struct RigMultipliers
         if (m.jump <= 0.01f) m.jump = 1f;
         if (m.airDashDistance <= 0.01f) m.airDashDistance = 1f;
         if (m.glideDistance <= 0.01f) m.glideDistance = 1f;
-        if (m.extraAirDashCount < 0) m.extraAirDashCount = 0;
+        m.extraAirDashCount = Mathf.Clamp(m.extraAirDashCount, 0, 1);
         return m;
     }
 }
@@ -113,9 +113,9 @@ public class RigLocomotionTuning
 
     [Header("Air Dash")]
     [Tooltip("Dashes per jump before upgrades (spec: up to 3).")]
-    public int baseAirDashCount = 3;
+    [Range(0, 2)] public int baseAirDashCount = 2;
     [Tooltip("Hard cap on total dashes per jump regardless of multipliers.")]
-    public int maxAirDashCount = 3;
+    [Range(0, 3)] public int maxAirDashCount = 3;
     [Tooltip("Dash distance (m) at multiplier 1.")]
     public float airDashDistance = 11f;
     public float airDashDuration = 0.20f;
@@ -153,7 +153,10 @@ public class RigLocomotionTuning
     public float wallClimbSpeed = 4.2f;
     public float wallClimbSideSpeed = 2.4f;
 
-    [Header("Heavy Landing")]
+    [Header("Landing")]
+    // The suit absorbs falls on Rig-owned landings only. Tactical falls use normal damage.
+    [Tooltip("Absorb fall damage when the Rig owns movement at touchdown.")]
+    public bool negateFallDamage = true;
     [Tooltip("Impact speed (m/s) that counts as a heavy landing for VFX/animation.")]
     public float heavyLandingSpeed = 20f;
 }
