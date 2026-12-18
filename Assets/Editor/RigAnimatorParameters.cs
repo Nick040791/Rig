@@ -27,6 +27,10 @@ public static class RigAnimatorParameters
         Add(c, "SuperJump", AnimatorControllerParameterType.Trigger);
         Add(c, "AirDash", AnimatorControllerParameterType.Trigger);
         Add(c, "Vault", AnimatorControllerParameterType.Trigger);
+        // Milestone 2: recoil backflip override state and the upper-body Firearm Override layer weight.
+        Add(c, "RecoilFlip", AnimatorControllerParameterType.Bool);
+        Add(c, "RecoilBackflip", AnimatorControllerParameterType.Trigger);
+        Add(c, "FirearmOverride", AnimatorControllerParameterType.Float);
         EditorUtility.SetDirty(c);
     }
 

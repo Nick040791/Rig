@@ -12,6 +12,7 @@ public static class RigPlayerSetup
         if (player == null) return;
         if (player.GetComponent<RigLocomotion>() == null) player.AddComponent<RigLocomotion>();
         if (player.GetComponent<RigTraversalVfx>() == null) player.AddComponent<RigTraversalVfx>();
+        if (player.GetComponent<RigCombat>() == null) player.AddComponent<RigCombat>();   // Milestone 2 combat layer
     }
 
     /// Adds the components to the saved prefab asset (no-op if already there). Returns true if the asset was modified.
@@ -24,6 +25,9 @@ public static class RigPlayerSetup
         {
             if (contents.GetComponent<RigLocomotion>() == null) { contents.AddComponent<RigLocomotion>(); changed = true; }
             if (contents.GetComponent<RigTraversalVfx>() == null) { contents.AddComponent<RigTraversalVfx>(); changed = true; }
+            if (contents.GetComponent<RigCombat>() == null) { contents.AddComponent<RigCombat>(); changed = true; }
+            if (contents.GetComponent<RigKineticShield>() == null) { contents.AddComponent<RigKineticShield>(); changed = true; }
+            if (contents.GetComponent<RigLockOn>() == null) { contents.AddComponent<RigLockOn>(); changed = true; }
             if (changed) PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefabPath);
         }
         finally { PrefabUtility.UnloadPrefabContents(contents); }

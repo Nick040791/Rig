@@ -1642,6 +1642,9 @@ GameObject:
   - component: {fileID: 4640214783758834676}
   - component: {fileID: 1150082660029966519}
   - component: {fileID: 2846898848531164005}
+  - component: {fileID: 7790267538060870719}
+  - component: {fileID: 2843110690176595694}
+  - component: {fileID: 8159170393633292762}
   m_Layer: 0
   m_Name: NicholasTacticalPlayer
   m_TagString: Untagged
@@ -1852,6 +1855,11 @@ MonoBehaviour:
     wallJumpSpeed: 11
     wallClimbSpeed: 4.2
     wallClimbSideSpeed: 2.4
+    recoilBackSpeed: 3.2
+    recoilMaxUpSpeed: 2
+    recoilGravityScale: 3.2
+    recoilFlipDuration: 0.62
+    recoilMinHeight: 0.6
     negateFallDamage: 1
     heavyLandingSpeed: 20
   multipliers:
@@ -1861,6 +1869,8 @@ MonoBehaviour:
     airDashDistance: 1
     extraAirDashCount: 0
     glideDistance: 1
+  upgradeProfileOverride: {fileID: 0}
+  debugUpgradeKey: 1
   profileMode: 0
   tacticalHandoverSpeed: 5.2
   tacticalBrakeTargetSpeed: 3
@@ -1874,7 +1884,7 @@ MonoBehaviour:
   debugJumpHeld: 0
   debugAimWorldYawOverride: 0
   debugWorldYaw: 0
-  DebugWallExit: ""
+  DebugWallExit: 
 --- !u!114 &2846898848531164005
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1898,6 +1908,57 @@ MonoBehaviour:
   landingBlastImpact: 28
   dashScale: 2.1
   dashBackOffset: 0.35
+  distortionOpacity: 0.68
+  zoomStrength: 0.115
+--- !u!114 &7790267538060870719
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7416930152866410101}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3e999585163e5fd48afe409a4b4e4354, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RigCombat
+  holdThreshold: 0.2
+  chargeSeconds: 0.8
+  showHud: 1
+--- !u!114 &2843110690176595694
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7416930152866410101}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 99fe1b93770f94dd2b375f923a500d5a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RigKineticShield
+  baseParryWindow: 0.3
+  baseCounterDamage: 40
+  parryProjectileBonus: 1.25
+  coneHalfAngle: 70
+  deflectRadius: 2.6
+  shieldSeparation: 0.42
+--- !u!114 &8159170393633292762
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7416930152866410101}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7abfba31deb73f18284ed130fd405c62, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RigLockOn
+  acquireConeDegrees: 32
+  maxRange: 150
+  velocitySmoothing: 0.55
+  lostLineOfSightGrace: 0.6
 --- !u!1 &7546761417111145015
 GameObject:
   m_ObjectHideFlags: 0
