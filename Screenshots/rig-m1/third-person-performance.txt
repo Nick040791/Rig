@@ -1,0 +1,56 @@
+Third-person sprint and automatic fire in TestArena
+Unity 6000.6.12f1, Linux, Vulkan, GeForce GTX 1070, 1920 x 1080
+18 December 2026
+
+The only runtime difference between the runs was the facial animation
+change in TacticalCharacterAnimation.cs. Both used the same verification
+driver, CASTLE BRAVO rifle, camera, shadows, post-processing and trails.
+The first two samples in each run show warm-up variability. Compare the
+four 3P samples per run for steady-state performance.
+
+Each sample measures 108 wall-clock intervals after 42 lead-in frames.
+The editor simulates 60 steps per second of game time. Each interval
+includes a manual camera render. PASS checks movement speed and firing
+state. The timings are for comparing runs on the same machine.
+This test does not exercise Zone 1 streaming or the interactive editor.
+
+To repeat, set RIG_VERIFY_ONLY=3P and RIG_VERIFY_NO_STILLS=1 and run
+RigVerification.RunBatch in Unity batch mode with Vulkan on the same GPU.
+The driver writes Screenshots/rig-m1/verification.txt.
+
+Before  (23dbacd)
+[PASS] warmup sprint firing=False: shots=0 median=15.23ms p95=16.08ms max=20.28ms
+[PASS] warmup sprint firing=True: shots=18 median=34.05ms p95=49.26ms max=145.20ms
+[PASS] 1P sprint firing=False: shots=0 median=4.69ms p95=8.95ms max=64.11ms
+[PASS] 1P sprint firing=True: shots=18 median=4.82ms p95=5.71ms max=8.08ms
+[PASS] 3P sprint firing=False: shots=0 median=30.21ms p95=33.15ms max=95.99ms
+[PASS] 3P sprint firing=True: shots=18 median=34.20ms p95=49.15ms max=97.83ms
+[PASS] 3P sprint firing=False: shots=0 median=30.29ms p95=62.80ms max=79.68ms
+[PASS] 3P sprint firing=True: shots=18 median=34.34ms p95=49.28ms max=145.18ms
+[PASS] 1P sprint firing=False: shots=0 median=4.77ms p95=10.18ms max=64.90ms
+[PASS] 1P sprint firing=True: shots=18 median=4.72ms p95=6.78ms max=12.48ms
+
+After   (camera-based facial animation)
+[PASS] warmup sprint firing=False: shots=0 median=2.86ms p95=5.58ms max=250.62ms
+[PASS] warmup sprint firing=True: shots=18 median=3.83ms p95=4.98ms max=6.35ms
+[PASS] 1P sprint firing=False: shots=0 median=4.50ms p95=5.40ms max=10.90ms
+[PASS] 1P sprint firing=True: shots=18 median=4.82ms p95=5.73ms max=8.26ms
+[PASS] 3P sprint firing=False: shots=0 median=4.58ms p95=5.30ms max=6.90ms
+[PASS] 3P sprint firing=True: shots=18 median=4.58ms p95=6.08ms max=12.61ms
+[PASS] 3P sprint firing=False: shots=0 median=4.61ms p95=5.58ms max=7.43ms
+[PASS] 3P sprint firing=True: shots=18 median=4.62ms p95=5.98ms max=9.27ms
+[PASS] 1P sprint firing=False: shots=0 median=4.51ms p95=5.41ms max=9.65ms
+[PASS] 1P sprint firing=True: shots=18 median=4.79ms p95=5.93ms max=9.98ms
+
+Full play-mode verification with the change
+checks passed=88 failed=0  console errors=0 warnings=0
+[PASS] Sustained glide lights the backpack and leaves a translucent trail: light=0.58 trail=0.32
+[PASS] Glide sustains mild peripheral zoom: 0.02
+[PASS] Sprint uses light motion blur and peripheral zoom: blur=0.17 zoom=0.01
+[PASS] Rear camera sprint fire keeps the body visible without facial deformation: active blend shapes=0
+[PASS] Firing clears sprint trail and zoom and caps blur: blur=0.05 trail=0.00 zoom=0.00
+[PASS] Hip fire keeps sprint: shots=3 speed=18.50
+[PASS] Aimed fire keeps sprint: shots=3 speed=18.50
+[PASS] Taking damage briefly reverses peripheral zoom: -0.05
+[PASS] Damage zoom fades: 0.00
+The Unity Editor logged a SearchDatabase indexing exception before play mode in both versions.

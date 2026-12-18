@@ -109,6 +109,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
     int bsBlinkL = -1, bsBlinkR = -1, bsSquintL = -1, bsSquintR = -1;
     int bsBrowDownL = -1, bsBrowDownR = -1, bsBrowInnerUp = -1;
     int bsJawOpen = -1, bsFrownL = -1, bsFrownR = -1, bsPressL = -1, bsPressR = -1;
+    bool faceActive;
     float nextBlinkAt = 2.4f;
     float blinkTimer = -1f;
 
@@ -817,7 +818,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         {
             SanitizeClavicles(0.65f);
             ApplyDeathPose();
-            UpdateFacialBlendshapes();
+            UpdateFacialBlendshapes(mainCam);
             ots?.UpdateCameraPose();
             return;
         }
@@ -849,12 +850,39 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (combat != null && combat.IsArmed) SolveWeaponAndArms(firstPerson, mainCam);
 
         // 7. Drive AAA living 52-ARKit facial micro-expressions (blinks, ADS focus squint, recoil & hit wince)
-        UpdateFacialBlendshapes();
+        UpdateFacialBlendshapes(mainCam);
     }
 
-    void UpdateFacialBlendshapes()
+    void UpdateFacialBlendshapes(Camera view)
     {
         if (bodyMeshRenderer == null) return;
+
+        // The face and body share a skinned mesh. Each active facial shape can
+        // require a deformation pass over the body, even from behind the player.
+        if (view != null && head != null)
+        {
+            Vector3 toCamera = view.transform.position - head.position;
+            Vector3 forward = motor != null ? motor.transform.forward : transform.forward;
+            float range = faceActive ? 4.5f : 4f;
+            if (!bodyMeshRenderer.enabled || toCamera.sqrMagnitude > range * range ||
+                Vector3.Dot(forward, toCamera) < (faceActive ? -.2f : -.1f))
+            {
+                // Leaving the previous weights in place would keep those passes active.
+                if (faceActive)
+                {
+                    SetBS(bsBlinkL, 0); SetBS(bsBlinkR, 0);
+                    SetBS(bsSquintL, 0); SetBS(bsSquintR, 0);
+                    SetBS(bsBrowDownL, 0); SetBS(bsBrowDownR, 0);
+                    SetBS(bsBrowInnerUp, 0); SetBS(bsJawOpen, 0);
+                    SetBS(bsFrownL, 0); SetBS(bsFrownR, 0);
+                    SetBS(bsPressL, 0); SetBS(bsPressR, 0);
+                    faceActive = false;
+                    blinkTimer = -1f;
+                }
+                return;
+            }
+        }
+        faceActive = true;
         float dt = Mathf.Clamp(Time.deltaTime, 0.0005f, 0.05f);
 
         if (dead)

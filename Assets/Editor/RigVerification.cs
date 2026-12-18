@@ -264,6 +264,68 @@ public static class RigVerification
     static Vector3 RigPos(float z) { return new Vector3(100f, 0.05f, -30f + z); }
 
     // ---------------------------------------------------------------------------------------------------------------
+#if ENABLE_INPUT_SYSTEM
+    // Optional RIG_VERIFY_ONLY=3P. Compare the same sprint with and without automatic fire.
+    // Time wall-clock intervals because the simulation step is fixed for repeatability.
+    static IEnumerator MeasureViews()
+    {
+        const int samples = 108;
+        var frameMs = new double[samples];
+        var target = new RenderTexture(1920, 1080, 24);
+        var previousTarget = cam.targetTexture;
+        bool firstPerson = ots.firstPerson;
+        float step = Time.captureDeltaTime;
+        var mouse = InputSystem.AddDevice<Mouse>("RigPerfMouse");
+        var background = InputSystem.settings.backgroundBehavior;
+        var focus = InputSystem.settings.editorInputBehaviorInPlayMode;
+        try
+        {
+            cam.targetTexture = target;
+            Time.captureFramerate = 60;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            Log($"TestArena 1920x1080, {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, {samples} frames per sample");
+            // Warm the rendering pipelines and muzzle effects, then alternate the order.
+            foreach (string view in new[] { "warmup", "1P", "3P", "3P", "1P" })
+            foreach (bool firing in new[] { false, true })
+            {
+                ots.SetFirstPerson(view == "1P");
+                combat.Equip(0, true);
+                Place(RigPos(-3f));
+                Drive(1f, true, false);
+                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left, firing));
+                for (int i = 0; i < 42; ++i) { yield return null; cam.Render(); }
+                int shots = combat.ShotSequence;
+                for (int i = 0; i < samples; ++i)
+                {
+                    double start = Time.realtimeSinceStartupAsDouble;
+                    yield return null;
+                    cam.Render();
+                    frameMs[i] = 1000 * (Time.realtimeSinceStartupAsDouble - start);
+                }
+                Array.Sort(frameMs);
+                shots = combat.ShotSequence - shots;
+                Check($"{view} sprint firing={firing}", (firing ? shots > 0 : shots == 0) && rig.PlanarSpeed > .95f * rig.MaxSprintSpeed,
+                    $"shots={shots} median={frameMs[samples / 2]:F2}ms p95={frameMs[(int)(samples * .95)]:F2}ms max={frameMs[samples - 1]:F2}ms");
+                InputSystem.QueueStateEvent(mouse, new MouseState());
+                Drive(0f, false, false);
+                for (int i = 0; i < 32; ++i) yield return null;
+            }
+        }
+        finally
+        {
+            InputSystem.settings.backgroundBehavior = background;
+            InputSystem.settings.editorInputBehaviorInPlayMode = focus;
+            InputSystem.RemoveDevice(mouse);
+            Time.captureDeltaTime = step;
+            ots.SetFirstPerson(firstPerson);
+            cam.targetTexture = previousTarget;
+            target.Release();
+            UnityEngine.Object.Destroy(target);
+        }
+    }
+#endif
+
     static IEnumerator Run()
     {
         Log("Unity " + Application.unityVersion + "  fixedDeltaTime=" + Time.fixedDeltaTime.ToString("0.000000"));
@@ -315,6 +377,9 @@ public static class RigVerification
 
         string only = Environment.GetEnvironmentVariable("RIG_VERIFY_ONLY") ?? "";
         bool Want(string id) { return only.Length == 0 || only.Contains(id); }
+#if ENABLE_INPUT_SYSTEM
+        if (only == "3P") yield return MeasureViews();
+#endif
         if (Want("S1")) yield return S1_TopSpeedAndVault();
         if (Want("S2")) yield return S2_ChargedJump();
         if (Want("S3")) yield return S3_DashAndGlide();
@@ -773,6 +838,14 @@ public static class RigVerification
         int shots = combat.ShotSequence;
         press(true, true, false, false, true);
         yield return 0.22f;
+        var body = Array.Find(player.GetComponentsInChildren<SkinnedMeshRenderer>(true), r => r.name == "Nicholas_Mesh");
+        int activeShapes = 0;
+        if (body != null)
+            for (int i = 0; i < body.sharedMesh.blendShapeCount; ++i)
+                if (body.GetBlendShapeWeight(i) != 0f) ++activeShapes;
+        Check("Rear camera sprint fire keeps the body visible without facial deformation",
+            body != null && body.enabled && body.sharedMesh.blendShapeCount > 0 && activeShapes == 0,
+            "active blend shapes=" + activeShapes);
         Check("Firing clears sprint trail and zoom and caps blur",
             movementFx.MotionTrailStrength == 0f && movementFx.ZoomIntensity == 0f && cameraFx.CurrentMotionBlur <= .05f,
             "blur=" + F(cameraFx.CurrentMotionBlur) + " trail=" + F(movementFx.MotionTrailStrength) + " zoom=" + F(movementFx.ZoomIntensity));
