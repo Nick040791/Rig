@@ -22,7 +22,9 @@ using UnityEngine.InputSystem.LowLevel;
 public static class RigVerification
 {
     const string Flag = "RigVerify.Active";
-    const string OutDir = "Screenshots/rig-m1";
+    // For actual Game view captures run without -batchmode and set RIG_VERIFY_GAME_VIEW=1.
+    static readonly bool GameViewCapture = Environment.GetEnvironmentVariable("RIG_VERIFY_GAME_VIEW") == "1";
+    static readonly string OutDir = GameViewCapture ? "Screenshots/rig-m1-live" : "Screenshots/rig-m1";
     const float RealTimeout = 900f;
 
     static readonly Stack<IEnumerator> stack = new Stack<IEnumerator>();
@@ -48,6 +50,8 @@ public static class RigVerification
 
     public static void RunBatch()
     {
+        if (GameViewCapture && Application.isBatchMode)
+            throw new InvalidOperationException("Live captures require the interactive Editor Game view.");
         SessionState.SetBool(Flag, true);
         started = finished = false;
         EditorSceneManager.OpenScene("Assets/Scenes/TestArena.unity", OpenSceneMode.Single);
@@ -170,6 +174,12 @@ public static class RigVerification
         f?.SetValue(ots, yaw);
     }
 
+    static void SetLivePitch(float pitch)
+    {
+        if (!GameViewCapture) return;
+        typeof(OverShoulderCamera).GetField("pitch", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(ots, pitch);
+    }
+
     static void Drive(float moveY, bool sprint, bool jump)
     {
         rig.debugMove = new Vector2(0f, moveY);
@@ -197,6 +207,17 @@ public static class RigVerification
     static void Shot(string name, Camera c = null)
     {
         if (Environment.GetEnvironmentVariable("RIG_VERIFY_NO_STILLS") == "1") return;
+        if (GameViewCapture)
+        {
+            if (c != null && c != cam) return; // Omit alternate angles from the live evidence.
+            if (cam == null || !cam.enabled || cam.targetTexture != null)
+                throw new InvalidOperationException("Main camera must render directly to the Game view");
+            Directory.CreateDirectory(OutDir);
+            string path = Path.Combine(OutDir, name + ".png");
+            ScreenCapture.CaptureScreenshot(path);
+            Log("Game view " + path + " state=" + rig.State + " frame=" + Time.frameCount);
+            return;
+        }
         if (c == null) c = cam;
         if (c == null) return;
         Directory.CreateDirectory(OutDir);
@@ -269,6 +290,13 @@ public static class RigVerification
         Log("Unity " + Application.unityVersion + "  fixedDeltaTime=" + Time.fixedDeltaTime.ToString("0.000000"));
         Check("60 Hz fixed timestep", Mathf.Abs(Time.fixedDeltaTime - 1f / 60f) < 1e-5f, "Time.fixedDeltaTime=" + Time.fixedDeltaTime.ToString("0.000000"));
 
+        if (GameViewCapture)
+        {
+            var gameView = EditorWindow.GetWindow(typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView"));
+            gameView.maximized = true;
+            gameView.Focus();
+            Time.captureFramerate = 60;
+        }
         player = GameObject.Find("Player");
         rig = player != null ? player.GetComponent<RigLocomotion>() : null;
         motor = player != null ? player.GetComponent<PlayerMotor>() : null;
@@ -279,7 +307,7 @@ public static class RigVerification
         if (rig == null) yield break;
 #if ENABLE_INPUT_SYSTEM
         // Ignore physical mouse and controller motion from other windows in unattended runs.
-        if (Application.isBatchMode)
+        if (Application.isBatchMode || GameViewCapture)
         {
             foreach (var device in InputSystem.devices)
                 if (device.native && (device is Mouse || device is Keyboard || device is Gamepad))
@@ -319,11 +347,17 @@ public static class RigVerification
         if (Want("S2")) yield return S2_ChargedJump();
         if (Want("S3")) yield return S3_DashAndGlide();
         if (Want("S4")) yield return S4_PreLandingSnap();
-        if (Want("S5")) yield return S5_WallRun();
+        if (Want("S5"))
+        {
+            yield return S5_WallRun();
+            yield return SideWallRun();
+        }
         if (Want("S6")) yield return S6_WallClimb();
         if (Want("S7")) yield return S7_GlideGapAndHeavyLanding();
         if (Want("S8")) yield return S8_Handover();
         if (Want("S9")) yield return S9_Impacts();
+        if (Want("Falls")) yield return FallDamageProfiles();
+        if (GameViewCapture && Want("Ring")) yield return RingCapture();
 
         Log("VFX telemetry: launchShockwaves=" + RigTraversalVfx.LaunchShockwaves + " landingShockwaves=" + RigTraversalVfx.LandingShockwaves +
             " dashShockwaves=" + RigTraversalVfx.DashShockwaves + " skippedMissingPrefab=" + RigTraversalVfx.SkippedMissingPrefab +
@@ -416,6 +450,8 @@ public static class RigVerification
             Diag("S2 before place x" + F(mult));
             // Stand just short of a lane stripe so the refracted line is visible off the blue spawn pad.
             Place(RigPos(14.4f));
+            bool lookingDown = GameViewCapture && mult == 1f;
+            if (lookingDown) SetLivePitch(24f);
             yield return 0.8f;
             Diag("S2 after place x" + F(mult));
             float startY = player.transform.position.y;
@@ -459,6 +495,11 @@ public static class RigVerification
                 lowest = Mathf.Min(lowest, cam.WorldToViewportPoint(feet).y);
                 highest = Mathf.Max(highest, cam.WorldToViewportPoint(feet + Vector3.up * 2f).y);
                 if (!shotLaunch && Time.time - t1 > 0.06f && mult == 1f) { ExternalShotAt("shockwave_super_jump_launch", launchPos, new Vector3(5f, 2.7f, -4f), 1.9f, 60f); Shot("shockwave_super_jump_launch_followcam"); shotLaunch = true; }
+                if (lookingDown && Time.time - t1 > .18f)
+                {
+                    SetLivePitch(4f);
+                    lookingDown = false;
+                }
                 if (!shotApex && rig.VerticalVelocity < 0f && mult == 1f) { Shot("super_jump_apex"); shotApex = true; }
                 if (rig.VerticalVelocity < 0f) Drive(0f, false, false);
                 if (Time.time - t1 > 1f && rig.Grounded && rig.State != RigState.ChargedJump) break;
@@ -483,13 +524,29 @@ public static class RigVerification
             Check("Heavy landing detected", heavy, "impact " + F(impact) + " m/s");
             yield return 0.5f;
         }
+        SetLivePitch(4f);
         rig.SetMultipliers(RigMultipliers.Identity);
     }
 
     // ---- S3 ------------------------------------------------------------------------------------------------------
     static IEnumerator S3_DashAndGlide()
     {
-        Log("\n== S3 sprint -> charged jump -> glide <-> air dash x3 ==");
+        var previous = rig.multipliers;
+        Check("Default loadout has two air dashes", rig.AirDashesAllowed == 2, rig.AirDashesAllowed.ToString());
+        yield return DashSequence(2);
+        var upgraded = previous;
+        upgraded.extraAirDashCount = 1;
+        rig.SetMultipliers(upgraded);
+        yield return DashSequence(3);
+        upgraded.extraAirDashCount = 10;
+        rig.SetMultipliers(upgraded);
+        Check("Extra dash cannot stack past three", rig.AirDashesAllowed == 3, rig.AirDashesAllowed.ToString());
+        rig.SetMultipliers(previous);
+    }
+
+    static IEnumerator DashSequence(int expected)
+    {
+        Log("\n== S3 sprint -> charged jump -> glide <-> air dash x" + expected + " ==");
         Place(RigPos(0f));
         yield return 0.6f;
         float minSpeed = 999f;
@@ -519,7 +576,8 @@ public static class RigVerification
         Check("Glide starts at apex with RT held", rig.State == RigState.Glide, "state=" + rig.State);
         yield return 0.8f;
         Log("glide sink " + F(rig.VerticalVelocity) + " m/s (target " + F(-rig.tuning.glideSinkSpeed) + ")");
-        // four dash presses: 3 should fire (cap), the 4th is rejected. A press = jump held for one frame.
+        if (GameViewCapture && expected == 2) SetCameraYaw(45f);
+        // Four separate presses in one flight must exhaust either allowance.
         var stateAfterDash = new List<string>();
         for (int k = 0; k < 4; k++)
         {
@@ -527,7 +585,12 @@ public static class RigVerification
             Drive(1f, true, true);
             yield return null;
             Drive(1f, true, false);
-            if (k == 1 && !dashShot)
+            if (GameViewCapture && expected == 2 && k == 0)
+            {
+                yield return .065f;
+                Shot("air_dash_launch");
+            }
+            if (expected == 2 && k == 1 && !dashShot)
             {
                 yield return 0.075f;
                 var fx = player.GetComponent<TacticalCharacterFx>();
@@ -555,7 +618,7 @@ public static class RigVerification
         rig.AirDashed -= onDash;
         Log("dash events: " + string.Join(" | ", dashInfo));
         Log("state 0.36 s after each press: " + string.Join(",", stateAfterDash));
-        Check("Air dash count capped at 3 per jump", dashes == 3, "dashes=" + dashes + " (4 presses)");
+        Check("Air dash count capped at " + expected + " per jump", dashes == expected && rig.AirDashesAllowed == expected, "dashes=" + dashes + " (4 presses)");
         bool allReset = dashAfterVy.Count > 0; foreach (var v in dashAfterVy) if (v < -0.01f) allReset = false;
         Check("Each dash resets downward velocity", allReset, string.Join(",", dashAfterVy.ConvertAll(F)));
         Check("Glide resumes after dash (Glide <-> AirDash chain)", stateAfterDash.Count >= 3 && stateAfterDash[0] == "Glide" && stateAfterDash[1] == "Glide", string.Join(",", stateAfterDash));
@@ -598,6 +661,7 @@ public static class RigVerification
     {
         Log("\n== S5 sprint into tower face: wall run ==");
         Place(new Vector3(100f, 0.05f, 96f));
+        if (GameViewCapture) SetCameraYaw(52f);
         yield return 0.5f;
         var states = new List<string>();
         Action<RigState, RigState> onState = (a, b) => states.Add(a + ">" + b + "@" + F(Time.time));
@@ -626,11 +690,43 @@ public static class RigVerification
         yield return 1.0f;
     }
 
+    static IEnumerator SideWallRun()
+    {
+        var wall = GameObject.Find("Course_SideWall").GetComponent<Collider>().bounds;
+        Place(new Vector3(wall.min.x - .6f, .05f, wall.min.z - 14f));
+        yield return .4f;
+        Drive(1f, true, false);
+        yield return Until(() => player.transform.position.z > wall.min.z + 2f, 3f);
+        Drive(1f, true, true);
+        yield return .07f;
+        Drive(1f, true, false);
+        yield return Until(() => rig.State == RigState.WallRun, 1f);
+        if (GameViewCapture) SetCameraYaw(48f);
+        yield return .35f; // allow the run to settle along the wall
+        Vector3 from = player.transform.position;
+        bool along = true;
+        float until = Time.time + .7f;
+        Shot("side_wall_run");
+        while (Time.time < until)
+        {
+            along &= rig.State == RigState.WallRun && rig.WallNormal.x < -.95f && !rig.Grounded
+                && Mathf.Abs(player.transform.position.x - wall.min.x) < 1f;
+            yield return null;
+        }
+        Vector3 delta = player.transform.position - from;
+        Check("Horizontal wall run stays airborne along Course_SideWall", along && delta.z > 8f && Mathf.Abs(delta.y) < .5f,
+            "travel=" + F(delta.z) + " m rise=" + F(delta.y) + " m");
+        Drive(0f, false, false);
+        yield return Until(() => rig.Grounded, 3f);
+        yield return .4f;
+    }
+
     // ---- S6 ------------------------------------------------------------------------------------------------------
     static IEnumerator S6_WallClimb()
     {
         Log("\n== S6 jog into tower face: wall climb ==");
         Place(new Vector3(100f, 0.05f, 134f));
+        if (GameViewCapture) SetCameraYaw(52f);
         yield return 0.5f;
         var states = new List<string>();
         int exitLogs = 0;
@@ -663,6 +759,7 @@ public static class RigVerification
     {
         Log("\n== S7 glide across the gap, then free-fall heavy landing ==");
         Place(new Vector3(100f, 30.4f, 150f));
+        if (GameViewCapture) SetCameraYaw(47f);
         yield return 0.6f;
         Drive(1f, true, false);
         float t0 = Time.time; bool shot = false; var states = new List<string>();
@@ -940,6 +1037,31 @@ public static class RigVerification
         InputSystem.QueueStateEvent(kb, new KeyboardState(Key.Digit1));
         InputSystem.QueueStateEvent(mouse, new MouseState());
         yield return 0.4f;
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.C, Key.Q));
+        yield return .35f;
+        Check("Tactical crouch and held lean", motor.IsCrouching && motor.LeanAmount < -.5f, "lean=" + F(motor.LeanAmount));
+        InputSystem.QueueStateEvent(kb, new KeyboardState());
+        yield return .3f;
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.Space));
+        yield return .1f;
+        InputSystem.QueueStateEvent(kb, new KeyboardState());
+        yield return .4f;
+        Check("Jump stands up without launching", !motor.IsCrouching && motor.Grounded && !motor.OwnedByRig, rig.Owner.ToString());
+        Place(new Vector3(100f, .05f, 59f));
+        yield return .3f;
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.X));
+        yield return .25f;
+        press(false, false, false, true, false);
+        yield return .4f;
+        Check("Low cover and aim pop-up", motor.InCover && motor.Aiming && motor.CoverPeeking && motor.CoverPopUpBlend > .75f,
+            motor.CurrentCoverHeight + " pop=" + F(motor.CoverPopUpBlend));
+        press(false, false, true, false, false);
+        yield return .1f;
+        press(false, false, false, false, false);
+        yield return .25f;
+        Check("Jump leaves cover without launching", !motor.InCover && motor.Grounded && !motor.OwnedByRig, rig.Owner.ToString());
+        motor.SetCrouch(false);
+        yield return .4f;
         InputSystem.onAfterUpdate -= SelectTestDevices;
         InputSystem.RemoveDevice(kb);
         InputSystem.RemoveDevice(mouse);
@@ -948,6 +1070,59 @@ public static class RigVerification
         yield return 0.6f;
         rig.useDebugInput = true;
         Drive(0f, false, false);
+    }
+
+    // The open course has little detail to refract. Use the arena markings and
+    // fixtures as a reference behind the same pooled Mirza burst with a fixed view.
+    static IEnumerator RingCapture()
+    {
+        Place(new Vector3(0f, .05f, -14.8f));
+        Drive(0f, false, false);
+        yield return .8f;
+        // One isolated pulse at the same scale, opacity and speed as an air dash.
+        // The detailed arena background makes the refracted edges easier to see.
+        Shot("mirza_reference");
+        yield return .1f;
+        var center = cam.transform.position + cam.transform.forward * 5f + cam.transform.right * .8f;
+        var fx = player.GetComponent<RigTraversalVfx>();
+        Check("Mirza game camera burst", BallisticVfxPool.SpawnShockwave(ShockwaveVfxKind.MirzaBlastSecondary,
+            center, Quaternion.identity, fx.dashScale * 3.6f, fx.distortionOpacity, 2.4f), "secondary");
+        yield return .10f;
+        Shot("mirza_expanding");
+        yield return .10f;
+        Shot("mirza_peak");
+        yield return .6f;
+    }
+
+    static IEnumerator FallDamageProfiles()
+    {
+        var actor = player.GetComponent<Combatant>();
+        float health = actor.health, maxHealth = actor.maxHealth;
+        bool original = rig.tuning.negateFallDamage;
+        Check("Rig fall absorption defaults on", original, "setting=" + original);
+        Drive(0f, false, false);
+        foreach (var mode in new[] { LocomotionProfileMode.ForceRig, LocomotionProfileMode.ForceTactical, LocomotionProfileMode.ForceRig })
+        {
+            rig.profileMode = mode;
+            actor.maxHealth = actor.health = 1000f;
+            Place(new Vector3(118f, .05f, 20f));
+            yield return .5f;
+            bool tactical = mode == LocomotionProfileMode.ForceTactical;
+            bool protectedFall = !tactical && rig.tuning.negateFallDamage;
+            Place(new Vector3(118f, 8f, 20f));
+            yield return Until(() => !motor.Grounded, .6f);
+            bool correctOwner = motor.OwnedByRig != tactical && !motor.Grounded;
+            yield return Until(() => motor.Grounded, 3f);
+            yield return .15f;
+            float damage = actor.maxHealth - actor.health;
+            Check("Fall damage " + mode + " immunity=" + rig.tuning.negateFallDamage,
+                correctOwner && motor.Grounded && (protectedFall ? damage == 0 : damage > 0), "damage=" + F(damage));
+            if (tactical) rig.tuning.negateFallDamage = false;
+        }
+        rig.tuning.negateFallDamage = original;
+        rig.profileMode = LocomotionProfileMode.Auto;
+        actor.maxHealth = maxHealth;
+        actor.health = health;
     }
 
     static IEnumerator S9_Impacts()

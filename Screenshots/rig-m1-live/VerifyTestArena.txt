@@ -1,0 +1,17 @@
+SUMMARY: passed=14 failed=2
+[FAIL] VramAndInstancingHygiene: arenaTextures=21 (mipmapped=21, 14.60MB) procVfxTex=7 (5.84MB) assetStoreVfxTex=15 (10.27MB) dustVram=0.26MB totalTexVRAM=30.98MB materials=23 (gpuInstanced=23) renderers=786 tris=47592 verts=100912
+[PASS] LightingProbesAtmosphereSSAO: dirLights=1 (softShadows=Soft) highBay=12 boxReflProbes=3 lightProbeGroups=1 lightShaftQuads=18 gdurrellDust=True (small=True, big=True) ssaoActive=True
+[PASS] AssetStoreFloatingDust: gdurrellTextures=True urpShadersOk=True bigSheet5x5=True activeParticles=322/330 vram=0.26MB
+[PASS] PsxShaderKitUrpIntegration: psxLitMats=22/23 arenaShaderErrors=0 glassTransparentOk=True psxRenderGraphFeature=True psxVolumeActive=True psxShaderManager=True psxController=True
+[PASS] UrpPostProcessingAndMotionBlur: ACES=True Bloom=True MotionBlur(Cam+Obj)=True Vignette=True ColorAdj=True Grain=True Chroma=True camHDR+PP+MV=True
+[PASS] IndestructibleStructureAndCeiling: checked=9/9 noDestr=9 colliders=9 indestrFlag=9 blocked=9 vfxEmitted=135
+[FAIL] CharacterFxWeaponAndLocomotion: skinnedMV=False mvRenderers=6 dynVol=True muzzleFlashes=4 tracers=4 shells=4 footDust=3 dmgPulse=0.76
+[PASS] LightMaterialPenetration: 5/5 passed: Plywood(pen=1,dmg=74.0/100,vfx=7), WoodCrate(pen=1,dmg=74.0/100,vfx=7), Drywall(pen=1,dmg=82.0/100,vfx=7), Glass(pen=1,dmg=90.0/100,vfx=9), SheetMetal(pen=1,dmg=60.0/100,vfx=9)
+[PASS] ThickMaterialBlocking: 3/3 passed: ConcreteJersey(pen=0,stopped=True,backDmg=0.0), Cinderblock(pen=0,stopped=True,backDmg=0.0), Sandbag(pen=0,stopped=True,backDmg=0.0)
+[PASS] VariedDestructionModes: 8/8 archetypes, 6/6 distinct debris meshes, fuelBlasts=3: Wood(shape=WoodPlank,frags=9,bounce=0.28,vfx=2), FuelDrum(shape=MetalPanel,frags=16,bounce=0.55,vfx=29), SheetMetal(shape=MetalPanel,frags=34,bounce=0.52,vfx=3), Concrete(shape=ConcreteChunk,frags=10,bounce=0.10,vfx=2), Masonry(shape=ConcreteChunk,frags=11,bounce=0.09,vfx=2), Sandbag(shape=SandClump,frags=5,bounce=0.02,vfx=2), Drywall(shape=DrywallSlab,frags=8,bounce=0.07,vfx=2), Glass(shape=GlassShard,frags=10,bounce=0.32,vfx=3)
+[PASS] SupportGraphCollapse: baseBlocksDestroyed=4 upperCrateDetached=True
+[PASS] AssetStoreImpactVfxPool: wired7=True poolSlots=48/48 shaders=28/28 (errors=0:all_urp_ok) spawned=105 recycles=70 cats[C=56,W=11,M=26,G=6,D=3,S=2,H=1]
+[PASS] AssetStoreShockwaveVfxPool: wired5=True poolSlots=24/24 urpOpaque=True urpDepth=True spawned=75 recycles=51 kinds[M3=7,M2=7,M1=34,VF=7,VC=20]
+[PASS] AssetStoreHqExplosionsPool: wired2=True poolSlots=6/6 spawned=7 recycles=1 shaderErrors=0
+[PASS] DebrisAndDecalHardCaps: debrisActive=96 peak=96/96 decalsActive=45/64 totalDecals=103 totalDebris=782 totalVfx=442
+[PASS] DebrisCleanupDespawn: beforeWait=96 after5.5s=61 (cleaned 35 fragments)
