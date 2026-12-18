@@ -15,8 +15,10 @@ using UnityEngine.InputSystem;
 ///   never both. Tactical is for cover, crouching and the explicit stealth stance. Fire and aim are independent.
 ///   Jump, air dash, glide and wall run always work: an ability input while Tactical hands velocity to the Rig for the
 ///   duration of the manoeuvre and hands it back after landing if the tactical intent still holds.
-/// * Tuning lives in RigLocomotionTuning + RigMultipliers so the Milestone 2 MSPRigUpgradeProfile only has to call
-///   SetMultipliers().
+/// * Tuning lives in RigLocomotionTuning + RigMultipliers. The MSPRigUpgradeProfile (Upgrades) pushes its multipliers
+///   through SetMultipliers(); with every blueprint locked they are the identity and Milestone 1 plays unchanged.
+/// * Milestone 2: RecoilFlip is the one deliberate exception to velocity preservation (spec 2.2, a heavy launcher fired
+///   airborne cancels forward momentum and forces a landing). RigCombat can also lock movement in place (shield, strip).
 ///
 /// Controls (gamepad / keyboard): sprint, wall-run, glide = RT / Left Shift; jump + charge, air dash = A / Space;
 /// H or R3 (not aiming) toggles a tactical-pace stance. Aim (LT / RMB), cover, crouch, lean stay with PlayerMotor.
@@ -26,6 +28,12 @@ public class RigLocomotion : MonoBehaviour
 {
     public RigLocomotionTuning tuning = new RigLocomotionTuning();
     public RigMultipliers multipliers = RigMultipliers.Identity;
+
+    [Header("MSP Rig upgrades")]
+    [Tooltip("Optional override. When empty the runtime clone of Resources/MSPRigUpgradeProfile is used.")]
+    public MSPRigUpgradeProfile upgradeProfileOverride;
+    [Tooltip("Debug key that toggles every MSP Rig upgrade on / off.")]
+    public bool debugUpgradeKey = true;
 
     [Header("Profile")]
     public LocomotionProfileMode profileMode = LocomotionProfileMode.Auto;
@@ -72,6 +80,21 @@ public class RigLocomotion : MonoBehaviour
     public Vector3 WallNormal => wallNormal;
     public int LaunchCount { get; private set; }
     public string DebugWallExit = "";
+    public float RecoilFlipProgress => state == RigState.RecoilFlip
+        ? Mathf.Clamp01((Time.time - recoilStartTime) / Mathf.Max(0.05f, recoilFlipDuration)) : 0f;
+    public float RecoilFlipDuration => recoilFlipDuration;
+    float recoilFlipDuration = 0.6f;
+    public int RecoilFlips { get; private set; }
+    /// The live upgrade profile (a runtime clone of the asset, or the explicit override).
+    public MSPRigUpgradeProfile Upgrades
+    {
+        get
+        {
+            if (upgrades == null) BindUpgrades(UpgradeSource());
+            return upgrades;
+        }
+    }
+    MSPRigUpgradeProfile UpgradeSource() => upgradeProfileOverride != null ? upgradeProfileOverride : MSPRigUpgradeProfile.CreateRuntime();
     public bool FacingValid { get; private set; }
     public float DesiredYaw { get; private set; }
     public bool TacticalIntent { get; private set; }
@@ -90,11 +113,16 @@ public class RigLocomotion : MonoBehaviour
     /// (dashIndex 1-based, direction, snappedToSprint)
     public event Action<int, Vector3, bool> AirDashed;
     public event Action<float> AutoVaulted;
+    /// Raised when a heavy launcher fired in the air starts the recoil backflip.
+    public event Action RecoilFlipped;
 
     // ---- internals ---------------------------------------------------------------------------------------------
     CharacterController cc;
     PlayerMotor motor;
     PlayerCombat combat;
+    RigCombat combatHub;
+    MSPRigUpgradeProfile upgrades;
+    float recoilStartTime = -10f;
     Combatant combatant;
     TacticalCharacterAnimation characterAnim;
 
@@ -158,6 +186,31 @@ public class RigLocomotion : MonoBehaviour
         combatant = GetComponent<Combatant>();
         characterAnim = GetComponentInChildren<TacticalCharacterAnimation>(true);
         simPos = prevSimPos = transform.position;
+        // Milestone 2: the combat layer rides on the same player. Older scenes / prefabs without it still work.
+        combatHub = GetComponent<RigCombat>();
+        if (combatHub == null) combatHub = gameObject.AddComponent<RigCombat>();
+        BindUpgrades(UpgradeSource());
+    }
+
+    void BindUpgrades(MSPRigUpgradeProfile profile)
+    {
+        if (upgrades != null) upgrades.Changed -= PushUpgrades;
+        upgrades = profile;
+        if (upgrades != null)
+        {
+            upgrades.Changed += PushUpgrades;
+            PushUpgrades();
+        }
+    }
+
+    void PushUpgrades()
+    {
+        if (upgrades != null) SetMultipliers(upgrades.ToRigMultipliers());
+    }
+
+    void OnDestroy()
+    {
+        if (upgrades != null) upgrades.Changed -= PushUpgrades;
     }
 
     void OnEnable()
@@ -209,6 +262,11 @@ public class RigLocomotion : MonoBehaviour
         if (inputBlocked || Gamepad.current == null) padSprinting = false;
 #endif
         bool jumpPressed = false, jumpReleased = false;
+
+#if ENABLE_INPUT_SYSTEM
+        // Debug upgrade toggle works in every input mode (the verification harness drives movement with debug input).
+        if (debugUpgradeKey && Keyboard.current != null && Keyboard.current.f10Key.wasPressedThisFrame) ToggleAllUpgrades();
+#endif
 
         if (useDebugInput)
         {
@@ -269,6 +327,14 @@ public class RigLocomotion : MonoBehaviour
         jumpHeld = jump;
         if (jumpPressed) jumpPressLatch = true;
         if (jumpReleased) jumpReleaseLatch = true;
+    }
+
+    /// Debug key (F10): every MSP Rig upgrade on, or all off when they already are.
+    public bool ToggleAllUpgrades()
+    {
+        bool on = Upgrades.ToggleAll();
+        Debug.Log("[Rig] MSP Rig upgrades " + (on ? "ALL UNLOCKED" : "ALL LOCKED"));
+        return on;
     }
 
     // Fallback used when the RigCourseStart marker is missing (matches TestArenaBuilder.RigCourseStartPos).
@@ -346,6 +412,17 @@ public class RigLocomotion : MonoBehaviour
         }
 
         if (!alive) { moveInput = Vector2.zero; sprintHeld = false; jumpHeld = false; jumpPressLatch = false; }
+        if (combatHub != null && combatHub.MovementLocked)
+        {
+            // Kinetic shield / strip clamp: locked in place on the ground, input ignored (spec 2.1).
+            moveInput = Vector2.zero; sprintHeld = false; jumpHeld = false;
+            jumpPressLatch = false; jumpReleaseLatch = false; charging = false;
+            if (grounded && (state == RigState.Jog || state == RigState.Sprint))
+            {
+                vel.x = 0f; vel.z = 0f;
+                if (state != RigState.Jog) SetState(RigState.Jog);
+            }
+        }
 
         Vector3 prev = transform.position;
         Simulate(dt);
@@ -477,6 +554,9 @@ public class RigLocomotion : MonoBehaviour
             case RigState.WallClimb:
                 StepWallClimb(dt, wishDir, wishMag, jumpPress);
                 break;
+            case RigState.RecoilFlip:
+                StepRecoilFlip(dt);
+                break;
         }
 
         wasGrounded = grounded;
@@ -497,7 +577,8 @@ public class RigLocomotion : MonoBehaviour
 
     static bool IsAirborneState(RigState s)
     {
-        return s == RigState.Fall || s == RigState.Glide || s == RigState.AirDash || s == RigState.ChargedJump || s == RigState.AutoVault;
+        return s == RigState.Fall || s == RigState.Glide || s == RigState.AirDash || s == RigState.ChargedJump || s == RigState.AutoVault
+            || s == RigState.RecoilFlip;
     }
 
     Vector3 WishWorld(out float mag)
@@ -791,6 +872,39 @@ public class RigLocomotion : MonoBehaviour
             if (sprintHeld && vel.y <= tuning.glideEntryVerticalSpeed) SetState(RigState.Glide);
             else SetState(RigState.Fall);
         }
+    }
+
+    // ---- recoil backflip (spec 2.2) --------------------------------------------------------------------------------
+    /// Heavy launcher fired while airborne: forward momentum is cancelled (velocity becomes a small drift opposite the
+    /// aim), upward speed is capped and gravity is boosted so the character is forced to land. Air dash, glide and
+    /// wall contact are locked out until touchdown. Returns false when it does not apply.
+    public bool TryRecoilBackflip(Vector3 aimDirection)
+    {
+        if (cc == null || !cc.enabled || owner != LocomotionProfile.Rig) return false;
+        if (grounded || state == RigState.RecoilFlip || state == RigState.WallRun || state == RigState.WallClimb) return false;
+        float height = HeightAboveGround();
+        if (height < tuning.recoilMinHeight) return false;
+        float fall = Mathf.Sqrt(2f * Mathf.Min(height, 60f) / Mathf.Max(1f, -tuning.gravity * tuning.recoilGravityScale));
+        recoilFlipDuration = Mathf.Clamp(fall, tuning.recoilFlipDurationRange.x, tuning.recoilFlipDurationRange.y);
+        Vector3 flat = Vector3.ProjectOnPlane(aimDirection, Vector3.up);
+        if (flat.sqrMagnitude < 0.01f) flat = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        flat.Normalize();
+        Vector3 back = -flat * tuning.recoilBackSpeed;
+        vel = new Vector3(back.x, Mathf.Min(vel.y, tuning.recoilMaxUpSpeed), back.z);
+        charging = false;
+        dashTimer = 0f;
+        recoilStartTime = Time.time;
+        RecoilFlips++;
+        SetState(RigState.RecoilFlip);
+        RecoilFlipped?.Invoke();
+        return true;
+    }
+
+    void StepRecoilFlip(float dt)
+    {
+        if (grounded) return;   // OnTouchDown on the next tick ends the state
+        vel.y = Mathf.Max(tuning.terminalFallSpeed, vel.y + tuning.gravity * tuning.recoilGravityScale * dt);
+        MoveCharacter(vel * dt);
     }
 
     // ---- vault ----------------------------------------------------------------------------------------------------

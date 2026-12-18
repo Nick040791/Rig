@@ -31,12 +31,14 @@ public enum RigState
     WallClimb = 5,
     Glide = 6,
     AirDash = 7,
-    Fall = 8
+    Fall = 8,
+    /// Heavy launcher fired in the air: cancels forward momentum and forces a landing (spec 2.2). Ends on touchdown.
+    RecoilFlip = 9
 }
 
 /// MSP Rig workbench multipliers (spec 1.2). Every field is neutral at its default so Milestone 1 plays
-/// at base values; the Milestone 2 MSPRigUpgradeProfile ScriptableObject only has to produce one of these
-/// and hand it to RigLocomotion.SetMultipliers().
+/// at base values; MSPRigUpgradeProfile.ToRigMultipliers() produces one of these and RigLocomotion applies it
+/// through SetMultipliers().
 ///   God Speed  -> topSpeed 1.5     Cheetah     -> acceleration 4     Jumpy        -> jump 1.25
 ///   Dashing    -> airDashDistance 1.25   Extra Dashing -> extraAirDashCount 1   Jet Propulsion -> glideDistance 1.25
 [Serializable]
@@ -59,6 +61,9 @@ public struct RigMultipliers
     {
         topSpeed = 1f, acceleration = 1f, jump = 1f, airDashDistance = 1f, extraAirDashCount = 0, glideDistance = 1f
     };
+
+    public static RigMultipliers From(MSPRigUpgradeProfile profile)
+        => profile != null ? profile.ToRigMultipliers() : Identity;
 
     /// Unity zero-initialises structs on new components; treat <=0 as "not set" so a fresh component never freezes the player.
     public RigMultipliers Sanitized()
@@ -152,6 +157,18 @@ public class RigLocomotionTuning
     public float wallJumpSpeed = 11f;
     public float wallClimbSpeed = 4.2f;
     public float wallClimbSideSpeed = 2.4f;
+
+    [Header("Recoil Backflip (heavy launcher fired airborne)")]
+    [Tooltip("Horizontal speed after the recoil, directed backwards from the aim (m/s). Forward momentum is cancelled.")]
+    public float recoilBackSpeed = 3.2f;
+    [Tooltip("Upward speed ceiling at the moment of recoil (m/s): the flip never extends the jump.")]
+    public float recoilMaxUpSpeed = 2.0f;
+    [Tooltip("Gravity multiplier while recoiling so the character is forced to land.")]
+    public float recoilGravityScale = 2.0f;
+    [Tooltip("Visual flip duration is the predicted fall time, clamped to this range (s).")]
+    public Vector2 recoilFlipDurationRange = new Vector2(0.35f, 0.9f);
+    [Tooltip("Minimum height above ground for a recoil backflip (m).")]
+    public float recoilMinHeight = 0.6f;
 
     [Header("Landing")]
     // The suit absorbs falls on Rig-owned landings only. Tactical falls use normal damage.

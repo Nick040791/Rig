@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 652d9438140cbbbc7a822557e723f459, type: 3}
+  m_Name: MSPRigUpgradeProfile
+  m_EditorClassIdentifier: Assembly-CSharp::MSPRigUpgradeProfile
+  highOutputLegServos: 0
+  capacitorLaunchBoosters: 0
+  hydraulicLaunchPistons: 0
+  vectorThrusterNozzles: 0
+  auxiliaryThrusterCell: 0
+  deployableAeroFoilWings: 0
+  predictiveThreatLidar: 0
+  kineticRiotBuckler: 0
+  pneumaticBreachClamps: 0
+  modularRigFirmware: 0
+  topSpeedUnlocked: 1.5
+  accelerationUnlocked: 4
+  jumpDistanceUnlocked: 1.25
+  airDashDistanceUnlocked: 1.25
+  extraAirDashUnlocked: 1
+  glideDistanceUnlocked: 1.25
+  dodgeWindowUnlocked: 1.25
+  blockWindowUnlocked: 1.5
+  blockCounterDamageUnlocked: 1.25
+  hijackStripSpeedUnlocked: 1.75
+  combatForceUnlocked: 1.1
