@@ -12,6 +12,8 @@ public enum CoverHeight { None = 0, Low = 1, High = 2 }
 [RequireComponent(typeof(CharacterController))]
 public class PlayerMotor : MonoBehaviour
 {
+    readonly PhysicsHitBuffer casts = new();
+
     [Header("Speed (m/s)")]
     public float walkSpeed = 2.35f;
     public float sprintSpeed = 4.45f;
@@ -847,7 +849,7 @@ public class PlayerMotor : MonoBehaviour
     {
         result = default;
         Vector3 lowOrigin = baseOrigin + Vector3.up * 0.52f - castDir * 0.12f;
-        var lowHits = Physics.SphereCastAll(lowOrigin, 0.14f, castDir, maxDist + 0.12f, ~0, QueryTriggerInteraction.Ignore);
+        var lowHits = casts.Sphere(lowOrigin, 0.14f, castDir, maxDist + 0.12f, ~0);
         RaycastHit bestLow = default;
         float bestDist = float.MaxValue;
         bool foundLow = false;
@@ -873,7 +875,7 @@ public class PlayerMotor : MonoBehaviour
 
         // Check high cover at chest/shoulder height (y = 1.48m)
         Vector3 highOrigin = baseOrigin + Vector3.up * 1.48f - castDir * 0.12f;
-        var highHits = Physics.RaycastAll(highOrigin, -wallNormal, bestDist + 0.40f, ~0, QueryTriggerInteraction.Ignore);
+        var highHits = casts.Ray(highOrigin, -wallNormal, bestDist + 0.40f, ~0);
         bool hasHigh = false;
         foreach (var hh in highHits)
         {
@@ -901,7 +903,7 @@ public class PlayerMotor : MonoBehaviour
         float rad = cc != null ? Mathf.Max(0.12f, cc.radius * 0.82f) : 0.22f;
         Vector3 origin = transform.position + Vector3.up * 0.65f;
         float castDist = Mathf.Max(0.2f, standingHeight - 0.65f - rad + 0.04f);
-        var hits = Physics.SphereCastAll(origin, rad, Vector3.up, castDist, ~0, QueryTriggerInteraction.Ignore);
+        var hits = casts.Sphere(origin, rad, Vector3.up, castDist, ~0);
         foreach (var h in hits)
         {
             if (h.collider == null || h.collider.transform.IsChildOf(transform)) continue;
@@ -917,10 +919,11 @@ public class PlayerMotor : MonoBehaviour
         float allowed = 1f;
         float hChest = Mathf.Lerp(1.15f, 0.78f, CrouchBlend);
         float hHead = Mathf.Lerp(1.55f, 1.06f, CrouchBlend);
-        foreach (float h in new[] { hChest, hHead })
+        for (int i = 0; i < 2; i++)
         {
+            float h = i == 0 ? hChest : hHead;
             Vector3 origin = transform.position + Vector3.up * h;
-            var hits = Physics.SphereCastAll(origin, 0.14f, dir, maxLeanCheckDistance, ~0, QueryTriggerInteraction.Ignore);
+            var hits = casts.Sphere(origin, 0.14f, dir, maxLeanCheckDistance, ~0);
             float nearest = maxLeanCheckDistance;
             foreach (var hit in hits)
             {
@@ -939,7 +942,7 @@ public class PlayerMotor : MonoBehaviour
         Quaternion aimYaw = Quaternion.Euler(0f, AimYaw, 0f);
         float checkH = Mathf.Lerp(1.42f, 0.96f, CrouchBlend);
         Vector3 origin = transform.position + Vector3.up * checkH + aimYaw * Vector3.right * (LeanAmount * 0.20f);
-        var hits = Physics.SphereCastAll(origin, 0.10f, forward, 0.55f, ~0, QueryTriggerInteraction.Ignore);
+        var hits = casts.Sphere(origin, 0.10f, forward, 0.55f, ~0);
         float nearest = 0.55f;
         foreach (var h in hits)
         {

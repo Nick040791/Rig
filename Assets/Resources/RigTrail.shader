@@ -18,6 +18,8 @@ Shader "Rig/Body Motion Trail"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _Travel; // world-space displacement over the exposure, opacity
+                float4 _DashHead; // head position and dash-only blur strength
+                float3 _DashFeet;
             CBUFFER_END
 
             struct Varyings
@@ -26,6 +28,8 @@ Shader "Rig/Body Motion Trail"
                 float3 center : TEXCOORD0;
                 float3 travel : TEXCOORD1;
                 float2 slope : TEXCOORD2;
+                float3 feet : TEXCOORD3;
+                float3 axis : TEXCOORD4;
             };
 
             Varyings Vert(float3 vertex : POSITION)
@@ -44,7 +48,33 @@ Shader "Rig/Body Motion Trail"
                 output.positionCS = mul(UNITY_MATRIX_P, float4(output.slope, -1, 1));
                 output.center = center;
                 output.travel = travel;
+                output.feet = TransformWorldToView(_DashFeet);
+                output.axis = TransformWorldToView(_DashHead.xyz) - output.feet;
                 return output;
+            }
+
+            // A short exposure on the moving body, separate from the much longer
+            // trail behind it. Reject taps across depth edges to keep the sky
+            // and foreground cover out of the silhouette.
+            half4 DashExposure(float2 uv, float2 motion, float2 radialFallback, float z, float mask)
+            {
+                float2 pixels = motion * _ScaledScreenParams.xy;
+                float pxLen = length(pixels);
+                float2 fallbackPx = radialFallback * _ScaledScreenParams.xy;
+                float2 dirPx = pxLen > 2.0 ? (pixels / pxLen) : normalize(fallbackPx + float2(0.0, 1e-4));
+                float pxSpan = lerp(0.0085 * _ScaledScreenParams.y, max(pxLen * 0.22, 0.0075 * _ScaledScreenParams.y), saturate(pxLen / 18.0));
+                float radius = min(pxSpan, 0.0125 * _ScaledScreenParams.y);
+                float2 stepUV = (dirPx * (radius / 3.0)) / _ScaledScreenParams.xy;
+                half4 sum = 0;
+                [unroll]
+                for (int i = -3; i <= 3; ++i)
+                {
+                    float2 sampleUV = uv + stepUV * i;
+                    float depth = LinearEyeDepth(SampleSceneDepth(sampleUV), _ZBufferParams);
+                    half weight = (1.0 - abs(i) * 0.16) * (1.0 - smoothstep(0.10, 0.35, abs(depth - z)));
+                    sum += half4(SampleSceneColor(sampleUV), 1) * weight;
+                }
+                return half4(sum.rgb / max(sum.a, 0.001), saturate(mask * _DashHead.w));
             }
 
             half4 Frag(Varyings input) : SV_Target
@@ -56,14 +86,26 @@ Shader "Rig/Body Motion Trail"
                 if (depth < 1.6 || _CameraOpaqueTexture_TexelSize.z <= 1.0) discard;
                 float2 uv = GetNormalizedScreenSpaceUV(input.positionCS);
                 float visibleDepth = LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams);
-                if (visibleDepth < depth + 0.12) discard;
+                if (_DashHead.w <= 0 && visibleDepth < depth + 0.12) discard;
                 float2 delta = input.travel.xy + input.slope * input.travel.z;
                 float2 proj = float2(UNITY_MATRIX_P._m00, UNITY_MATRIX_P._m11 * _ProjectionParams.x);
                 float2 uvStep = 0.5 * proj * delta / depth;
+                if (_DashHead.w > 0 && abs(visibleDepth - depth) < 1.35)
+                {
+                    float3 surface = float3(input.slope, -1) * visibleDepth - input.feet;
+                    float along = saturate(dot(surface, input.axis) / max(0.001, dot(input.axis, input.axis)));
+                    float distanceToBody = length(surface - along * input.axis);
+                    if (distanceToBody < 0.62)
+                    {
+                        float2 radialFallback = 0.5 * proj * (input.slope - input.center.xy / depth + input.axis.xy * 0.15 / depth);
+                        return DashExposure(uv, uvStep, radialFallback, visibleDepth, 1.0 - smoothstep(0.38, 0.62, distanceToBody));
+                    }
+                }
+                if (visibleDepth < depth + 0.12) discard;
                 float2 start = input.slope * depth - input.center.xy;
                 float jitter = InterleavedGradientNoise(input.positionCS.xy, 0);
                 half4 sum = 0;
-                const int taps = 14;
+                const int taps = 8;
                 [unroll]
                 for (int i = 0; i < taps; i++)
                 {

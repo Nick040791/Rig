@@ -10,6 +10,8 @@ using UnityEngine;
 [DefaultExecutionOrder(10)]
 public class TacticalCharacterAnimation : MonoBehaviour
 {
+    readonly PhysicsHitBuffer casts = new();
+
     public static readonly Quaternion HandMountFix = Quaternion.LookRotation(Vector3.up, Vector3.right);
     public static readonly Quaternion LeftHandFromCanonical = Quaternion.LookRotation(Vector3.left, Vector3.forward);
 
@@ -58,6 +60,8 @@ public class TacticalCharacterAnimation : MonoBehaviour
     public float accelerationLean = 0.42f;
     public float accelerationHipShift = 0.0025f;
     public float turnBankStrength = 0.018f;
+    [Tooltip("Third-person weight transfer, banking and counter-rotation during Rig movement.")]
+    [Range(0f, 1.5f)] public float traversalResponse = 1f;
     public float weaponSwitchTime = 0.25f;
     public float weaponSwitchDip = 0.18f;
     [Range(0f, 1f)] public float footIkWeight = 0.85f;
@@ -107,6 +111,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
     int bsBlinkL = -1, bsBlinkR = -1, bsSquintL = -1, bsSquintR = -1;
     int bsBrowDownL = -1, bsBrowDownR = -1, bsBrowInnerUp = -1;
     int bsJawOpen = -1, bsFrownL = -1, bsFrownR = -1, bsPressL = -1, bsPressR = -1;
+    bool faceActive;
     float nextBlinkAt = 2.4f;
     float blinkTimer = -1f;
 
@@ -134,6 +139,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
     float smoothYawLag;
     float smoothWalkBlend;
     float smoothPelvisCorr;
+    float smoothTravelFace;
 
     // Landing compression second-order spring
     float landDisp, landVel;
@@ -568,6 +574,10 @@ public class TacticalCharacterAnimation : MonoBehaviour
         hitFlinch = hitFlinchVel = 0f;
         landDisp = landVel = 0f;
         deathImpulse = 0f;
+        smoothTravelFace = 0f;
+        firingPose = chargePose = launchPose = dashPose = glidePose = vaultPose = sprintPose = fallPose = 0f;
+        landingImpulse = landingCompression = strideTwist = 0f;
+        bodyLean = leanVelocity = Vector2.zero;
         if (neck != null) neck.localScale = Vector3.one;
         if (head != null) head.localScale = Vector3.one;
         if (anim == null) return;
@@ -599,7 +609,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (!dead && anim != null && HasParam("Land")) anim.SetTrigger("Land");
         float norm = Mathf.Clamp01((impactSpeed - 3.0f) / 7.5f);
         if (motor != null && motor.OwnedByRig)
-            landingCompression = Mathf.InverseLerp(9f, 42f, impactSpeed);
+            landingImpulse = Mathf.Max(landingImpulse, Mathf.InverseLerp(6f, 42f, impactSpeed));
         landVel -= Mathf.Lerp(0.55f, 1.45f, norm);
         if (footsteps == null) footsteps = GetComponent<FootstepReceiver>();
         footsteps?.TriggerLand(Mathf.Lerp(0.38f, 0.72f, norm));
@@ -830,7 +840,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         {
             SanitizeClavicles(0.65f);
             ApplyDeathPose();
-            UpdateFacialBlendshapes();
+            UpdateFacialBlendshapes(mainCam);
             ots?.UpdateCameraPose();
             return;
         }
@@ -838,7 +848,12 @@ public class TacticalCharacterAnimation : MonoBehaviour
         // 1. Upper-body torso twist, vertical look pitch, lean bend, banking, landing & hit impulses
         ApplyUpperBodyKinematics();
         if (!firstPerson && motor != null && motor.OwnedByRig) ApplyTraversalPose();
-        else firingPose = chargePose = launchPose = dashPose = glidePose = vaultPose = landingCompression = sprintPose = 0f;
+        else
+        {
+            firingPose = chargePose = launchPose = dashPose = glidePose = vaultPose = sprintPose = fallPose = 0f;
+            landingImpulse = landingCompression = strideTwist = 0f;
+            bodyLean = leanVelocity = Vector2.zero;
+        }
 
         // 2. Always sanitize any extreme clip shoulder rotations (even during reload/hit/bot idle!)
         SanitizeClavicles(1f);
@@ -863,12 +878,39 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (combat != null && combat.IsArmed) SolveWeaponAndArms(firstPerson, mainCam);
 
         // 7. Drive AAA living 52-ARKit facial micro-expressions (blinks, ADS focus squint, recoil & hit wince)
-        UpdateFacialBlendshapes();
+        UpdateFacialBlendshapes(mainCam);
     }
 
-    void UpdateFacialBlendshapes()
+    void UpdateFacialBlendshapes(Camera view)
     {
         if (bodyMeshRenderer == null) return;
+
+        // The face and body share a skinned mesh. Each active facial shape can
+        // require a deformation pass over the body, even from behind the player.
+        if (view != null && head != null)
+        {
+            Vector3 toCamera = view.transform.position - head.position;
+            Vector3 forward = motor != null ? motor.transform.forward : transform.forward;
+            float range = faceActive ? 4.5f : 4f;
+            if (!bodyMeshRenderer.enabled || toCamera.sqrMagnitude > range * range ||
+                Vector3.Dot(forward, toCamera) < (faceActive ? -.2f : -.1f))
+            {
+                // Leaving the previous weights in place would keep those passes active.
+                if (faceActive)
+                {
+                    SetBS(bsBlinkL, 0); SetBS(bsBlinkR, 0);
+                    SetBS(bsSquintL, 0); SetBS(bsSquintR, 0);
+                    SetBS(bsBrowDownL, 0); SetBS(bsBrowDownR, 0);
+                    SetBS(bsBrowInnerUp, 0); SetBS(bsJawOpen, 0);
+                    SetBS(bsFrownL, 0); SetBS(bsFrownR, 0);
+                    SetBS(bsPressL, 0); SetBS(bsPressR, 0);
+                    faceActive = false;
+                    blinkTimer = -1f;
+                }
+                return;
+            }
+        }
+        faceActive = true;
         float dt = Mathf.Clamp(Time.deltaTime, 0.0005f, 0.05f);
 
         if (dead)
@@ -967,15 +1009,25 @@ public class TacticalCharacterAnimation : MonoBehaviour
         bool aimRunning = aim > 0.5f && planarSpeed > aimRunStabilizeSpeed;
         float aimRunDamp = aimRunning ? aimRunStability : 0f;
 
+        bool firstPerson = ots != null && ots.firstPerson;
+        bool rigFree = !firstPerson && !inCoverTucked && motor != null && motor.OwnedByRig && rigLoc != null;
+        float rigAimHold = rigFree ? Mathf.Clamp01(Mathf.Max(aim, rigLoc.WeaponRaised ? 1f : 0f)) : 1f;
+        float wantTravelFace = rigFree && rigLoc.FacingValid && !rigLoc.WeaponRaised && aim < 0.05f ? 1f : 0f;
+        smoothTravelFace = Mathf.Lerp(smoothTravelFace, wantTravelFace, 1f - Mathf.Exp(-(wantTravelFace > smoothTravelFace ? 14f : 24f) * dt));
+        float freeBlend = rigFree ? (1f - rigAimHold) : 0f;
+
         float bodyWeight = Mathf.Lerp(0.40f, 1.0f, ikWeight) * (1f - coverTuckBlend * 0.72f);
         float pitchWeight = bodyWeight * Mathf.Lerp(0.82f, 1.0f, aim) * (1f - sprintBlend * 0.60f) * (1f - aimRunDamp);
         float motionWeight = (1f - sprintBlend * 0.45f) * Mathf.Lerp(1f, 0.55f, aim) * (1f - aimRunDamp);
 
-        float accelPitch = motor != null ? Mathf.Clamp(motor.LocalAcceleration.z * accelerationLean, -4.5f, 4.5f) * motionWeight : 0f;
-        float accelRoll = motor != null ? Mathf.Clamp(-motor.LocalAcceleration.x * accelerationLean * 0.35f, -2.2f, 2.2f) * motionWeight : 0f;
+        // Give third-person tactical movement visible acceleration & turn inertia when not aiming,
+        // while keeping ADS and first-person rock steady.
+        float tacFluid = (!firstPerson && !rigFree) ? Mathf.Lerp(1.55f, 1f, aim) : 1f;
+        float accelPitch = motor != null ? Mathf.Clamp(motor.LocalAcceleration.z * accelerationLean * tacFluid, -6.5f, 6.5f) * motionWeight : 0f;
+        float accelRoll = motor != null ? Mathf.Clamp(-motor.LocalAcceleration.x * accelerationLean * 0.42f * tacFluid, -4.5f, 4.5f) * motionWeight : 0f;
 
         float wantTurnBank = (motor != null && motor.PlanarSpeed > 0.6f)
-            ? Mathf.Clamp(-motor.RootTurnSpeed * motor.PlanarSpeed * turnBankStrength * 0.55f, -2.8f, 2.8f)
+            ? Mathf.Clamp(-motor.RootTurnSpeed * motor.PlanarSpeed * turnBankStrength * 0.65f * tacFluid, -5.2f, 5.2f)
             : 0f;
         smoothTurnBank = Mathf.Lerp(smoothTurnBank, wantTurnBank, 1f - Mathf.Exp(-10f * dt));
 
@@ -989,8 +1041,9 @@ public class TacticalCharacterAnimation : MonoBehaviour
         float hitRoll = -localHit.x * 5.0f * flinch * zoneBodyScale;
 
         // Absorb pelvis deadband smoothly across Spine/Chest/UpperChest (using calibrated rest hips forward axis!)
-        float yawLead = Mathf.Clamp(Mathf.DeltaAngle(root.eulerAngles.y, targetYaw), -48f, 48f) * bodyWeight;
-        float stabilizeWeight = Mathf.Max(aim, ots != null && ots.firstPerson ? 1f : hipFireStabilization) * hipTwistStabilization * (1f - coverTuckBlend);
+        // When moving freely in Rig mode, let the torso face the direction of travel instead of twisting back toward the camera.
+        float yawLead = Mathf.Clamp(Mathf.DeltaAngle(root.eulerAngles.y, targetYaw), -48f, 48f) * bodyWeight * (1f - smoothTravelFace);
+        float stabilizeWeight = Mathf.Max(aim, firstPerson ? 1f : hipFireStabilization) * hipTwistStabilization * (1f - coverTuckBlend) * Mathf.Lerp(1f, 0.22f, freeBlend);
         float wantPelvisCorr = 0f;
         if (hips != null && stabilizeWeight > 0.001f && motor != null)
         {
@@ -1072,8 +1125,8 @@ public class TacticalCharacterAnimation : MonoBehaviour
         float crouchForwardPitch = crouch * Mathf.Lerp(11f, 5f, aim);
 
         // Authentic tactical shooter bladed torso stance (left shoulder leads slightly forward, right shoulder pockets stock cleanly;
-        // opens up clear 3P weapon silhouette and natural CQB operator posture from every camera angle!)
-        float bladeYaw = Mathf.Lerp(14f, 19f, aim) * (1f - sprintBlend) * (1f - coverTuckBlend) * Mathf.Clamp01(ikWeight);
+        // relaxes during free Rig traversal so running and turning stay athletic instead of locked sideways!)
+        float bladeYaw = Mathf.Lerp(14f, 19f, aim) * (1f - sprintBlend) * (1f - coverTuckBlend) * (1f - freeBlend) * Mathf.Clamp01(ikWeight);
 
         // PASS 1: Apply smooth horizontal yaw stabilization + tactical blading first so the chest faces cleanly
         // before measuring residual lateral roll & pitch in the aim frame.
@@ -1084,12 +1137,11 @@ public class TacticalCharacterAnimation : MonoBehaviour
         // PASS 2: AAA Gyroscopic Spine Suspension (Roll Counter-Leveling + Athletic Pitch Envelope)
         // Because Layer 1 (UpperBody Override) locks Spine/Chest/UpperChest to a fixed hold relative to Hips,
         // pelvis roll & strafe/sprint clip tilt otherwise tip the entire upper body side-to-side like a rigid plank.
-        // Counter-leveling across Spine (45%), Chest (35%), UpperChest (20%) turns the waist into a fluid shock absorber
-        // while keeping the pelvis rocking naturally underneath!
+        // Relax during free Rig traversal so natural stride sway and procedural weight-transfer aren't flattened.
         float rollCorr = 0f;
         float pitchEnvCorr = 0f;
         Transform torsoRef = upperChest != null ? upperChest : (chest != null ? chest : spine);
-        float gyroWeight = (1f - coverTuckBlend * 0.72f) * Mathf.Lerp(0.75f, 1.0f, bodyWeight);
+        float gyroWeight = (1f - coverTuckBlend * 0.72f) * Mathf.Lerp(0.75f, 1.0f, bodyWeight) * Mathf.Lerp(1f, 0.25f, freeBlend);
         if (torsoRef != null && gyroWeight > 0.01f)
         {
             Vector3 upRollProj = Vector3.ProjectOnPlane(torsoRef.up, aimFwd);
@@ -1190,9 +1242,9 @@ public class TacticalCharacterAnimation : MonoBehaviour
     /// Clamps a hand target so it cannot penetrate the cover wall.
     /// Raycasts from origin toward the wall; if the target lies beyond the first hit,
     /// pulls it back to just in front of the surface.
-    static Vector3 ClampHandToCoverWall(Vector3 target, Vector3 origin, Vector3 wallDir, float margin)
+    Vector3 ClampHandToCoverWall(Vector3 target, Vector3 origin, Vector3 wallDir, float margin)
     {
-        var hits = Physics.RaycastAll(origin, wallDir, 0.6f, ~0, QueryTriggerInteraction.Ignore);
+        var hits = casts.Ray(origin, wallDir, 0.6f, ~0);
         float nearest = float.MaxValue;
         foreach (var h in hits)
         {
@@ -1284,12 +1336,77 @@ public class TacticalCharacterAnimation : MonoBehaviour
     /// Backflip rotation currently applied to the hips (degrees, backwards). Fallback pose until a clip exists.
     public float RecoilFlipAngle { get; private set; }
     float flipTuck;
+    float landingImpulse, fallPose, strideTwist;
+    Vector2 bodyLean, leanVelocity;
 
-    // Additive, in the player's coordinate frame. Leave arms to the weapon solver and
+    // Use the actual turn and acceleration in the pelvis frame. A slightly underdamped
+    // second-order spring lets weight surge into starts/cuts and settle organically on stops.
+    void ApplyWeightTransfer(Transform root, float dt)
+    {
+        float stepDt = Mathf.Clamp(dt, 0.0005f, 0.025f);
+        Vector3 right = root.right, forward = root.forward;
+        Vector3 accel = motor.LocalAcceleration;
+        float speed = Mathf.InverseLerp(0f, rigLoc.MaxSprintSpeed, rigLoc.PlanarSpeed);
+        float turn = Mathf.Clamp(motor.RootTurnSpeed / 310f, -1f, 1f) * Mathf.Max(speed, 0.25f * Mathf.Clamp01(rigLoc.PlanarSpeed / 2.5f));
+        float bank = Mathf.Clamp(accel.x * .20f + turn * 11.5f, -20f, 20f);
+        float pitch = Mathf.Clamp(accel.z * .26f, -13f, 11f);
+        if (rigLoc.OnWall)
+        {
+            // Lean away from a side wall. Give the shoulders clearance on a vertical run.
+            bank = 21f * Vector3.Dot(rigLoc.WallNormal, right);
+            pitch = 9f * Vector3.Dot(rigLoc.WallNormal, forward);
+        }
+        else if (!rigLoc.Grounded)
+        {
+            bank = Mathf.Clamp(turn * 12f + 11f * motor.MoveDirection.x, -20f, 20f);
+            pitch = Mathf.Clamp(-rigLoc.VerticalVelocity * .16f, -6f, 6f);
+        }
+        float freedom = (1f - .82f * firingPose) * (1f - chargePose);
+        if (motor.InCover || motor.IsCrouching || (combat != null && combat.Melee.Active)) freedom = 0f;
+        Vector2 target = new Vector2(bank, pitch) * (traversalResponse * freedom);
+        if (float.IsNaN(bodyLean.x) || float.IsNaN(leanVelocity.x)) { bodyLean = Vector2.zero; leanVelocity = Vector2.zero; }
+        int substeps = stepDt > 0.015f ? 2 : 1;
+        float h = stepDt / substeps;
+        for (int s = 0; s < substeps; s++)
+        {
+            Vector2 force = (target - bodyLean) * 115f - leanVelocity * 15.5f;
+            leanVelocity += force * h;
+            bodyLean = Vector2.ClampMagnitude(bodyLean + leanVelocity * h, 26f);
+        }
+        if (target.sqrMagnitude < 0.001f && bodyLean.sqrMagnitude < 0.002f && leanVelocity.sqrMagnitude < 0.02f)
+        {
+            bodyLean = Vector2.zero;
+            leanVelocity = Vector2.zero;
+        }
+
+        // Follow the animated knee lead so the pelvis and shoulders counter-rotate
+        // on every stride, including when the run clip changes cadence.
+        float stride = 0f;
+        if ((rigLoc.Grounded || rigLoc.OnWall) && leftLowerLeg != null && rightLowerLeg != null)
+        {
+            float lead = Vector3.Dot(leftLowerLeg.position - rightLowerLeg.position, forward);
+            float effort = Mathf.InverseLerp(0.8f, 11f, rigLoc.Velocity.magnitude);
+            stride = Mathf.Clamp(lead / .52f, -1f, 1f) * effort * freedom * traversalResponse;
+        }
+        strideTwist = Mathf.Lerp(strideTwist, stride, 1f - Mathf.Exp(-24f * stepDt));
+        float roll = -bodyLean.x;
+        hips.position += right * (bodyLean.x * .0042f)
+            - Vector3.up * (.0024f * Mathf.Abs(roll) + .0055f * Mathf.Max(0f, -bodyLean.y));
+        ApplyTorsoBone(hips, strideTwist * 4.5f, bodyLean.y * .15f, roll * .34f + strideTwist * 3.0f, Vector3.up, right, forward);
+        float twist = -strideTwist * 11f + bodyLean.x * .40f;
+        ApplyTorsoBone(spine, twist * .45f, bodyLean.y * .55f, roll * .40f - strideTwist * 1.4f, Vector3.up, right, forward);
+        ApplyTorsoBone(chest, twist * .55f, bodyLean.y * .38f, roll * .28f - strideTwist * 1.6f, Vector3.up, right, forward);
+        // Keep the head level with the horizon and look slightly ahead into turns and cuts.
+        float lookAhead = Mathf.Clamp(turn * 16f + bodyLean.x * .45f, -18f, 18f) * freedom * traversalResponse;
+        ApplyTorsoBone(neck, -twist * .55f + lookAhead * .42f, -bodyLean.y * .42f, -roll * .45f, Vector3.up, right, forward);
+        ApplyTorsoBone(head, -twist * .25f + lookAhead * .58f, -bodyLean.y * .22f, -roll * .25f, Vector3.up, right, forward);
+    }
+
+    // Additive, in the player's coordinate frame. Leave arms to the weapon solver when armed and
     // feet to ground IK. None of these transforms move the capsule or camera.
     void ApplyTraversalPose()
     {
-        if (hips == null || rigLoc == null) return;
+        if (hips == null || rigLoc == null || Time.deltaTime <= 0f) return;
         Transform root = motor.transform;
         float dt = Time.deltaTime;
         float blend = 1f - Mathf.Exp(-19f * dt);
@@ -1303,18 +1420,25 @@ public class TacticalCharacterAnimation : MonoBehaviour
         glidePose = Mathf.Lerp(glidePose, state == RigState.Glide ? 1f : 0f, blend);
         vaultPose = Mathf.Lerp(vaultPose, state == RigState.AutoVault ? 1f : 0f, blend);
         sprintPose = Mathf.Lerp(sprintPose, state == RigState.Sprint ? 1f : 0f, blend);
-        landingCompression = Mathf.MoveTowards(landingCompression, 0f, dt * 3.6f);
+        fallPose = Mathf.Lerp(fallPose, state == RigState.Fall ? Mathf.InverseLerp(1f, 28f, -rigLoc.VerticalVelocity) : 0f, blend);
+        // Absorb a hard touchdown over several frames, then push back up.
+        landingCompression = Mathf.Lerp(landingCompression, landingImpulse, 1f - Mathf.Exp(-27f * dt));
+        landingImpulse = Mathf.MoveTowards(landingImpulse, 0f, dt * 3.2f);
+        firingPose = Mathf.Lerp(firingPose, rigLoc.WeaponRaised ? 1f : aim, blend);
+        ApplyWeightTransfer(root, dt);
 
         Vector3 right = root.right;
-        float tuck = chargePose * 0.40f + landingCompression * 0.12f;
-        hips.position -= Vector3.up * tuck + root.forward * (0.21f * chargePose);
-        float lean = 11f * sprintPose + 37f * chargePose + 14f * landingCompression
-                   + 12f * launchPose + 60f * dashPose + 29f * glidePose * (1f - dashPose) + 20f * vaultPose;
-        firingPose = Mathf.Lerp(firingPose, rigLoc.WeaponRaised ? 1f : aim, blend);
+        float tuck = chargePose * 0.40f + landingCompression * 0.24f - launchPose * 0.06f;
+        hips.position -= Vector3.up * tuck + root.forward * (0.21f * chargePose + .085f * landingCompression);
+        float lean = 11f * sprintPose + 37f * chargePose + 16f * landingCompression
+                   + 10f * launchPose + 60f * dashPose + 29f * glidePose * (1f - dashPose) + 20f * vaultPose + 9f * fallPose;
         lean *= Mathf.Lerp(1f, 0.36f, firingPose);
         if (spine != null) spine.rotation = Quaternion.AngleAxis(lean * 0.62f, right) * spine.rotation;
-        if (chest != null) chest.rotation = Quaternion.AngleAxis(lean * 0.38f, right) * chest.rotation;
+        if (chest != null) chest.rotation = Quaternion.AngleAxis(lean * 0.38f - launchPose * 4f, right) * chest.rotation;
         if (neck != null) neck.rotation = Quaternion.AngleAxis(-lean * 0.55f, right) * neck.rotation;
+
+        if (combat == null || (!combat.IsArmed && !combat.Melee.Active))
+            ApplyUnarmedTraversalArms(root);
 
         // Lead knee punches up on takeoff and folds into a hurdle, then both legs
         // stream behind the hips for the thrust stroke and ease apart into glide.
@@ -1325,16 +1449,58 @@ public class TacticalCharacterAnimation : MonoBehaviour
         flipTuck = Mathf.Lerp(flipTuck, state == RigState.RecoilFlip ? Mathf.Sin(Mathf.Clamp01(flipP) * Mathf.PI) : 0f, blend);
         if (state == RigState.RecoilFlip && hips != null)
             hips.rotation = Quaternion.AngleAxis(-RecoilFlipAngle, right) * hips.rotation;
-        float lift = launchPose * 0.85f + vaultPose + coil + flipTuck;
-        float trail = Mathf.Clamp01(glidePose + dashPose) * (1f - coil);
+        float lift = launchPose * 0.85f + vaultPose + coil + flipTuck + fallPose;        float trail = Mathf.Clamp01(glidePose + dashPose) * (1f - coil);
         float weight = Mathf.Clamp01(lift + trail);
         if (weight < 0.001f) return;
         float sweep = Mathf.Clamp01(trail / weight);
         float thrust = dashPose * sweep;
-        PoseLeg(leftUpperLeg, leftLowerLeg, leftFoot, right, Mathf.Lerp(68f, -26f, sweep) - 28f * thrust,
-            Mathf.Lerp(-36f, -54f, sweep) - 22f * thrust, weight);
-        PoseLeg(rightUpperLeg, rightLowerLeg, rightFoot, right, Mathf.Lerp(-12f, -42f, sweep) - 18f * thrust,
-            Mathf.Lerp(-76f, -58f, sweep) - 12f * thrust, weight);
+        // Reach down with the leading foot as downward speed builds. Let
+        // the trailing legs follow the travel heading through a bank.
+        float drift = Mathf.Clamp(motor.MoveDirection.x * 35f + bodyLean.x * .6f, -35f, 35f);
+        Vector3 legAxis = Quaternion.AngleAxis(drift * sweep, Vector3.up) * right;
+        PoseLeg(leftUpperLeg, leftLowerLeg, leftFoot, legAxis, Mathf.Lerp(68f - 43f * fallPose, -26f, sweep) - 28f * thrust,
+            Mathf.Lerp(-36f + 24f * fallPose, -54f, sweep) - 22f * thrust, weight);
+        PoseLeg(rightUpperLeg, rightLowerLeg, rightFoot, legAxis, Mathf.Lerp(-12f + 16f * fallPose, -42f, sweep) - 18f * thrust,
+            Mathf.Lerp(-76f + 38f * fallPose, -58f, sweep) - 12f * thrust, weight);
+    }
+
+    // Reactive arm silhouette during unarmed Rig movement: sweep back on dash/glide,
+    // coil on charge, reach on launch/fall, and flare slightly into high-bank turns.
+    void ApplyUnarmedTraversalArms(Transform root)
+    {
+        if (leftUpper == null || rightUpper == null) return;
+        Vector3 right = root.right, forward = root.forward, up = root.up;
+        float sweepBack = Mathf.Clamp01(dashPose * 1.15f + glidePose * 0.85f + chargePose * 0.72f);
+        float flareOut = Mathf.Clamp01(glidePose * 0.55f + fallPose * 0.85f + landingCompression * 0.55f + Mathf.Abs(bodyLean.x) / 36f);
+        float reachUp = launchPose * 0.85f;
+        float bankAsym = Mathf.Clamp(bodyLean.x / 20f, -1f, 1f);
+        float swing = strideTwist * 18f * (1f - sweepBack);
+
+        float pitchL = -sweepBack * 42f + reachUp * 38f - swing;
+        float pitchR = -sweepBack * 42f + reachUp * 38f + swing;
+        float abductL = flareOut * 26f + Mathf.Max(0f, -bankAsym) * 14f + dashPose * 8f;
+        float abductR = flareOut * 26f + Mathf.Max(0f, bankAsym) * 14f + dashPose * 8f;
+
+        Quaternion deltaL = Quaternion.AngleAxis(abductL, forward) * Quaternion.AngleAxis(-pitchL, right);
+        Quaternion deltaR = Quaternion.AngleAxis(-abductR, forward) * Quaternion.AngleAxis(-pitchR, right);
+        leftUpper.rotation = deltaL * leftUpper.rotation;
+        rightUpper.rotation = deltaR * rightUpper.rotation;
+
+        if (leftLower != null && rightLower != null)
+        {
+            float elbowFold = chargePose * 32f + launchPose * 28f + landingCompression * 24f - dashPose * 18f;
+            if (Mathf.Abs(elbowFold) > 0.5f)
+            {
+                leftLower.rotation = Quaternion.AngleAxis(-elbowFold, right) * leftLower.rotation;
+                rightLower.rotation = Quaternion.AngleAxis(-elbowFold, right) * rightLower.rotation;
+            }
+        }
+        if (leftUpper != null && rightUpper != null && Mathf.Abs(bankAsym) > 0.05f && (glidePose > 0.1f || dashPose > 0.1f))
+        {
+            float yawBank = bankAsym * 10f * Mathf.Max(glidePose, dashPose);
+            leftUpper.rotation = Quaternion.AngleAxis(yawBank, up) * leftUpper.rotation;
+            rightUpper.rotation = Quaternion.AngleAxis(yawBank, up) * rightUpper.rotation;
+        }
     }
 
     static void PoseLeg(Transform thigh, Transform shin, Transform foot, Vector3 axis, float thighAngle, float shinAngle, float weight)
@@ -1375,7 +1541,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
         // Shorten the animated stride as the hips descend. At full compression
         // both ankles must be under the body so a trailing knee cannot hit the floor.
-        float plant = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.24f, 0.95f, chargePose));
+        float plant = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.24f, 0.95f, Mathf.Max(chargePose, landingCompression)));
         float side = foot == leftFoot ? -1f : 1f;
         Vector3 brace = root.position + 0.05f * root.forward + side * (0.19f * root.right - 0.10f * root.forward);
         Vector3 targetPos = Vector3.Lerp(foot.position, brace, plant);
@@ -1387,7 +1553,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         }
 
         Vector3 rayOrigin = new Vector3(targetPos.x, root.position.y + 0.65f, targetPos.z);
-        var hits = Physics.RaycastAll(rayOrigin, Vector3.down, 1.15f, ~0, QueryTriggerInteraction.Ignore);
+        var hits = casts.Ray(rayOrigin, Vector3.down, 1.15f, ~0);
         float bestDist = float.MaxValue;
         RaycastHit groundHit = default;
         bool found = false;
@@ -1655,11 +1821,22 @@ public class TacticalCharacterAnimation : MonoBehaviour
             Transform chestRef = upperChest != null ? upperChest : (chest != null ? chest : transform);
             float aimYaw = motor != null ? motor.AimYaw : transform.root.eulerAngles.y;
             float aimPitch = motor != null ? motor.AimPitch : 0f;
+            float rootYaw = motor != null ? motor.transform.eulerAngles.y : transform.root.eulerAngles.y;
+
+            // During free Rig traversal (not aiming/firing), let the lowered weapon follow the body's
+            // travel heading, bank, stride pump, and traversal lean instead of locking to the camera yaw.
+            float freeTravel = (motor != null && motor.OwnedByRig) ? (1f - firingPose) * (1f - coverTuckBlend) : 0f;
+            float travelPose = Mathf.Clamp01(sprintBlend + dashPose + glidePose + chargePose + vaultPose + (rigLoc != null && rigLoc.OnWall ? 1f : 0f));
+            float carryFollow = smoothTravelFace * Mathf.Max(travelPose, combatReadyTimer <= 0.01f ? 0.85f : 0f);
+            float carryYaw = Mathf.LerpAngle(aimYaw, rootYaw, carryFollow);
+            float carryRoll = -lean * 15f - bodyLean.x * 0.65f * freeTravel;
+            float carryPitch = (bodyLean.y * 0.55f + chargePose * 14f + dashPose * 22f + glidePose * 10f + landingCompression * 12f) * freeTravel;
 
             // When leaning left, pull lateral weapon pocket slightly inward so left-corner sightline clears cleanly
             float leanInwardX = lean < 0f ? lean * 0.045f : lean * 0.015f;
             Quaternion flatYaw = Quaternion.Euler(0f, aimYaw, -lean * 15f);
             Quaternion lookBasis = Quaternion.Euler(aimPitch, aimYaw, -lean * 13.5f);
+            Quaternion carryBasis = Quaternion.Euler(carryPitch * 0.45f, carryYaw, carryRoll);
             Vector3 lookFwd = lookBasis * Vector3.forward;
             float maxParallaxRad = max3PParallaxDegrees * Mathf.Deg2Rad;
 
@@ -1678,15 +1855,19 @@ public class TacticalCharacterAnimation : MonoBehaviour
             // 3P Tactical High-Ready / Low-Ready relaxation
             float lowReadyBlend = (combatReadyTimer <= 0.01f && aim < 0.05f) ? 1f : 0f;
             float idleRelaxPitch = lowReadyBlend * (spec.oneHanded ? 9f : 6.5f);
+            float pumpZ = strideTwist * 0.032f * freeTravel;
+            float pumpY = -landingCompression * 0.055f * freeTravel - Mathf.Abs(strideTwist) * 0.014f * freeTravel;
+            Quaternion hipPosBasis = Quaternion.Slerp(flatYaw, carryBasis, carryFollow);
+            Quaternion hipLookBasis = Quaternion.Slerp(lookBasis, carryBasis, carryFollow);
             Vector3 gripAnchorHip = chestRef.position
-                                  + flatYaw * new Vector3(spec.hipOffset3P.x + leanInwardX, spec.hipOffset3P.y - lowReadyBlend * 0.025f, 0f)
-                                  + lookBasis * new Vector3(bobX * 0.65f, bobY * 0.65f, spec.hipOffset3P.z - recoilBack * recoil - wallProx * 0.055f);
+                                  + hipPosBasis * new Vector3(spec.hipOffset3P.x + leanInwardX, spec.hipOffset3P.y - lowReadyBlend * 0.025f + pumpY, 0f)
+                                  + hipLookBasis * new Vector3(bobX * 0.65f, bobY * 0.65f, spec.hipOffset3P.z - recoilBack * recoil - wallProx * 0.055f + pumpZ);
             if (spec.oneHanded && rightUpper != null)
             {
                 // Hold a pistol out from the firing shoulder with a soft elbow, including on the move.
                 float reach = Mathf.Lerp(0.53f, 0.34f, sprintBlend) - wallProx * 0.14f;
-                gripAnchorHip = rightUpper.position + lookBasis * new Vector3(-0.055f,
-                    -0.045f - lowReadyBlend * 0.055f + bobY, reach - recoilBack * recoil);
+                gripAnchorHip = rightUpper.position + hipLookBasis * new Vector3(-0.055f,
+                    -0.045f - lowReadyBlend * 0.055f + bobY + pumpY, reach - recoilBack * recoil + pumpZ);
                 sightAnchorAds = rightUpper.position + lookBasis * new Vector3(-0.105f, 0.1f,
                     0.62f - wallProx * 0.12f - recoilBack * recoil);
                 posAds3 = sightAnchorAds - rotAds3 * spec.sightCanonical;
@@ -1697,8 +1878,12 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
             Quaternion rotReady3 = Quaternion.LookRotation(safeDirHip, lookBasis * Vector3.up)
                                  * Quaternion.Euler(3.0f + idleRelaxPitch - recoilPitch * recoil + swayPitch * 0.5f, swayYaw * 0.5f, 0f);
-            Quaternion rotSprint3 = flatYaw * Quaternion.Euler(16f, -28f, 12f);
-            Quaternion rotHip3 = Quaternion.Slerp(rotReady3, rotSprint3, sprintBlend);
+            Quaternion rotTravelCarry = carryBasis * Quaternion.Euler(
+                14f + carryPitch + bobY * 140f,
+                (spec.oneHanded ? -10f : -26f) + strideTwist * 8.5f * freeTravel,
+                10f + strideTwist * 5.0f * freeTravel);
+            float carryRotBlend = Mathf.Clamp01(Mathf.Max(sprintBlend, freeTravel * Mathf.Max(travelPose * 0.85f, carryFollow * 0.70f)));
+            Quaternion rotHip3 = Quaternion.Slerp(rotReady3, rotTravelCarry, carryRotBlend);
             Vector3 posHip3 = gripAnchorHip - rotHip3 * spec.gripCanonical;
 
             // Cover weapon tuck: keeps barrel parallel to cover wall & close to chest so muzzle never clips through walls
@@ -1721,8 +1906,8 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
             if (animationDrivenHip && !spec.oneHanded && coverTuckBlend < 0.01f)
             {
-                Quaternion hipCanon = Quaternion.Slerp(animFrame, rotSprint3, sprintBlend);
-                Vector3 hipWeaponPos = Vector3.Lerp(animWeaponPos, posHip3, sprintBlend);
+                Quaternion hipCanon = Quaternion.Slerp(animFrame, rotTravelCarry, carryRotBlend);
+                Vector3 hipWeaponPos = Vector3.Lerp(animWeaponPos, posHip3, carryRotBlend);
                 canonRot = Quaternion.Slerp(hipCanon, rotAds3, tAim);
                 weaponRootPos = Vector3.Lerp(hipWeaponPos, posAds3, tAim);
             }

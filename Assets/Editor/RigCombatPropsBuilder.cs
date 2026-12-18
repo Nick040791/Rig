@@ -2,7 +2,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// Test props for the Milestone 2 B / Circle interactions: four vehicle weapons from the spec (APC Tow, Heli Rocket Pod,
-/// Tank Gatling, Heli Missile) and one loose AK74 pickup. Primitive meshes only, no new art. Called from
+/// Tank Gatling, Heli Missile) a loose AR_X rifle pickup and the loose M249 machine gun pickup. Primitive meshes only, no new art. Called from
 /// TestArenaBuilder.Run so regenerating the arena keeps them, and from RigM2Setup to add them to the saved scene.
 ///
 /// Layout: a short "combat range" west of the traversal lane (x 82..96, z -22..2), clear of the Milestone 1 test runs.
@@ -56,7 +56,9 @@ public static class RigCombatPropsBuilder
                 Part(weapon, PrimitiveType.Cylinder, "MissileR", new Vector3(0.5f, 2.05f, 0.4f), new Vector3(0.22f, 1.1f, 0.22f), new Vector3(0f, 0f, 90f), warn);
             });
 
-        Pickup(root.transform, "AK74_Pickup", "AK74", 4, new Vector3(7.5f, 0f, -4f), crate);
+        // A wheel-loadout rifle (instant draw) and the loose machine gun that exists only as a pickup (spec 2.2).
+        Pickup(root.transform, "AR_X_Pickup", "AR_X", "Assets/Resources/Weapons/Bravo/AR_X.prefab", 90f, new Vector3(7.5f, 0f, -4f), crate);
+        Pickup(root.transform, "M249_Pickup", "M249", "Assets/Resources/Weapons/LowPoly/M249.prefab", 90f, new Vector3(7.5f, 0f, -6.4f), crate);
         return root;
     }
 
@@ -92,7 +94,7 @@ public static class RigCombatPropsBuilder
         Label(go.transform, display + "\n[B] STRIP", new Vector3(2.9f, 2.9f, 0f));
     }
 
-    static void Pickup(Transform parent, string objName, string weaponName, int loadoutIndex, Vector3 local, Material crate)
+    static void Pickup(Transform parent, string objName, string weaponName, string prefabPath, float modelYaw, Vector3 local, Material crate)
     {
         var go = new GameObject(objName);
         go.transform.SetParent(parent, false);
@@ -101,18 +103,18 @@ public static class RigCombatPropsBuilder
 
         var weapon = new GameObject("StrippableWeapon").transform;
         weapon.SetParent(go.transform, false);
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Weapons/LowPoly/" + weaponName + ".prefab");
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
         if (prefab != null)
         {
             var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, weapon);
             model.transform.localPosition = new Vector3(0f, 0.95f, 0f);
-            model.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            model.transform.localRotation = Quaternion.Euler(0f, modelYaw, 0f);
             foreach (var c in model.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
         }
         var target = go.AddComponent<RigStripTarget>();
         target.kind = RigStripTarget.TargetKind.Pickup;
         target.displayName = weaponName;
-        target.loadoutIndex = loadoutIndex;
+        target.pickupWeaponName = weaponName;
         target.interactRange = 2.6f;
         target.respawnSeconds = 10f;
         target.weaponVisual = weapon;

@@ -55,23 +55,7 @@ public static class NicholasBotBuilder
             }
             socket.localPosition = Vector3.zero;
             socket.localRotation = Quaternion.identity;
-            foreach (var old in socket.Cast<Transform>().ToArray()) Object.DestroyImmediate(old.gameObject);
-
-            var p90Prefab = Resources.Load<GameObject>("Weapons/P90");
-            if (p90Prefab == null) return "missing P90 resource";
-            var p90 = (GameObject)PrefabUtility.InstantiatePrefab(p90Prefab);
-            p90.name = "P90";
-            p90.transform.SetParent(socket, false);
-            var spec = PlayerCombat.Loadout[0];
-            p90.transform.localPosition = TacticalCharacterAnimation.HandMountFix * (spec.gripInHand - spec.gripCanonical);
-            p90.transform.localRotation = TacticalCharacterAnimation.HandMountFix * Quaternion.Euler(spec.mountEuler);
-            foreach (var col in p90.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(col);
-
-            var muzzleGo = new GameObject("Muzzle");
-            muzzleGo.transform.SetParent(p90.transform, false);
-            muzzleGo.transform.localPosition = spec.muzzlePos;
-            muzzleGo.transform.localRotation = Quaternion.Inverse(Quaternion.Euler(spec.mountEuler));
-            brain.weaponMuzzle = muzzleGo.transform;
+            BravoWeaponBuilder.EquipBot(socket, brain, true);
 
             PrefabUtility.SaveAsPrefabAsset(root, BotPath);
             return "saved " + BotPath + " muzzle=" + (brain.weaponMuzzle != null);

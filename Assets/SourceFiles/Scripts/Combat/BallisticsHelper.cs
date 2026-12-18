@@ -120,6 +120,8 @@ public static class BallisticsHelper
         return reachable;
     }
 
+    static readonly PhysicsHitBuffer casts = new();
+
     const int MaxPenetrationSteps = 5;
     const float MaxExitProbeDist = 1.6f;
 
@@ -133,12 +135,14 @@ public static class BallisticsHelper
         Combatant shooter,
         float envDamageScale = 0.4f,
         float propImpulse = 10f,
-        bool allowExitDeflection = true)
+        bool allowExitDeflection = true,
+        List<BallisticHitRecord> scratchRecords = null)
     {
+        scratchRecords?.Clear();
         var result = new BallisticShotResult
         {
             endPoint = origin + direction.normalized * maxRange,
-            records = new List<BallisticHitRecord>(4)
+            records = scratchRecords ?? new List<BallisticHitRecord>(MaxPenetrationSteps)
         };
 
         Vector3 curOrigin = origin;
@@ -146,13 +150,12 @@ public static class BallisticsHelper
         float remainingRange = maxRange;
         float curDamage = baseDamage;
         float curPower = penetrationPower;
-        var visitedColliders = new HashSet<Collider>();
+
 
         for (int step = 0; step < MaxPenetrationSteps && remainingRange > 0.05f && curDamage > 1f; step++)
         {
-            var hits = Physics.RaycastAll(curOrigin, curDir, remainingRange, hitMask, QueryTriggerInteraction.Ignore);
-            if (hits == null || hits.Length == 0) break;
-            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            var hits = casts.Ray(curOrigin, curDir, remainingRange, hitMask);
+            if (hits.IsEmpty) break;
 
             bool foundHit = false;
             RaycastHit hit = default;
@@ -160,15 +163,17 @@ public static class BallisticsHelper
             {
                 var c = hits[i].collider;
                 if (c == null || c.gameObject.layer == 2) continue; // Ignore Raycast (brass shells, debris, VFX)
-                if (visitedColliders.Contains(c)) continue;
+                if (foundHit && hits[i].distance >= hit.distance) continue;
+                bool visited = false;
+                foreach (var record in result.records)
+                    if (record.collider == c) { visited = true; break; }
+                if (visited) continue;
                 if (shooter != null && c.transform.IsChildOf(shooter.transform)) continue;
                 hit = hits[i];
                 foundHit = true;
-                break;
             }
             if (!foundHit) break;
 
-            visitedColliders.Add(hit.collider);
             result.hitAnything = true;
             result.endPoint = hit.point;
             result.finalCollider = hit.collider;
@@ -219,7 +224,7 @@ public static class BallisticsHelper
             SurfaceImpactAudio.Play(hit.point, hit.collider, false);
 
             // Apply damage to destructible part ONLY if not indestructible
-            var destructible = hit.collider.GetComponentInParent<DestructiblePart>();
+            var destructible = hit.collider.GetComponentInParent<IDestructible>();
             if (destructible != null && !isIndestructible)
             {
                 destructible.TakeDamage(curDamage * envDamageScale, hit.point, curDir);

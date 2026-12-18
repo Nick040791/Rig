@@ -146,7 +146,14 @@ public sealed class RigMelee
 
             float damage = power * (1f - Mathf.SmoothStep(0f, 1f, distance / radius));
             if (victim != null && victims.Add(victim))
+            {
                 victim.TakeDamage(damage, owner, point, dir);
+                // Thrown by the blow: horizontal speed scales with strike power, with a lift so they fly in an arc.
+                float flight = Mathf.Clamp(damage * 0.09f, 9f, 26f);
+                Vector3 flat = new Vector3(dir.x, 0f, dir.z);
+                flat = flat.sqrMagnitude > 0.001f ? flat.normalized : root.forward;
+                victim.GetComponent<ILaunchable>()?.Launch(flat * flight + Vector3.up * flight * (Heavy ? 0.7f : 0.45f));
+            }
             else if (part != null && parts.Add(part))
                 part.TakeDamage(damage, point, dir);
             if (body != null && !body.isKinematic && bodies.Add(body))

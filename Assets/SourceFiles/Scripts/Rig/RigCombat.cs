@@ -318,9 +318,13 @@ public sealed partial class RigCombat : MonoBehaviour
         if (Motor != null && !Motor.Grounded) return false;
         if (target.kind == RigStripTarget.TargetKind.Pickup)
         {
+            if (!Combat.PickUp(target.pickupWeaponName))
+            {
+                Debug.LogWarning("[RigCombat] unknown pickup weapon " + target.pickupWeaponName);
+                return false;
+            }
             target.Take();
             PickupsTaken++;
-            Combat.PickUp(target.loadoutIndex);
             return true;
         }
         if (target.Spec == null) { Debug.LogWarning("[RigCombat] unknown turret spec " + target.turretSpecName); return false; }

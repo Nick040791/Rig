@@ -52,6 +52,10 @@ public class Combatant : MonoBehaviour
     readonly List<GameObject> bloodDecals = new List<GameObject>();
     // Material instance for damage tinting
     Material damageMaterialInstance;
+    [Tooltip("Per-instance body material for the red damage tint. Off for crowds so they share one material.")]
+    public bool tintOnDamage = true;
+    [Tooltip("Use the pooled BloodSplatter (droplets + decals on nearby surfaces) instead of the small particle burst. Never used for the player.")]
+    public bool splatterBlood = true;
     SkinnedMeshRenderer bodyRenderer;
     Color originalBodyColor;
 
@@ -95,7 +99,7 @@ public class Combatant : MonoBehaviour
     {
         // Cache the body skinned mesh renderer for damage tinting
         bodyRenderer = GetComponentInChildren<SkinnedMeshRenderer>(true);
-        if (bodyRenderer != null && bodyRenderer.sharedMaterials.Length > 0)
+        if (tintOnDamage && bodyRenderer != null && bodyRenderer.sharedMaterials.Length > 0)
         {
             originalBodyColor = bodyRenderer.sharedMaterials[0].color;
             // Create a per-instance material so we don't modify the shared asset
@@ -172,11 +176,18 @@ public class Combatant : MonoBehaviour
         // Bullets always get their surface effect. Explosions and other hard hits share this path.
         if (bulletNormal.HasValue || heavy)
             BallisticVfxPool.SpawnCombatantImpact(effectPoint, bulletNormal ?? -LastHitDirection, zone == HitZone.Head, heavy);
-        SpawnHitVFX(effectPoint, LastHitDirection, zone);
+        if (splatterBlood && !isPlayer)
+        {
+            BloodSplatter.Spawn(effectPoint, LastHitDirection, LastDamage, health - LastDamage <= 0f);
+        }
+        else
+        {
+            SpawnHitVFX(effectPoint, LastHitDirection, zone);
 
-        // Spawn a persistent blood decal on flesh hits
-        if (zone != HitZone.Body)
-            SpawnBloodDecal(hitPoint, LastHitDirection, zone);
+            // Spawn a persistent blood decal on flesh hits
+            if (zone != HitZone.Body)
+                SpawnBloodDecal(hitPoint, LastHitDirection, zone);
+        }
 
         // Apply visual damage tint based on accumulated zone damage
         ApplyVisualDamage();

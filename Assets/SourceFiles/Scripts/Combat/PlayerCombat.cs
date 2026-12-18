@@ -24,6 +24,8 @@ public class PlayerCombat : MonoBehaviour
         public int reserve = -1;
         public int ReserveAmmo => reserve >= 0 ? reserve : (kind == PlayerWeaponKind.Hitscan ? mag * 3 : mag * 2);
         public bool heavyLauncher => kind == PlayerWeaponKind.Rocket;
+        /// A loose infantry weapon picked up with B / Circle that is not part of the wheel loadout (InfantryFirearm mode).
+        public bool infantryPickup;
         /// Rounds per minute implied by the fire interval (reporting only).
         public float RoundsPerMinute => interval > 0.0001f ? 60f / interval : 0f;
         public Vector3 mountEuler, muzzlePos;
@@ -93,8 +95,8 @@ public class PlayerCombat : MonoBehaviour
         Vector3 muzzle, Vector3 grip, Vector3 sight, float eyeRelief = 0.24f, bool oneHanded = false)
     {
         return new WeaponSpec(
-            name, "Weapons/LowPoly/" + name, damage, interval, mag, reload, spread,
-            new Vector3(0f, 180f, 0f), muzzle, sight, eyeRelief,
+            name, "Weapons/Bravo/" + name, damage, interval, mag, reload, spread,
+            Vector3.zero, muzzle, sight, eyeRelief,
             oneHanded ? new Vector3(0.115f, -0.052f, 0.285f) : new Vector3(0.115f, -0.042f, 0.315f),
             oneHanded ? new Vector3(0.165f, 0.095f, 0.365f) : new Vector3(0.178f, 0.082f, 0.310f),
             oneHanded ? new Vector3(0.155f, 0.195f, 0.405f) : new Vector3(0.172f, 0.205f, 0.310f),
@@ -115,6 +117,18 @@ public class PlayerCombat : MonoBehaviour
         };
     }
 
+    /// The classic Low Poly Weapons pack (models face -Z, mounted turned 180 degrees). The Bravo set is the player loadout;
+    /// this pack still supplies the machine gun and the stripped vehicle / turret weapons.
+    static WeaponSpec LowPolyPack(
+        string name, float damage, float interval, int mag, float reload, float spread,
+        Vector3 muzzle, Vector3 grip, Vector3 sight, float eyeRelief = 0.24f, bool oneHanded = false)
+    {
+        var spec = Pack(name, damage, interval, mag, reload, spread, muzzle, grip, sight, eyeRelief, oneHanded);
+        spec.model = "Weapons/LowPoly/" + name;
+        spec.mountEuler = new Vector3(0f, 180f, 0f);
+        return spec;
+    }
+
     static WeaponSpec Tune(WeaponSpec spec, System.Action<WeaponSpec> configure)
     {
         configure(spec);
@@ -123,126 +137,65 @@ public class PlayerCombat : MonoBehaviour
 
     public static readonly WeaponSpec[] Loadout =
     {
-        new WeaponSpec(
-            "P90", "Weapons/P90", 105f, 0.075f, 50, 1.75f, 1.05f,
-            Vector3.zero,
-            new Vector3(-0.0013f, 0.045f, 0.172f),
-            new Vector3(-0.0019f, 0.1640f, 0.0149f), 0.22f,
-            new Vector3(0.115f, -0.042f, 0.285f),
-            new Vector3(0.178f, 0.082f, 0.290f),
-            new Vector3(0.172f, 0.205f, 0.290f),
-            new Vector3(-0.016f, 0.022f, 0.068f),
-            new Vector3(-0.002f, -0.010f, -0.014f),
-            new Vector3(16f, 0f, -4f),
-            new Vector3(0.016f, 0.018f, 0.064f),
-            new Vector3(-0.006f, -0.016f, 0.074f),
-            new Vector3(20f, 18f, -14f),
-            0.17f)
+        // CASTLE BRAVO models face +Z. Grip, sights and muzzle use model metres.
+        Tune(Pack("AR_W", 110f, .0706f, 30, 2.10f, .75f,
+            new Vector3(0,.081f,.731f), new Vector3(0,-.045f,-.044f),
+            new Vector3(0,.192f,-.010f), .39f), w =>
         {
-            fireAnimationInterval = 0.18f,
-            p90Shell = true,
-            ejectionPort = new Vector3(0f, -0.045f, -0.08f),
-            ejectionDirection = new Vector3(0f, -1f, -0.05f),
-            ejectionSpeed = new Vector2(1.1f, 1.8f),
-            dropSize = new Vector3(0.06f, 0.16f, 0.44f),
-            dropMass = 2.6f,
-        },
-
-        Pack("M1911", 145f, 0.190f, 8, 1.60f, 0.60f,
-            new Vector3(0f, 0.022f, 0.158f), new Vector3(0f, -0.050f, -0.018f),
-            new Vector3(0f, 0.043f, -0.070f), 0.30f, true),
-
-        Pack("Uzi", 78f, 0.060f, 32, 1.85f, 1.45f,
-            new Vector3(0f, 0.025f, 0.230f), new Vector3(0f, -0.040f, 0.015f),
-            new Vector3(0f, 0.067f, -0.115f), 0.25f),
-
-        Pack("M4_8", 110f, 0.0706f, 30, 2.10f, 0.75f,
-            new Vector3(0f, 0.055f, 0.350f), new Vector3(0f, -0.035f, -0.095f),
-            new Vector3(0f, 0.097f, -0.112f), 0.46f),
-
-        Pack("AK74", 120f, 0.100f, 30, 2.25f, 0.90f,
-            new Vector3(0f, 0.015f, 0.460f), new Vector3(0f, -0.075f, -0.050f),
-            new Vector3(0f, 0.043f, -0.260f), 0.24f),
-
-        Tune(Pack("M249", 105f, 0.075f, 100, 4.20f, 1.25f,
-            new Vector3(0f, 0.055f, 0.440f), new Vector3(0f, -0.035f, -0.109f),
-            new Vector3(0f, 0.108f, -0.260f), 0.25f), w =>
-        {
-            w.supportCanonical = new Vector3(0f, 0.015f, 0.23f);
-            w.cameraShake = 0.20f;
-            w.dropMass = 7.5f;
-            w.dropSize = new Vector3(0.15f, 0.25f, 0.90f);
+            w.supportCanonical = new Vector3(-.009f,.049f,.245f);
+            w.ejectionPort = new Vector3(.035f,.066f,.104f);
         }),
 
-        Tune(Pack("Bennelli_M4", 34f, 0.850f, 8, 2.80f, 4.80f,
-            new Vector3(0f, 0.005f, 0.490f), new Vector3(0f, -0.075f, -0.138f),
-            new Vector3(0f, 0.033f, -0.350f), 0.25f), w =>
+        Pack("Pistol_R", 145f, .190f, 8, 1.60f, .60f,
+            new Vector3(0,.034f,.302f), new Vector3(0,-.040f,-.037f),
+            new Vector3(0,.090f,-.057f), .30f, true),
+
+        Tune(Pack("AR_X", 120f, .100f, 30, 2.25f, .90f,
+            new Vector3(0,.050f,.852f), new Vector3(0,-.052f,-.037f),
+            new Vector3(0,.107f,.015f), .39f), w =>
         {
+            w.supportCanonical = new Vector3(-.006f,.020f,.235f);
+        }),
+
+        Tune(Pack("ShotGun_P", 34f, .850f, 8, 2.80f, 4.80f,
+            new Vector3(0,.044f,.775f), new Vector3(0,-.045f,-.050f),
+            new Vector3(0,.086f,.085f), .46f), w =>
+        {
+            w.supportCanonical = new Vector3(-.006f,.002f,.238f);
             w.automatic = false;
             w.pellets = 9;
             w.maxRange = 55f;
-            w.penetration = 0.55f;
-            w.cameraShake = 0.48f;
+            w.penetration = .55f;
+            w.cameraShake = .48f;
             w.recoilKick = 36f;
-            w.recoilAmount = 0.95f;
-            w.dropMass = 3.8f;
+            w.recoilAmount = .95f;
+            w.fireAnimationInterval = .32f;
         }),
 
-        Tune(Pack("M107", 390f, 1.250f, 10, 3.20f, 0.12f,
-            new Vector3(0f, 0.025f, 0.710f), new Vector3(0f, -0.065f, -0.130f),
-            new Vector3(0f, 0.060f, -0.380f), 0.30f), w =>
-        {
-            w.automatic = false;
-            w.maxRange = 500f;
-            w.penetration = 3.4f;
-            w.propImpulse = 35f;
-            w.cameraShake = 0.72f;
-            w.recoilKick = 48f;
-            w.recoilAmount = 1.05f;
-            w.fireAnimationInterval = 0.35f;
-            w.dropMass = 12f;
-            w.dropSize = new Vector3(0.10f, 0.24f, 1.25f);
-        }),
-
-        Tune(Pack("M2_50cal", 240f, 0.105f, 100, 5.80f, 1.35f,
-            new Vector3(0f, 0.430f, 0.960f), new Vector3(0f, 0.425f, -0.530f),
-            new Vector3(0f, 0.555f, -0.450f), 0.32f), w =>
-        {
-            w.maxRange = 400f;
-            w.penetration = 3f;
-            w.propImpulse = 30f;
-            w.cameraShake = 0.40f;
-            w.recoilKick = 36f;
-            w.recoilAmount = 0.82f;
-            w.supportCanonical = new Vector3(0f, 0.43f, 0.30f);
-            w.dropMass = 18f;
-            w.dropSize = new Vector3(0.15f, 0.30f, 1.65f);
-        }),
-
-        Tune(Pack("RPG7", 420f, 1.000f, 1, 3.40f, 0.15f,
-            new Vector3(0f, 0.003f, 0.750f), new Vector3(0f, -0.070f, 0.145f),
-            new Vector3(-0.024f, 0.110f, -0.200f), 0.28f), w =>
+        Tune(Pack("Launcher_G", 420f, 1f, 1, 3.40f, .15f,
+            new Vector3(0,.067f,.877f), new Vector3(0,-.046f,-.041f),
+            new Vector3(0,.125f,0), .39f), w =>
         {
             w.kind = PlayerWeaponKind.Rocket;
             w.automatic = false;
             w.interval = 2.0f;      // ~30 RPM launcher class (spec 2.2)
             w.reserve = 6;          // 1 loaded + 6 = up to 7 rockets
             w.maxRange = 250f;
-            w.projectileModel = "Weapons/LowPoly/RPG7_Rocket";
+            w.projectileModel = "Weapons/Bravo/Grenade_E";
             w.projectileSpeed = 34f;
             w.projectileGravity = 0f;
             w.fuse = 8f;
             w.blastRadius = 7f;
-            w.cameraShake = 0.65f;
+            w.cameraShake = .65f;
             w.recoilKick = 42f;
-            w.recoilAmount = 0.90f;
+            w.recoilAmount = .90f;
             w.ejectShells = false;
-            w.supportCanonical = new Vector3(0f, -0.02f, -0.25f);
+            w.supportCanonical = new Vector3(-.008f,.025f,.238f);
             w.dropMass = 6.5f;
-            w.dropSize = new Vector3(0.15f, 0.28f, 1.50f);
+            w.dropSize = new Vector3(.18f,.25f,1.28f);
         }),
 
-        Tune(Pack("RGD-5", 220f, 0.750f, 1, 0.85f, 0f,
+        Tune(Pack("Frag", 220f, 0.750f, 1, 0.85f, 0f,
             new Vector3(0f, 0.040f, 0.060f), new Vector3(0f, -0.015f, 0f),
             new Vector3(0f, 0.070f, -0.015f), 0.30f, true), w =>
         {
@@ -290,32 +243,66 @@ public class PlayerCombat : MonoBehaviour
     /// they borrow the Low Poly Weapons models and sounds (no new art) and carry their own handling numbers.
     public static readonly WeaponSpec[] TurretLoadout =
     {
-        TurretVariant(Pack("RPG7", 650f, 1.40f, 1, 3.0f, 0.1f,
+        TurretVariant(LowPolyPack("RPG7", 650f, 1.40f, 1, 3.0f, 0.1f,
             new Vector3(0f, 0.003f, 0.750f), new Vector3(0f, -0.070f, 0.145f),
             new Vector3(-0.024f, 0.110f, -0.200f), 0.28f), "APC TOW", w =>
         {
             w.reserve = 3; w.projectileSpeed = 70f; w.blastRadius = 8f; w.fuse = 6f; w.cameraShake = 0.8f;
         }),
-        TurretVariant(Pack("RPG7", 160f, 0.12f, 14, 3.5f, 1.2f,
+        TurretVariant(LowPolyPack("RPG7", 160f, 0.12f, 14, 3.5f, 1.2f,
             new Vector3(0f, 0.003f, 0.750f), new Vector3(0f, -0.070f, 0.145f),
             new Vector3(-0.024f, 0.110f, -0.200f), 0.28f), "Heli Rocket Pod", w =>
         {
             w.reserve = 14; w.automatic = true; w.projectileSpeed = 55f; w.blastRadius = 4.5f; w.cameraShake = 0.35f; w.recoilKick = 20f;
         }),
-        TurretVariant(Pack("M2_50cal", 95f, 0.033f, 200, 5.0f, 1.8f,
+        TurretVariant(LowPolyPack("M2_50cal", 95f, 0.033f, 200, 5.0f, 1.8f,
             new Vector3(0f, 0.430f, 0.960f), new Vector3(0f, 0.425f, -0.530f),
             new Vector3(0f, 0.555f, -0.450f), 0.32f), "Tank Gatling", w =>
         {
             w.reserve = 0; w.maxRange = 300f; w.penetration = 3f; w.cameraShake = 0.28f; w.recoilKick = 14f; w.recoilAmount = 0.35f;
             w.supportCanonical = new Vector3(0f, 0.43f, 0.30f);
         }),
-        TurretVariant(Pack("RPG7", 520f, 0.90f, 1, 3.2f, 0.1f,
+        TurretVariant(LowPolyPack("RPG7", 520f, 0.90f, 1, 3.2f, 0.1f,
             new Vector3(0f, 0.003f, 0.750f), new Vector3(0f, -0.070f, 0.145f),
             new Vector3(-0.024f, 0.110f, -0.200f), 0.28f), "Heli Missile", w =>
         {
             w.reserve = 5; w.projectileSpeed = 48f; w.blastRadius = 9f; w.fuse = 7f; w.cameraShake = 0.7f;
         }),
     };
+
+    /// Loose infantry weapons that exist only as B / Circle pickups, outside the exact Bravo wheel loadout. They still run in
+    /// InfantryFirearm mode. The machine gun class (spec 2.2: 750-1000 RPM, deep ammo pool) lives here because the Bravo pack has no LMG.
+    public static readonly WeaponSpec[] PickupLoadout =
+    {
+        PickupVariant(LowPolyPack("M249", 105f, 0.075f, 100, 4.20f, 1.25f,
+            new Vector3(0f, 0.055f, 0.440f), new Vector3(0f, -0.035f, -0.109f),
+            new Vector3(0f, 0.108f, -0.260f), 0.25f), w =>
+        {
+            w.supportCanonical = new Vector3(0f, 0.015f, 0.23f);
+            w.cameraShake = 0.20f;
+            w.dropMass = 7.5f;
+            w.dropSize = new Vector3(0.15f, 0.25f, 0.90f);
+        }),
+    };
+
+    static WeaponSpec PickupVariant(WeaponSpec spec, System.Action<WeaponSpec> configure)
+    {
+        spec.infantryPickup = true;
+        configure(spec);
+        return spec;
+    }
+
+    public static WeaponSpec FindPickupSpec(string name)
+    {
+        foreach (var t in PickupLoadout) if (t.name == name) return t;
+        return null;
+    }
+
+    public static int FindLoadoutIndex(string name)
+    {
+        for (int i = 0; i < Loadout.Length; i++) if (Loadout[i].name == name) return i;
+        return -1;
+    }
 
     /// Turn a Low Poly pack spec into a stripped-turret weapon: same model and audio, own name and numbers.
     static WeaponSpec TurretVariant(WeaponSpec spec, string name, System.Action<WeaponSpec> configure)
@@ -358,7 +345,7 @@ public class PlayerCombat : MonoBehaviour
     public int Magazine => Current.mag;
     /// Combat layer that owns X / Square (spec 4.1 #4).
     public WeaponModeState Mode => !IsArmed ? WeaponModeState.DualRigMelee
-        : (turretSpec != null ? WeaponModeState.HeavyTurret : WeaponModeState.InfantryFirearm);
+        : (turretSpec != null && !turretSpec.infantryPickup ? WeaponModeState.HeavyTurret : WeaponModeState.InfantryFirearm);
     public event System.Action<WeaponModeState, WeaponModeState, string> ModeChanged;
     public string LastModeReason { get; private set; } = "";
     public int AmmoDepletedDrops { get; private set; }
@@ -420,7 +407,6 @@ public class PlayerCombat : MonoBehaviour
     static AudioClip sfxP90Shot, sfxPistolShot, sfxFlashlightClick, sfxReload, sfxHitTick, sfxKill;
 
     GameObject held;
-    Transform loadedProjectileVisual;
     string heldWeapon;
     Transform socket;
     TacticalCharacterAnimation characterAnim;
@@ -505,6 +491,7 @@ public class PlayerCombat : MonoBehaviour
             }
         }
 
+        BallisticVfxPool.WarmUp();
         Equip(0, true);
         reportedMode = Mode;
 
@@ -570,6 +557,17 @@ public class PlayerCombat : MonoBehaviour
         NotifyMode(reason);
     }
 
+    /// B / Circle on a loose weapon by name: a wheel loadout weapon is drawn, a loose pickup weapon replaces whatever is in hand.
+    public bool PickUp(string weaponName)
+    {
+        int index = FindLoadoutIndex(weaponName);
+        if (index >= 0) { PickUp(index); return true; }
+        var spec = FindPickupSpec(weaponName);
+        if (spec == null) return false;
+        EquipTurret(spec);
+        return true;
+    }
+
     /// B / Circle on a loose weapon: it goes straight into the hand (InfantryFirearm) with a fresh load.
     public void PickUp(int index)
     {
@@ -619,7 +617,7 @@ public class PlayerCombat : MonoBehaviour
         RebuildHeld(preserveLoadoutAmmo: false);
         characterAnim?.WeaponSwitched();
         PlayEquip();
-        NotifyMode("strip " + spec.name);
+        NotifyMode((spec.infantryPickup ? "pickup " : "strip ") + spec.name);
     }
 
     void NotifyMode(string reason)
@@ -694,20 +692,19 @@ public class PlayerCombat : MonoBehaviour
         m.transform.localRotation = Quaternion.Inverse(Quaternion.Euler(Current.mountEuler));
         muzzle = m.transform;
 
-        loadedProjectileVisual = held.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Rocket");
         if (Current.kind == PlayerWeaponKind.Hitscan || Current.kind == PlayerWeaponKind.Rocket)
-            BuildCinematicFlashlight(m.transform, Current.name == "P90");
+            BuildCinematicFlashlight(m.transform, !Current.oneHanded);
         else
             flashlightRig = null;
         characterFx?.RefreshRenderers();
     }
 
-    void BuildCinematicFlashlight(Transform muzzleParent, bool isP90)
+    void BuildCinematicFlashlight(Transform muzzleParent, bool sideRail)
     {
         flashlightRig = new GameObject("CinematicFlashlight");
         flashlightRig.transform.SetParent(muzzleParent, false);
-        // Right-side rail offset on P90, under-barrel rail offset on M1911
-        flashlightRig.transform.localPosition = isP90
+        // Long guns use the side rail, pistols use the under-barrel mount.
+        flashlightRig.transform.localPosition = sideRail
             ? new Vector3(0.024f, 0.012f, -0.045f)
             : new Vector3(0.0f, -0.022f, -0.032f);
         flashlightRig.transform.localRotation = Quaternion.identity;
@@ -722,7 +719,8 @@ public class PlayerCombat : MonoBehaviour
         spotHotspot.range = 28f;
         spotHotspot.intensity = 15.5f;
         spotHotspot.color = new Color(0.93f, 0.97f, 1.0f);
-        spotHotspot.shadows = LightShadows.Soft;
+        spotHotspot.shadows = LightShadows.Hard;
+        spotHotspot.shadowCustomResolution = 512;
         spotHotspot.shadowStrength = 0.90f;
         spotHotspot.shadowNearPlane = 0.06f;
 
@@ -916,7 +914,6 @@ public class PlayerCombat : MonoBehaviour
             ammo += take;
             reserve -= take;
             reloadAt = -1f;
-            if (loadedProjectileVisual != null) loadedProjectileVisual.gameObject.SetActive(true);
         }
 
         bool wantsShot = Current.automatic ? fire : firePressed;
@@ -930,7 +927,6 @@ public class PlayerCombat : MonoBehaviour
             nextShot = Time.time + Current.interval;
             ammo--;
             ShotSequence++;
-            if (loadedProjectileVisual != null) loadedProjectileVisual.gameObject.SetActive(false);
 
             // If firing while sprinting, break sprint so the weapon comes up to combat ready
             if (motor != null && motor.Sprinting && !motor.OwnedByRig)
@@ -1071,6 +1067,8 @@ public class PlayerCombat : MonoBehaviour
         if (tracer != null) tracer.enabled = false;
     }
 
+    readonly System.Collections.Generic.List<BallisticHitRecord> pelletHits = new(5);
+
     void FireHitscan(Vector3 origin, Vector3 baseDir, float effSpread, Combatant self, OverShoulderCamera camOts)
     {
         bool anyHit = false, anyKill = false, anyHeadshot = false, anyFlesh = false;
@@ -1083,7 +1081,7 @@ public class PlayerCombat : MonoBehaviour
             Vector3 dir = (Quaternion.LookRotation(baseDir) * spreadRot) * Vector3.forward;
             var shot = BallisticsHelper.FireBullet(
                 origin, dir, Current.maxRange, Current.damage * ForceMultiplier, Current.penetration, hitMask, self,
-                envDamageScale: 0.4f, propImpulse: Current.propImpulse, allowExitDeflection: true);
+                envDamageScale: 0.4f, propImpulse: Current.propImpulse, allowExitDeflection: true, scratchRecords: pelletHits);
             BallisticVfxPool.SpawnTracer(origin, shot);
 
             lastEnd = shot.endPoint;
@@ -1229,7 +1227,7 @@ public class PlayerCombat : MonoBehaviour
         var set = LoadWeaponAudioLibrary()?.For(Current.AudioKey);
         if (set == null || set.shots == null || set.shots.Length == 0)
         {
-            PlayClip(Current.name == "P90" ? sfxP90Shot : sfxPistolShot, 0.78f, Random.Range(0.96f, 1.04f));
+            PlayClip(!Current.oneHanded ? sfxP90Shot : sfxPistolShot, 0.78f, Random.Range(0.96f, 1.04f));
             return;
         }
 

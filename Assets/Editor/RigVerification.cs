@@ -292,6 +292,68 @@ public static partial class RigVerification
     static Vector3 RigPos(float z) { return new Vector3(100f, 0.05f, -30f + z); }
 
     // ---------------------------------------------------------------------------------------------------------------
+#if ENABLE_INPUT_SYSTEM
+    // Optional RIG_VERIFY_ONLY=3P. Compare the same sprint with and without automatic fire.
+    // Time wall-clock intervals because the simulation step is fixed for repeatability.
+    static IEnumerator MeasureViews()
+    {
+        const int samples = 108;
+        var frameMs = new double[samples];
+        var target = new RenderTexture(1920, 1080, 24);
+        var previousTarget = cam.targetTexture;
+        bool firstPerson = ots.firstPerson;
+        float step = Time.captureDeltaTime;
+        var mouse = InputSystem.AddDevice<Mouse>("RigPerfMouse");
+        var background = InputSystem.settings.backgroundBehavior;
+        var focus = InputSystem.settings.editorInputBehaviorInPlayMode;
+        try
+        {
+            cam.targetTexture = target;
+            Time.captureFramerate = 60;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            Log($"TestArena 1920x1080, {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, {samples} frames per sample");
+            // Warm the rendering pipelines and muzzle effects, then alternate the order.
+            foreach (string view in new[] { "warmup", "1P", "3P", "3P", "1P" })
+            foreach (bool firing in new[] { false, true })
+            {
+                ots.SetFirstPerson(view == "1P");
+                combat.Equip(0, true);
+                Place(RigPos(-3f));
+                Drive(1f, true, false);
+                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left, firing));
+                for (int i = 0; i < 42; ++i) { yield return null; cam.Render(); }
+                int shots = combat.ShotSequence;
+                for (int i = 0; i < samples; ++i)
+                {
+                    double start = Time.realtimeSinceStartupAsDouble;
+                    yield return null;
+                    cam.Render();
+                    frameMs[i] = 1000 * (Time.realtimeSinceStartupAsDouble - start);
+                }
+                Array.Sort(frameMs);
+                shots = combat.ShotSequence - shots;
+                Check($"{view} sprint firing={firing}", (firing ? shots > 0 : shots == 0) && rig.PlanarSpeed > .95f * rig.MaxSprintSpeed,
+                    $"shots={shots} median={frameMs[samples / 2]:F2}ms p95={frameMs[(int)(samples * .95)]:F2}ms max={frameMs[samples - 1]:F2}ms");
+                InputSystem.QueueStateEvent(mouse, new MouseState());
+                Drive(0f, false, false);
+                for (int i = 0; i < 32; ++i) yield return null;
+            }
+        }
+        finally
+        {
+            InputSystem.settings.backgroundBehavior = background;
+            InputSystem.settings.editorInputBehaviorInPlayMode = focus;
+            InputSystem.RemoveDevice(mouse);
+            Time.captureDeltaTime = step;
+            ots.SetFirstPerson(firstPerson);
+            cam.targetTexture = previousTarget;
+            target.Release();
+            UnityEngine.Object.Destroy(target);
+        }
+    }
+#endif
+
     static IEnumerator Run()
     {
         Log("Unity " + Application.unityVersion + "  fixedDeltaTime=" + Time.fixedDeltaTime.ToString("0.000000"));
@@ -350,6 +412,10 @@ public static partial class RigVerification
 
         string only = Environment.GetEnvironmentVariable("RIG_VERIFY_ONLY") ?? "";
         bool Want(string id) { return only.Length == 0 || only.Contains(id); }
+#if ENABLE_INPUT_SYSTEM
+        if (only == "3P") yield return MeasureViews();
+#endif
+        if (Want("S0")) yield return S0_ReactiveAnimation();
         if (Want("S1")) yield return S1_TopSpeedAndVault();
         if (Want("S2")) yield return S2_ChargedJump();
         if (Want("S3")) yield return S3_DashAndGlide();
@@ -377,6 +443,58 @@ public static partial class RigVerification
             && RigTraversalVfx.SkippedMissingPrefab == 0,
             "launch=" + RigTraversalVfx.LaunchShockwaves + " land=" + RigTraversalVfx.LandingShockwaves + " dash=" + RigTraversalVfx.DashShockwaves + " missing=" + RigTraversalVfx.SkippedMissingPrefab);
         Check("No console errors during play", errors.Count == 0, errors.Count + " errors/exceptions");
+    }
+
+    // ---- S0 ------------------------------------------------------------------------------------------------------
+    static IEnumerator S0_ReactiveAnimation()
+    {
+        Log("\n== S0 reactive physical animation (surge, bank, brake, settle) ==");
+        var animator = player.GetComponentInChildren<Animator>();
+        var hip = animator != null ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
+        var chestBone = animator != null ? (animator.GetBoneTransform(HumanBodyBones.UpperChest) ?? animator.GetBoneTransform(HumanBodyBones.Chest)) : null;
+        var response = player.GetComponentInChildren<TacticalCharacterAnimation>();
+        var leanField = typeof(TacticalCharacterAnimation).GetField("bodyLean", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (response == null || leanField == null || hip == null || chestBone == null)
+        {
+            Check("Reactive animation components available", false, "missing bones/field");
+            yield break;
+        }
+
+        foreach (int side in new[] { 1, -1 })
+        {
+            string tag = side > 0 ? "right" : "left";
+            Place(RigPos(-2f));
+            Drive(0f, false, false);
+            yield return 0.6f;
+
+            // Sprint start acceleration surge
+            Drive(1f, true, false);
+            yield return 0.24f;
+            Vector2 surgeLean = (Vector2)leanField.GetValue(response);
+            if (side > 0) Check("Sprint start pitches torso forward into acceleration", surgeLean.y > 1.5f, "lean=" + surgeLean);
+
+            // Build speed then cut sharply left/right
+            yield return 0.36f;
+            rig.debugMove = new Vector2(side, 0f);
+            yield return 0.22f;
+            Vector2 cutLean = (Vector2)leanField.GetValue(response);
+            Vector3 chestLocal = player.transform.InverseTransformDirection(chestBone.position - hip.position);
+            Shot("reactive_cut_" + tag);
+            Check("Body banks into " + tag + " cut", side * cutLean.x > 4.5f,
+                "lean=" + cutLean + " chestOffset=" + chestLocal.ToString("F3"));
+
+            // Release input to brake hard
+            Drive(0f, false, false);
+            yield return 0.16f;
+            Vector2 brakeLean = (Vector2)leanField.GetValue(response);
+            if (side > 0) Shot("reactive_brake");
+            Check("Hard stop shifts weight back on " + tag + " brake", brakeLean.y < -1.2f, "lean=" + brakeLean);
+
+            // Settle cleanly to neutral
+            yield return 0.85f;
+            Vector2 settled = (Vector2)leanField.GetValue(response);
+            Check("Weight transfer settles cleanly after " + tag + " stop", settled.magnitude < 0.5f, "lean=" + settled);
+        }
     }
 
     // ---- S1 ------------------------------------------------------------------------------------------------------
@@ -605,6 +723,10 @@ public static partial class RigVerification
                 var trail = player.GetComponent<RigTraversalVfx>();
                 Check("Air dash enables translucent body trail", trail.MotionTrailStrength > 0f,
                     "strength=" + F(trail.MotionTrailStrength));
+                var bodyShader = Resources.Load<Shader>("RigTrail");
+                Check("Dash briefly blurs the body in the trail pass", bodyShader != null && bodyShader.isSupported
+                    && !ShaderUtil.ShaderHasError(bodyShader) && trail.DashBlurStrength > 0f
+                    && trail.DashBlurStrength <= trail.dashBodyBlur, "strength=" + F(trail.DashBlurStrength));
                 Check("Air dash boosts motion blur", fx != null && fx.CurrentMotionBlur > 0.45f,
                     fx != null ? F(fx.CurrentMotionBlur) : "no FX controller");
                 ExternalShotAt("air_dash_shockwave", dashPos, new Vector3(2.7f, 2.2f, -3.2f), 0.85f, 60f);
@@ -620,6 +742,8 @@ public static partial class RigVerification
                 dashShot = true;
             }
             yield return 0.36f;
+            if (k == 1) Check("Body blur clears after air dash",
+                player.GetComponent<RigTraversalVfx>().DashBlurStrength == 0f, rig.State.ToString());
             stateAfterDash.Add(rig.State.ToString());
             minSpeed = Mathf.Min(minSpeed, rig.PlanarSpeed);
         }
@@ -777,7 +901,16 @@ public static partial class RigVerification
         while (Time.time - t0 < 25f)
         {
             if (rig.State == RigState.Glide && glideStartZ < 0f) { glideStartZ = player.transform.position.z; glideStartY = player.transform.position.y; }
-            if (rig.State == RigState.Glide && !shot && player.transform.position.z > 205f) { Shot("glide_over_gap"); shot = true; }
+            if (rig.State == RigState.Glide && !shot && player.transform.position.z > 205f)
+            {
+                var glideFx = player.GetComponent<RigTraversalVfx>();
+                Check("Sustained glide lights the backpack and leaves a translucent trail",
+                    glideFx.BoosterIntensity > .3f && glideFx.MotionTrailStrength > 0f && glideFx.MotionTrailStrength < .4f,
+                    "light=" + F(glideFx.BoosterIntensity) + " trail=" + F(glideFx.MotionTrailStrength));
+                Check("Glide sustains mild peripheral zoom", glideFx.ZoomIntensity > 0f && glideFx.ZoomIntensity < .025f, F(glideFx.ZoomIntensity));
+                Shot("glide_over_gap");
+                shot = true;
+            }
             if (Time.time - t0 > 2f && rig.Grounded && rig.State != RigState.Glide) break;
             yield return null;
         }
@@ -860,10 +993,27 @@ public static partial class RigVerification
         Check("Unaimed sprint runs under Rig profile at full speed", ownerA == LocomotionProfile.Rig && rigSprint > 0.95f * rig.MaxSprintSpeed, "owner=" + ownerA + " speed=" + F(rigSprint));
         var animator = player.GetComponentInChildren<Animator>();
         float cadence = animator.GetFloat("RunPlay");
+        var movementFx = player.GetComponent<RigTraversalVfx>();
+        var cameraFx = player.GetComponent<TacticalCharacterFx>();
+        Check("Sprint uses light motion blur and peripheral zoom",
+            cameraFx.CurrentMotionBlur <= .2f && movementFx.ZoomIntensity > 0f && movementFx.ZoomIntensity < .015f,
+            "blur=" + F(cameraFx.CurrentMotionBlur) + " zoom=" + F(movementFx.ZoomIntensity));
         Check("Rig sprint animation rate", cadence >= 0.9f && cadence <= 1.2f, F(cadence));
         int shots = combat.ShotSequence;
         press(true, true, false, false, true);
         yield return 0.22f;
+        var body = Array.Find(player.GetComponentsInChildren<SkinnedMeshRenderer>(true), r => r.name == "Nicholas_Mesh");
+        int activeShapes = 0;
+        if (body != null)
+            for (int i = 0; i < body.sharedMesh.blendShapeCount; ++i)
+                if (body.GetBlendShapeWeight(i) != 0f) ++activeShapes;
+        Check("Rear camera sprint fire keeps the body visible without facial deformation",
+            body != null && body.enabled && body.sharedMesh.blendShapeCount > 0 && activeShapes == 0,
+            "active blend shapes=" + activeShapes);
+        Check("Firing clears sprint trail and zoom and caps blur",
+            movementFx.MotionTrailStrength == 0f && movementFx.DashBlurStrength == 0f &&
+            movementFx.ZoomIntensity == 0f && cameraFx.CurrentMotionBlur <= .05f,
+            "blur=" + F(cameraFx.CurrentMotionBlur) + " trail=" + F(movementFx.MotionTrailStrength) + " zoom=" + F(movementFx.ZoomIntensity));
         Check("Hip fire keeps sprint", combat.ShotSequence > shots && motor.OwnedByRig && rig.PlanarSpeed > 0.95f * rig.MaxSprintSpeed,
             "shots=" + (combat.ShotSequence - shots) + " speed=" + F(rig.PlanarSpeed));
         press(true, true, false, true, false);
@@ -1170,6 +1320,8 @@ public static partial class RigVerification
         victim.TakeDamage(30f, null, point, Vector3.forward);
         yield return 0.05f;
         Shot("heavy_damage");
+        var damageFx = player.GetComponent<RigTraversalVfx>();
+        Check("Taking damage briefly reverses peripheral zoom", damageFx.ZoomIntensity < 0f, F(damageFx.ZoomIntensity));
         Check("Damage has no screen-wide impact frame",
             !Array.Exists(cam.GetComponentsInChildren<ParticleSystem>(), ps => ps.name == "Impact Frame" && ps.particleCount > 0),
             "localized impact only");
@@ -1178,5 +1330,7 @@ public static partial class RigVerification
         victim.TakeDamage(30f, null, point, Vector3.forward, Vector3.back);
         Check("Heavy bullet impact is not duplicated",
             BallisticVfxPool.GetAssetStoreImpactSpawns(ImpactVfxCategory.Combatant) == hits + 2, "damage=" + F(victim.LastDamage));
+        yield return .3f;
+        Check("Damage zoom fades", damageFx.ZoomIntensity == 0f, F(damageFx.ZoomIntensity));
     }
 }

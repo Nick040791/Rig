@@ -26,6 +26,9 @@ public class DestructiblePart : MonoBehaviour, IDestructible
     public bool isGrounded;
     public DestructiblePart[] supporters = new DestructiblePart[0];
     public DestructiblePart[] neighbors = new DestructiblePart[0];
+    /// Optional per-structure support graph (Zone 1). When set, collapse checks only walk this group
+    /// instead of the global registry, so cost does not scale with the number of structures in the world.
+    public DestructibleGroup group;
 
     bool detached;
     bool exposedTinted;
@@ -54,8 +57,8 @@ public class DestructiblePart : MonoBehaviour, IDestructible
         if (maxHealth > 0f && health <= 0f) health = maxHealth;
     }
 
-    void OnEnable() { if (!registry.Contains(this)) registry.Add(this); }
-    void OnDisable() { registry.Remove(this); }
+    void OnEnable() { if (group == null && !registry.Contains(this)) registry.Add(this); }
+    void OnDisable() { if (group == null) registry.Remove(this); }
 
     public void TakeDamage(float amount, Vector3 point, Vector3 direction)
     {
@@ -94,7 +97,7 @@ public class DestructiblePart : MonoBehaviour, IDestructible
             if (matType == BallisticMaterialType.FuelDrum)
                 TriggerFuelDrumBlast(center, radius);
 
-            CollapseUnsupported(direction * 0.25f);
+            CollapseUnsupported(direction * 0.25f, group);
             Destroy(gameObject);
         }
         else
@@ -173,14 +176,15 @@ public class DestructiblePart : MonoBehaviour, IDestructible
         if (frag == null) frag = gameObject.AddComponent<DebrisFragment>();
         frag.Initialize(matType, profile.debrisShape, 12f, 2.5f);
 
-        if (propagate) CollapseUnsupported(velocity * 0.25f);
+        if (propagate) CollapseUnsupported(velocity * 0.25f, group);
     }
 
-    static void CollapseUnsupported(Vector3 inheritVelocity)
+    static void CollapseUnsupported(Vector3 inheritVelocity, DestructibleGroup group = null)
     {
+        IList<DestructiblePart> source = group != null ? (IList<DestructiblePart>)group.parts : registry;
         var reachable = new HashSet<DestructiblePart>();
         var stack = new Stack<DestructiblePart>();
-        foreach (var p in registry)
+        foreach (var p in source)
         {
             if (p != null && !p.detached && p.isGrounded && reachable.Add(p)) stack.Push(p);
         }
@@ -194,7 +198,7 @@ public class DestructiblePart : MonoBehaviour, IDestructible
             }
         }
         var falling = new List<DestructiblePart>();
-        foreach (var p in registry)
+        foreach (var p in source)
         {
             if (p != null && !p.detached && !reachable.Contains(p)) falling.Add(p);
         }

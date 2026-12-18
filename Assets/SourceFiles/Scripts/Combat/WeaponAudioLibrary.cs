@@ -32,6 +32,13 @@ public class WeaponAudioLibrary : ScriptableObject
 
     public WeaponSet For(string weaponName)
     {
+        // Reuse the existing audio banks by weapon type.
+        weaponName = weaponName switch
+        {
+            "AR_W" => "M4_8", "AR_X" => "AK74", "Pistol_R" => "M1911",
+            "ShotGun_P" => "Bennelli_M4", "Launcher_G" => "RPG7", "Frag" => "RGD-5",
+            _ => weaponName
+        };
         if (weaponName == "P90") return p90;
         if (weaponName == "M1911") return m1911;
         if (additional != null)

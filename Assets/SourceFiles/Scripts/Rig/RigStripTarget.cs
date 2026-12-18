@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// Something B / Circle can interact with (spec 2.2).
-///   Pickup - a loose loadout weapon. Instant: draws it into InfantryFirearm mode.
+///   Pickup - a loose weapon (a wheel loadout weapon or a PickupLoadout one). Instant: draws it into InfantryFirearm mode.
 ///   Turret - a vehicle weapon (APC Tow, Heli Rocket Pod, Tank Gatling, Heli Missile). B starts a timed strip that
 ///            RigCombat scales with HijackStripSpeedMultiplier; on completion the weapon becomes the player's
 ///            HeavyTurret weapon. The vehicle prop stays, minus the weapon, and re-arms after respawnSeconds.
@@ -16,8 +16,8 @@ public sealed class RigStripTarget : MonoBehaviour
     public string displayName = "Turret";
     [Tooltip("Turret: name of a PlayerCombat.TurretLoadout entry.")]
     public string turretSpecName = "APC TOW";
-    [Tooltip("Pickup: index into PlayerCombat.Loadout.")]
-    public int loadoutIndex = 4;
+    [Tooltip("Pickup: name of a PlayerCombat.Loadout or PlayerCombat.PickupLoadout entry.")]
+    public string pickupWeaponName = "AR_X";
     [Tooltip("Strip time at HijackStripSpeedMultiplier 1 (s).")]
     public float baseStripSeconds = 3f;
     public float interactRange = 3.4f;

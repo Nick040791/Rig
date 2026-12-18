@@ -8,7 +8,6 @@ using System.Linq;
 public static class BotPrefabBuilder
 {
     const string InsurgentPath = "Assets/ArtStore3D/Insurgent Lite(LITE)/Prefab/Insurgent_Lite.prefab";
-    const string AkPath = "Assets/ArtStore3D/Insurgent Lite(LITE)/Prefab/Ak47.prefab";
     const string AnimRoot = "Assets/SourceFiles/StarterAssets/ThirdPersonController/Character/Animations/";
     const string ControllerPath = "Assets/Animations/BotLocomotion.controller";
     const string BotPath = "Assets/Resources/InsurgentBot.prefab";
@@ -23,7 +22,8 @@ public static class BotPrefabBuilder
         var ctrl = BuildController();
         if (ctrl == null) return "MISSING CLIPS";
 
-        var weapons = BuildWeaponPrefabs();
+        BravoWeaponBuilder.Build();
+        var weapons = string.Join(", ", PlayerCombat.Loadout.Select(w => w.name));
         var skin = BuildInsurgentMaterial();
         var bot = BuildCharacter(ctrl, "InsurgentBot", true, false, BotPath);
         var player = BuildCharacter(ctrl, "InsurgentPlayer", false, true, PlayerPath);
@@ -56,30 +56,6 @@ public static class BotPrefabBuilder
         return ctrl;
     }
 
-    // ---------------- weapons ----------------
-    static string BuildWeaponPrefabs()
-    {
-        var report = new List<string>();
-
-        // loadout is P90 + M1911 only; drop the old M4A1 prefab if it is still around
-        var staleM4 = WeaponDir + "/M4A1.prefab";
-        if (AssetDatabase.LoadAssetAtPath<GameObject>(staleM4) != null) AssetDatabase.DeleteAsset(staleM4);
-
-        foreach (var pair in new[] { ("Assets/p90/P90_prefab.prefab", "P90"), ("Assets/m1911/m1911_prefab.prefab", "M1911") })
-        {
-            var dst = WeaponDir + "/" + pair.Item2 + ".prefab";
-            AssetDatabase.DeleteAsset(dst);
-            if (AssetDatabase.CopyAsset(pair.Item1, dst)) report.Add(pair.Item2);
-        }
-        AssetDatabase.SaveAssets();
-        // the imported weapons still use Standard-shader materials, which URP draws magenta
-        Recolour(WeaponDir + "/P90.prefab",   "Assets/p90/textures/P90_texture.png",     "Assets/p90/textures/P90_normal.png",   "Weapon_P90");
-        Recolour(WeaponDir + "/M1911.prefab", "Assets/m1911/Materials/textures/m1911_texture.png", "Assets/m1911/Materials/textures/M1911_Normal.png", "Weapon_M1911");
-        Recolour(AkPath, null, null, "Weapon_AK");
-        return string.Join(",", report);
-    }
-
-    // ---------------- characters ----------------
     static string BuildCharacter(AnimatorController ctrl, string name, bool isBot, bool isPlayer, string savePath)
     {
         var root = new GameObject(name);
@@ -135,25 +111,7 @@ public static class BotPrefabBuilder
             var socket = new GameObject("WeaponSocket");
             socket.transform.SetParent(hand, false);
 
-            if (isBot)
-            {
-                var akPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(AkPath);
-                if (akPrefab != null)
-                {
-                    var ak = (GameObject)PrefabUtility.InstantiatePrefab(akPrefab);
-                    ak.name = "AK47";
-                    ak.transform.SetParent(socket.transform, false);
-                    ak.transform.localPosition = new Vector3(0.06f, 0.02f, 0.02f);
-                    ak.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
-                    ak.transform.localScale = Vector3.one;
-                    foreach (var col in ak.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(col);
-
-                    var muzzle = new GameObject("Muzzle");
-                    muzzle.transform.SetParent(ak.transform, false);
-                    muzzle.transform.localPosition = new Vector3(0f, 0.02f, 0.45f);
-                    if (brain != null) brain.weaponMuzzle = muzzle.transform;
-                }
-            }
+            if (isBot) BravoWeaponBuilder.EquipBot(socket.transform, brain, false);
         }
 
         PrefabUtility.SaveAsPrefabAsset(root, savePath);
@@ -195,37 +153,6 @@ public static class BotPrefabBuilder
         return mat;
     }
 
-
-    static void Recolour(string prefabPath, string albedo, string normal, string matName)
-    {
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
-        if (prefab == null) return;
-
-        const string dir = "Assets/Materials/Weapons";
-        if (!AssetDatabase.IsValidFolder("Assets/Materials/Weapons")) AssetDatabase.CreateFolder("Assets/Materials", "Weapons");
-        var matPath = dir + "/" + matName + ".mat";
-
-        var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
-        if (mat == null) { mat = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(mat, matPath); }
-        mat.shader = Shader.Find("Universal Render Pipeline/Lit");
-        if (albedo != null) mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(albedo));
-        if (normal != null) { EnsureNormalMap(normal); mat.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(normal)); mat.EnableKeyword("_NORMALMAP"); }
-        if (albedo == null) mat.color = new Color(0.16f, 0.15f, 0.14f);
-        mat.SetFloat("_Smoothness", 0.45f);
-        EditorUtility.SetDirty(mat);
-
-        var root = PrefabUtility.LoadPrefabContents(prefabPath);
-        foreach (var r in root.GetComponentsInChildren<Renderer>(true))
-        {
-            var n = Mathf.Max(1, r.sharedMaterials.Length);
-            var arr = new Material[n];
-            for (int i = 0; i < n; i++) arr[i] = mat;
-            r.sharedMaterials = arr;
-        }
-        PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
-        PrefabUtility.UnloadPrefabContents(root);
-        AssetDatabase.SaveAssets();
-    }
 
     static void EnsureNormalMap(string path)
     {

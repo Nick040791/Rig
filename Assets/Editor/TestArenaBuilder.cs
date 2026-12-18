@@ -237,7 +237,7 @@ public static class TestArenaBuilder
 
         // Rig traversal course (vault row, wall-run / climb tower, glide + dash gap) east of the arena apron
         BuildRigTraversalCourse(root.transform);
-        // Milestone 2: B / Circle strip + pickup props (APC Tow, Heli Rocket Pod, Tank Gatling, Heli Missile, AK74)
+        // Milestone 2: B / Circle strip + pickup props (APC Tow, Heli Rocket Pod, Tank Gatling, Heli Missile, AR_X, M249 pickups)
         RigM2Setup.EnsureProfileAsset();
         RigCombatPropsBuilder.Build(root.transform);
 

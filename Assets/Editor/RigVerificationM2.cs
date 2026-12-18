@@ -362,16 +362,19 @@ public static partial class RigVerification
         yield return 0.4f;
         Check("Mouse wheel switches weapon and arms from melee mode", combat.Index == (index0 + 1) % PlayerCombat.Loadout.Length && combat.Mode == WeaponModeState.InfantryFirearm,
             combat.HeldName + " mode " + combat.Mode);
+        var rifleSpec = PlayerCombat.Loadout[WeaponIndex("AR_W")];
+        var lmgSpec = PlayerCombat.FindPickupSpec("M249");
+        var launcherSpec = PlayerCombat.Loadout[WeaponIndex("Launcher_G")];
         Check("Weapon spec: rifle ~850 RPM, LMG 750-1000, launcher ~30 RPM, up to 7 rockets",
-            Mathf.Abs(PlayerCombat.Loadout[WeaponIndex("M4_8")].RoundsPerMinute - 850f) < 10f
-            && PlayerCombat.Loadout[WeaponIndex("M249")].RoundsPerMinute is >= 750f and <= 1000f
-            && Mathf.Abs(PlayerCombat.Loadout[WeaponIndex("RPG7")].RoundsPerMinute - 30f) < 1f
-            && PlayerCombat.Loadout[WeaponIndex("RPG7")].mag + PlayerCombat.Loadout[WeaponIndex("RPG7")].ReserveAmmo == 7,
-            "M4_8 " + F(PlayerCombat.Loadout[WeaponIndex("M4_8")].RoundsPerMinute) + " RPM, M249 " + F(PlayerCombat.Loadout[WeaponIndex("M249")].RoundsPerMinute) +
-            " RPM, RPG7 " + F(PlayerCombat.Loadout[WeaponIndex("RPG7")].RoundsPerMinute) + " RPM, rockets " + (PlayerCombat.Loadout[WeaponIndex("RPG7")].mag + PlayerCombat.Loadout[WeaponIndex("RPG7")].ReserveAmmo));
+            Mathf.Abs(rifleSpec.RoundsPerMinute - 850f) < 10f
+            && lmgSpec != null && lmgSpec.RoundsPerMinute is >= 750f and <= 1000f
+            && Mathf.Abs(launcherSpec.RoundsPerMinute - 30f) < 1f
+            && launcherSpec.mag + launcherSpec.ReserveAmmo == 7,
+            "AR_W " + F(rifleSpec.RoundsPerMinute) + " RPM, M249 pickup " + (lmgSpec != null ? F(lmgSpec.RoundsPerMinute) : "missing") +
+            " RPM, Launcher_G " + F(launcherSpec.RoundsPerMinute) + " RPM, rockets " + (launcherSpec.mag + launcherSpec.ReserveAmmo));
 
         // ---- reverting at 0 ammo ----
-        combat.Equip(WeaponIndex("M1911"), true);
+        combat.Equip(WeaponIndex("Pistol_R"), true);
         yield return 0.5f;
         SetAmmo(3, 0);
         int drops = combat.AmmoDepletedDrops;
@@ -381,8 +384,8 @@ public static partial class RigVerification
         yield return 0.5f;
 
         // ---- B pickup must not break wheel switching ----
-        var pickup = RigStripTarget.All.Find(t => t.displayName == "AK74");
-        Check("Test arena has the AK74 pickup prop", pickup != null, pickup != null ? pickup.Point.ToString() : "missing");
+        var pickup = RigStripTarget.All.Find(t => t.displayName == "AR_X");
+        Check("Test arena has the AR_X pickup prop", pickup != null, pickup != null ? pickup.Point.ToString() : "missing");
         if (pickup != null)
         {
             Place(pickup.Point + new Vector3(1.9f, 0.05f, 0f), 270f);
@@ -391,7 +394,7 @@ public static partial class RigVerification
             Shot("m2_pickup_prompt");
             yield return TapKey(Key.B);
             yield return 0.5f;
-            Check("B picks the weapon up into InfantryFirearm", combat.Mode == WeaponModeState.InfantryFirearm && combat.Current.name == "AK74" && !pickup.Available && hub.PickupsTaken == 1,
+            Check("B picks the weapon up into InfantryFirearm", combat.Mode == WeaponModeState.InfantryFirearm && combat.Current.name == "AR_X" && !pickup.Available && hub.PickupsTaken == 1,
                 combat.HeldName + " mode " + combat.Mode + " pickups " + hub.PickupsTaken);
             int after = combat.Index;
             yield return Wheel(1f);
@@ -400,7 +403,27 @@ public static partial class RigVerification
             yield return Wheel(-1f);
             yield return 0.4f;
             Check("Mouse wheel still switches weapons after a B pickup", wheelUp && combat.Index == after && combat.Mode == WeaponModeState.InfantryFirearm,
-                "AK74 -> " + PlayerCombat.Loadout[(after + 1) % PlayerCombat.Loadout.Length].name + " -> " + combat.HeldName);
+                "AR_X -> " + PlayerCombat.Loadout[(after + 1) % PlayerCombat.Loadout.Length].name + " -> " + combat.HeldName);
+            yield return TapKey(Key.B);
+            yield return 0.3f;
+        }
+
+        // ---- loose machine gun pickup (outside the exact Bravo wheel loadout) ----
+        var lmgPickup = RigStripTarget.All.Find(t => t.displayName == "M249");
+        Check("Test arena has the M249 machine gun pickup prop", lmgPickup != null, lmgPickup != null ? lmgPickup.Point.ToString() : "missing");
+        if (lmgPickup != null)
+        {
+            Place(lmgPickup.Point + new Vector3(1.9f, 0.05f, 0f), 270f);
+            yield return 0.6f;
+            yield return TapKey(Key.B);
+            yield return 0.5f;
+            Check("B picks up the loose M249 into InfantryFirearm (not HeavyTurret)",
+                combat.Mode == WeaponModeState.InfantryFirearm && combat.Current.name == "M249" && !lmgPickup.Available && combat.Ammo == 100 && combat.Reserve == 300,
+                combat.HeldName + " mode " + combat.Mode + " ammo " + combat.Ammo + "+" + combat.Reserve);
+            yield return Wheel(1f);
+            yield return 0.4f;
+            Check("Mouse wheel replaces the M249 with a wheel weapon", combat.Mode == WeaponModeState.InfantryFirearm && combat.Current.name != "M249",
+                combat.HeldName + " mode " + combat.Mode);
             yield return TapKey(Key.B);
             yield return 0.3f;
         }
@@ -569,7 +592,7 @@ public static partial class RigVerification
         // ---- deflect a rocket ----
         UnityEngine.Object.Destroy(attacker.gameObject);   // keep the rocket's flight path clear
         yield return null;
-        var rpg = PlayerCombat.Loadout[WeaponIndex("RPG7")];
+        var rpg = PlayerCombat.Loadout[WeaponIndex("Launcher_G")];
         Combatant shooter = MakeDummy("Rocket gunner", new Vector3(100f, 0f, -6f), 100000f, new Color(0.9f, 0.2f, 0.9f));
         Vector3 muzzle = shooter.transform.position + new Vector3(0f, 1.4f, -0.6f);
         Vector3 aimAt = player.transform.position + Vector3.up * 1.1f;
@@ -657,8 +680,8 @@ public static partial class RigVerification
     static IEnumerator M2_LockOnLead()
     {
         Log("\n== M2L lock-on projectile lead ==");
-        yield return LeadTrial("RPG7", new Vector3(84f, 0f, 14f), new Vector3(6f, 0f, 0f), "rocket");
-        yield return LeadTrial("RGD-5", new Vector3(92f, 0f, -16.5f), new Vector3(3f, 0f, 0f), "grenade");
+        yield return LeadTrial("Launcher_G", new Vector3(84f, 0f, 14f), new Vector3(6f, 0f, 0f), "rocket");
+        yield return LeadTrial("Frag", new Vector3(92f, 0f, -16.5f), new Vector3(3f, 0f, 0f), "grenade");
     }
 
     static IEnumerator LeadTrial(string weaponName, Vector3 start, Vector3 velocity, string tag)
@@ -841,7 +864,7 @@ public static partial class RigVerification
         foreach (bool fire in new[] { false, true })
         {
             if (combat.Mode != WeaponModeState.DualRigMelee && combat.IsArmed) { yield return TapKey(Key.B); yield return 0.4f; }
-            combat.Equip(WeaponIndex("RPG7"), true);
+            combat.Equip(WeaponIndex("Launcher_G"), true);
             Place(RigPos(0f), 0f);
             Drive(0f, false, false);
             yield return 0.6f;
@@ -903,14 +926,14 @@ public static partial class RigVerification
         int f0 = rig.RecoilFlips;
         Place(RigPos(0f), 0f);
         yield return 0.6f;
-        combat.Equip(WeaponIndex("RPG7"), true);
+        combat.Equip(WeaponIndex("Launcher_G"), true);
         yield return 0.4f;
         Mouse(true, false); yield return 0.12f; Mouse(false, false);
         yield return 0.5f;
         Check("Grounded launcher fire does not flip", rig.RecoilFlips == f0 && rig.State != RigState.RecoilFlip, "flips +" + (rig.RecoilFlips - f0));
         Drive(1f, false, false);
         yield return 0.5f;
-        combat.Equip(WeaponIndex("M4_8"), true);
+        combat.Equip(WeaponIndex("AR_W"), true);
         Drive(0f, false, true);
         yield return Until(() => !rig.Grounded && rig.VerticalVelocity > 4f, 3f);
         Drive(0f, false, false);

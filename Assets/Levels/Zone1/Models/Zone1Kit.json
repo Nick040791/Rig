@@ -1,0 +1,125 @@
+{
+  "floorHeight": 4.0,
+  "archetypes": [
+    {
+      "name": "L8",
+      "class": "L",
+      "floors": 8,
+      "w": 56.0,
+      "d": 56.0,
+      "height": 34.6,
+      "baseHeight": 6.0,
+      "crown": false
+    },
+    {
+      "name": "L10",
+      "class": "L",
+      "floors": 10,
+      "w": 56.0,
+      "d": 56.0,
+      "height": 42.6,
+      "baseHeight": 6.0,
+      "crown": true
+    },
+    {
+      "name": "L12",
+      "class": "L",
+      "floors": 12,
+      "w": 56.0,
+      "d": 56.0,
+      "height": 50.6,
+      "baseHeight": 6.0,
+      "crown": true
+    },
+    {
+      "name": "L14",
+      "class": "L",
+      "floors": 14,
+      "w": 56.0,
+      "d": 56.0,
+      "height": 58.6,
+      "baseHeight": 6.0,
+      "crown": true
+    },
+    {
+      "name": "W4",
+      "class": "W",
+      "floors": 4,
+      "w": 66.0,
+      "d": 31.0,
+      "height": 18.6,
+      "baseHeight": 6.0,
+      "crown": false
+    },
+    {
+      "name": "W6",
+      "class": "W",
+      "floors": 6,
+      "w": 66.0,
+      "d": 31.0,
+      "height": 26.6,
+      "baseHeight": 6.0,
+      "crown": false
+    },
+    {
+      "name": "W8",
+      "class": "W",
+      "floors": 8,
+      "w": 66.0,
+      "d": 31.0,
+      "height": 34.6,
+      "baseHeight": 6.0,
+      "crown": false
+    },
+    {
+      "name": "W10",
+      "class": "W",
+      "floors": 10,
+      "w": 66.0,
+      "d": 31.0,
+      "height": 42.6,
+      "baseHeight": 6.0,
+      "crown": true
+    },
+    {
+      "name": "M3",
+      "class": "M",
+      "floors": 3,
+      "w": 28.0,
+      "d": 28.0,
+      "height": 14.6,
+      "baseHeight": 6.0,
+      "crown": false
+    },
+    {
+      "name": "M5",
+      "class": "M",
+      "floors": 5,
+      "w": 28.0,
+      "d": 28.0,
+      "height": 22.6,
+      "baseHeight": 6.0,
+      "crown": false
+    },
+    {
+      "name": "M7",
+      "class": "M",
+      "floors": 7,
+      "w": 28.0,
+      "d": 28.0,
+      "height": 30.6,
+      "baseHeight": 6.0,
+      "crown": false
+    },
+    {
+      "name": "M9",
+      "class": "M",
+      "floors": 9,
+      "w": 28.0,
+      "d": 28.0,
+      "height": 38.6,
+      "baseHeight": 6.0,
+      "crown": false
+    }
+  ]
+}

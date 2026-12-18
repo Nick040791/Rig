@@ -24,6 +24,8 @@ public class RigTraversalVfx : MonoBehaviour
     [Header("Air Dash")]
     public float dashScale = 1.5f;
     public float dashBackOffset = 0.35f;
+    [Tooltip("Directional blur inside the third-person silhouette at peak dash speed.")]
+    [Range(0f, .85f)] public float dashBodyBlur = .56f;
 
     [Header("Cinematic effects")]
     [Range(0f, 1f)] public float distortionOpacity = 0.68f;
@@ -37,22 +39,33 @@ public class RigTraversalVfx : MonoBehaviour
     public static void ResetTelemetry() { LaunchShockwaves = LandingShockwaves = DashShockwaves = SkippedMissingPrefab = 0; }
 
     static readonly int TravelId = Shader.PropertyToID("_Travel");
+    static readonly int DashHeadId = Shader.PropertyToID("_DashHead");
+    static readonly int DashFeetId = Shader.PropertyToID("_DashFeet");
+    Transform head, leftFoot, rightFoot;
     Material trailMaterial;
     Mesh trailQuad;
     static readonly int StrengthId = Shader.PropertyToID("_Strength");
     Material zoomMaterial;
-    float zoomPulse;
+    float zoomPulse, travelZoom, glidePower;
+    TacticalCharacterFx characterFx;
+    public float ZoomIntensity { get; private set; }
+    public float BoosterIntensity => booster != null && booster.enabled ? booster.intensity : 0f;
     Light booster;
     float thrust;
     SkinnedMeshRenderer body;
     public float MotionTrailStrength { get; private set; }
+    public float DashBlurStrength { get; private set; }
 
     void Start()
     {
+        characterFx = GetComponent<TacticalCharacterFx>();
         body = GetComponentInChildren<SkinnedMeshRenderer>();
         var animator = GetComponentInChildren<Animator>();
         if (animator != null && animator.isHuman)
         {
+            head = animator.GetBoneTransform(HumanBodyBones.Head);
+            leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
             var torso = animator.GetBoneTransform(HumanBodyBones.UpperChest)
                 ?? animator.GetBoneTransform(HumanBodyBones.Chest);
             if (torso != null)
@@ -76,13 +89,29 @@ public class RigTraversalVfx : MonoBehaviour
         trailQuad.bounds = new Bounds(Vector3.zero, Vector3.one * 8f);
     }
 
-    void DrawZoom()
+    void DrawZoom(bool gliding)
     {
-        if (zoomPulse <= 0f) return;
-        var cam = Camera.main;
-        float intensity = zoomPulse * zoomStrength * (locomotion.WeaponRaised ? 0.35f : 1f);
+        // Keep continuous peripheral zoom much lighter than the launch and dash beats.
+        float speed = Mathf.InverseLerp(10f, locomotion.MaxSprintSpeed, locomotion.PlanarSpeed);
+        float target = gliding ? .10f + .06f * speed :
+            locomotion.OwnsVelocity && locomotion.IsSprintLike ? .075f * speed : 0f;
+        travelZoom = Mathf.MoveTowards(travelZoom, target, Time.deltaTime * 1.2f);
+        float motion = locomotion.WeaponRaised ? 0f : Mathf.Max(travelZoom, zoomPulse);
         zoomPulse = Mathf.MoveTowards(zoomPulse, 0f, Time.deltaTime * 4.8f);
-        if (cam == null || zoomMaterial == null || intensity < 0.002f) return;
+
+        // A hit reads as a quick inward kick, separate from the outward thrust.
+        float hit = 0f;
+        if (characterFx != null && characterFx.CurrentDamagePulse > 0f)
+        {
+            float fade = Mathf.Clamp01(1f - (Time.time - characterFx.LastDamagePulseTime) / .22f);
+            hit = characterFx.CurrentDamagePulse * fade * (locomotion.WeaponRaised ? .22f : .80f);
+        }
+        float intensity = (hit > motion ? -hit : motion) * zoomStrength;
+        ZoomIntensity = 0f;
+        if (zoomMaterial == null || Mathf.Abs(intensity) < .002f) return;
+        var cam = Camera.main;
+        if (cam == null || !cam.enabled) return;
+        ZoomIntensity = intensity;
         zoomMaterial.SetFloat(StrengthId, intensity);
         var draw = new RenderParams(zoomMaterial) { camera = cam, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off };
         Graphics.RenderMesh(draw, trailQuad, 0, Matrix4x4.Translate(cam.transform.position + cam.transform.forward * 2f));
@@ -90,29 +119,45 @@ public class RigTraversalVfx : MonoBehaviour
 
     void LateUpdate()
     {
+        bool gliding = locomotion.OwnsVelocity && locomotion.State == RigState.Glide;
+        glidePower = Mathf.MoveTowards(glidePower, gliding ? .72f : 0f, Time.deltaTime * 5f);
         if (booster != null)
         {
             float charge = locomotion.Charging ? locomotion.Charge01 : 0f;
-            float power = Mathf.Max(thrust, charge * charge);
+            float power = Mathf.Max(glidePower, Mathf.Max(thrust, charge * charge));
             booster.enabled = body != null && body.enabled && power > 0.02f;
             booster.intensity = power * 0.8f;
             thrust = Mathf.MoveTowards(thrust, 0f, Time.deltaTime * 4.5f);
         }
-        DrawZoom();
-        MotionTrailStrength = 0f;
-        if (!locomotion.OwnsVelocity || trailMaterial == null || body == null || !body.enabled) return;
+        DrawZoom(gliding);
+        MotionTrailStrength = DashBlurStrength = 0f;
+        if ((locomotion.WeaponRaised && !gliding) || !locomotion.OwnsVelocity || trailMaterial == null || body == null || !body.enabled) return;
         bool dash = locomotion.State == RigState.AirDash;
-        bool powered = locomotion.IsSprintLike || dash || locomotion.State == RigState.Glide
+        bool powered = locomotion.IsSprintLike || dash || gliding
                     || (locomotion.State == RigState.ChargedJump && !locomotion.Charging);
         if (!powered) return;
 
         Vector3 velocity = locomotion.Grounded ? locomotion.PlanarVelocity : locomotion.Velocity;
         float speed = Mathf.InverseLerp(9f, locomotion.MaxSprintSpeed, velocity.magnitude);
+        if (gliding) speed = Mathf.Max(speed, .6f);
         if (speed <= 0f) return;
-        Vector3 exposure = Vector3.ClampMagnitude(velocity * 0.06f, dash ? 2.45f : 1.65f);
-        MotionTrailStrength = speed * (dash ? 0.88f : 0.48f);
+        var cam = Camera.main;
+        if (!cam || !cam.enabled || (cam.transform.position - transform.position).sqrMagnitude < 1f) return;
+        bool running = locomotion.Grounded && !dash;
+        Vector3 exposure = Vector3.ClampMagnitude(velocity * (running ? .022f : .05f), dash ? 2.2f : 1.25f);
+        MotionTrailStrength = speed * (dash ? .75f : running ? .15f : locomotion.WeaponRaised ? .10f : .34f);
         trailMaterial.SetVector(TravelId, new Vector4(exposure.x, exposure.y, exposure.z, MotionTrailStrength));
-        var draw = new RenderParams(trailMaterial) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off };
+        if (dash && !locomotion.Grounded && head != null && leftFoot != null && rightFoot != null)
+        {
+            float phase = locomotion.DashProgress;
+            float pulse = Mathf.SmoothStep(0f, 1f, Mathf.Min(phase / .22f, (1f - phase) / .30f));
+            DashBlurStrength = speed * pulse * dashBodyBlur;
+            Vector3 h = head.position;
+            trailMaterial.SetVector(DashHeadId, new Vector4(h.x, h.y, h.z, DashBlurStrength));
+            trailMaterial.SetVector(DashFeetId, (leftFoot.position + rightFoot.position) * .5f);
+        }
+        else trailMaterial.SetVector(DashHeadId, Vector4.zero);
+        var draw = new RenderParams(trailMaterial) { camera = cam, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off };
         Graphics.RenderMesh(draw, trailQuad, 0, Matrix4x4.Translate(transform.position + Vector3.up * 1.05f));
     }
 
@@ -137,8 +182,8 @@ public class RigTraversalVfx : MonoBehaviour
     void OnDisable()
     {
         if (booster != null) booster.enabled = false;
-        thrust = zoomPulse = 0f;
-        MotionTrailStrength = 0f;
+        thrust = zoomPulse = travelZoom = glidePower = ZoomIntensity = 0f;
+        MotionTrailStrength = DashBlurStrength = 0f;
         if (locomotion == null) return;
         locomotion.SuperJumpLaunched -= OnLaunch;
         locomotion.WallJumped -= OnWallJump;
