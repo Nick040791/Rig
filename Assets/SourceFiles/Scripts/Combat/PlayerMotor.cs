@@ -52,6 +52,7 @@ public class PlayerMotor : MonoBehaviour
 
     CharacterController cc;
     RigLocomotion rig;
+    PlayerCombat weapons;
     TacticalCharacterAnimation characterAnim;
     OverShoulderCamera ots;
     Combatant combatant;
@@ -150,6 +151,7 @@ public class PlayerMotor : MonoBehaviour
         cc = GetComponent<CharacterController>();
         rig = GetComponent<RigLocomotion>();
         combatant = GetComponent<Combatant>();
+        weapons = GetComponent<PlayerCombat>();
         characterAnim = GetComponentInChildren<TacticalCharacterAnimation>(true);
         rootYaw = transform.eulerAngles.y;
         yawInitialized = true;
@@ -392,7 +394,7 @@ public class PlayerMotor : MonoBehaviour
 #endif
 
         RawMoveInput = move;
-        Aiming = aimInput;
+        Aiming = aimInput && (weapons == null || weapons.IsArmed);
 
         Quaternion yawRot = Quaternion.Euler(0f, AimYaw, 0f);
         Vector3 forward = yawRot * Vector3.forward;
@@ -566,6 +568,11 @@ public class PlayerMotor : MonoBehaviour
             rootYaw = AimYaw;
             rootYawVel = 0f;
             RootTurnSpeed = ots != null ? ots.YawVelocity : 0f;
+        }
+        else if (weapons != null && weapons.Melee.Active && !InCover)
+        {
+            rootYaw = Mathf.SmoothDampAngle(rootYaw, AimYaw, ref rootYawVel, 0.045f, maxRootTurnSpeed * 2f, dt);
+            RootTurnSpeed = Mathf.DeltaAngle(prevRootYaw, rootYaw) / dt;
         }
         else if (rigOwns && rig.FacingValid)
         {

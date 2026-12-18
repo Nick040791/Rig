@@ -17,13 +17,17 @@ public class RigTraversalVfx : MonoBehaviour
     public float launchScaleMin = 1.5f;
     public float launchScaleMax = 3.2f;
     [Header("Landing")]
-    public float landingMinImpact = 14f;
+    public float landingMinImpact = 20f;
     public float landingScaleMin = 1.2f;
     public float landingScaleMax = 2.6f;
     public float landingBlastImpact = 28f;
     [Header("Air Dash")]
     public float dashScale = 1.5f;
     public float dashBackOffset = 0.35f;
+
+    [Header("Cinematic effects")]
+    [Range(0f, 1f)] public float distortionOpacity = 0.68f;
+    [Range(0f, 0.25f)] public float zoomStrength = 0.115f;
 
     // Telemetry for verification tooling
     public static int LaunchShockwaves { get; private set; }
@@ -35,35 +39,66 @@ public class RigTraversalVfx : MonoBehaviour
     static readonly int TravelId = Shader.PropertyToID("_Travel");
     Material trailMaterial;
     Mesh trailQuad;
-    Light chargeLight;
+    static readonly int StrengthId = Shader.PropertyToID("_Strength");
+    Material zoomMaterial;
+    float zoomPulse;
+    Light booster;
+    float thrust;
     SkinnedMeshRenderer body;
     public float MotionTrailStrength { get; private set; }
 
     void Start()
     {
         body = GetComponentInChildren<SkinnedMeshRenderer>();
-        var source = new GameObject("Rig charge");
-        source.transform.SetParent(transform, false);
-        source.transform.localPosition = new Vector3(0f, 0.55f, -0.32f);
-        chargeLight = source.AddComponent<Light>();
-        chargeLight.type = LightType.Point;
-        chargeLight.color = new Color(0.18f, 0.74f, 1f);
-        chargeLight.range = 2.4f;
-        chargeLight.enabled = false;
-
+        var animator = GetComponentInChildren<Animator>();
+        if (animator != null && animator.isHuman)
+        {
+            var torso = animator.GetBoneTransform(HumanBodyBones.UpperChest)
+                ?? animator.GetBoneTransform(HumanBodyBones.Chest);
+            if (torso != null)
+            {
+                var socket = torso.Find("holster_back");
+                booster = new GameObject("Backpack booster").AddComponent<Light>();
+                booster.transform.SetParent(socket != null ? socket : torso, false);
+                booster.transform.localPosition = socket != null ? new Vector3(0f, 0f, -0.095f) : new Vector3(0f, 0f, -0.25f);
+                booster.range = 0.68f;
+                booster.color = new Color(1f, 0.94f, 0.83f);
+                booster.enabled = false;
+            }
+        }
+        var zoom = Resources.Load<Shader>("RigZoom");
+        if (zoom != null && zoom.isSupported) zoomMaterial = new Material(zoom);
         var shader = Resources.Load<Shader>("RigTrail");
-        if (shader == null || !shader.isSupported) return;
-        trailMaterial = new Material(shader) { name = "Rig motion exposure" };
+        if (shader != null && shader.isSupported) trailMaterial = new Material(shader) { name = "Rig motion exposure" };
         trailQuad = new Mesh { name = "Rig motion bounds" };
         trailQuad.vertices = new[] { Vector3.zero, Vector3.right, Vector3.up, new Vector3(1, 1, 0) };
         trailQuad.triangles = new[] { 0, 1, 2, 2, 1, 3 };
         trailQuad.bounds = new Bounds(Vector3.zero, Vector3.one * 8f);
     }
 
+    void DrawZoom()
+    {
+        if (zoomPulse <= 0f) return;
+        var cam = Camera.main;
+        float intensity = zoomPulse * zoomStrength * (locomotion.WeaponRaised ? 0.35f : 1f);
+        zoomPulse = Mathf.MoveTowards(zoomPulse, 0f, Time.deltaTime * 4.8f);
+        if (cam == null || zoomMaterial == null || intensity < 0.002f) return;
+        zoomMaterial.SetFloat(StrengthId, intensity);
+        var draw = new RenderParams(zoomMaterial) { camera = cam, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off };
+        Graphics.RenderMesh(draw, trailQuad, 0, Matrix4x4.Translate(cam.transform.position + cam.transform.forward * 2f));
+    }
+
     void LateUpdate()
     {
-        chargeLight.enabled = locomotion.OwnsVelocity && locomotion.Charging;
-        chargeLight.intensity = 4f * Mathf.Pow(locomotion.Charge01, 2f);
+        if (booster != null)
+        {
+            float charge = locomotion.Charging ? locomotion.Charge01 : 0f;
+            float power = Mathf.Max(thrust, charge * charge);
+            booster.enabled = body != null && body.enabled && power > 0.02f;
+            booster.intensity = power * 0.8f;
+            thrust = Mathf.MoveTowards(thrust, 0f, Time.deltaTime * 4.5f);
+        }
+        DrawZoom();
         MotionTrailStrength = 0f;
         if (!locomotion.OwnsVelocity || trailMaterial == null || body == null || !body.enabled) return;
         bool dash = locomotion.State == RigState.AirDash;
@@ -83,7 +118,8 @@ public class RigTraversalVfx : MonoBehaviour
 
     void OnDestroy()
     {
-        if (chargeLight != null) Destroy(chargeLight.gameObject);
+        if (booster != null) Destroy(booster.gameObject);
+        if (zoomMaterial != null) Destroy(zoomMaterial);
         if (trailMaterial != null) Destroy(trailMaterial);
         if (trailQuad != null) Destroy(trailQuad);
     }
@@ -100,7 +136,8 @@ public class RigTraversalVfx : MonoBehaviour
 
     void OnDisable()
     {
-        if (chargeLight != null) chargeLight.enabled = false;
+        if (booster != null) booster.enabled = false;
+        thrust = zoomPulse = 0f;
         MotionTrailStrength = 0f;
         if (locomotion == null) return;
         locomotion.SuperJumpLaunched -= OnLaunch;
@@ -113,13 +150,21 @@ public class RigTraversalVfx : MonoBehaviour
     {
         if (library == null) library = BallisticVfxPool.ActiveVfxLibrary;
         if (library == null || library.GetShockwavePrefab(kind) == null) { SkippedMissingPrefab++; return false; }
-        return BallisticVfxPool.SpawnShockwave(kind, pos, rot, scale);
+        // These one-metre, one-second particles need to expand before the player
+        // clears the launch point or the chase camera passes through a dash.
+        return BallisticVfxPool.SpawnShockwave(kind, pos, rot, scale * 3.6f, distortionOpacity, 2.4f);
+    }
+
+    public void StrikeWave(Vector3 point, bool heavy)
+    {
+        Fire(heavy ? ShockwaveVfxKind.MirzaBlastPrimary : ShockwaveVfxKind.MirzaBlastSecondary,
+            point, Quaternion.identity, heavy ? 3.9f : 2.2f);
     }
 
     void OnWallJump(Vector3 pos, Vector3 normal)
     {
         Vector3 center = pos + Vector3.up - normal * 0.25f;
-        BallisticVfxPool.TraversalBurst(center, normal, launchScaleMin, false);
+        thrust = zoomPulse = 0.45f;
         if (Fire(ShockwaveVfxKind.MirzaBlastSecondary, center, Quaternion.LookRotation(normal), launchScaleMin))
             LaunchShockwaves++;
     }
@@ -127,7 +172,9 @@ public class RigTraversalVfx : MonoBehaviour
     void OnLaunch(float charge01, Vector3 pos, float height)
     {
         float s = Mathf.Lerp(launchScaleMin, launchScaleMax, charge01);
-        BallisticVfxPool.TraversalBurst(pos, Vector3.up, s, true);
+        thrust = Mathf.Max(0.35f, charge01);
+        if (charge01 >= launchMinCharge) zoomPulse = Mathf.Lerp(0.35f, 1f, charge01);
+        BallisticVfxPool.TraversalDust(pos, s);
         bool a = charge01 >= launchMinCharge && Fire(ShockwaveVfxKind.MirzaBlastPrimary, pos + Vector3.up * 0.35f, Quaternion.identity, s);
         bool b = Fire(ShockwaveVfxKind.MirzaBlastSecondary, pos + Vector3.up * 0.20f, Quaternion.identity, s * 0.8f);
         if (a || b) LaunchShockwaves++;
@@ -144,7 +191,7 @@ public class RigTraversalVfx : MonoBehaviour
         if (!heavy && impact < landingMinImpact) return;
         float t = Mathf.InverseLerp(landingMinImpact, landingBlastImpact, impact);
         float s = Mathf.Lerp(landingScaleMin, landingScaleMax, t);
-        BallisticVfxPool.TraversalBurst(pos, Vector3.up, s, true);
+        BallisticVfxPool.TraversalDust(pos, s);
         bool a = Fire(ShockwaveVfxKind.MirzaHeavyCover, pos + Vector3.up * 0.2f, Quaternion.identity, s);
         if (impact >= landingBlastImpact) Fire(ShockwaveVfxKind.MirzaBlastSecondary, pos + Vector3.up * 0.3f, Quaternion.identity, s * 0.9f);
         if (a) LandingShockwaves++;
@@ -155,7 +202,7 @@ public class RigTraversalVfx : MonoBehaviour
         if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
         Vector3 pos = transform.position + Vector3.up * 1.05f - dir.normalized * dashBackOffset;
         Quaternion rot = Quaternion.LookRotation(-dir.normalized, Vector3.up);
-        BallisticVfxPool.TraversalBurst(pos, -dir.normalized, dashScale, false);
+        thrust = zoomPulse = 1f;
         bool a = Fire(ShockwaveVfxKind.MirzaBlastSecondary, pos, rot, dashScale * (snapped ? 1.25f : 1f));
         if (a) DashShockwaves++;
     }

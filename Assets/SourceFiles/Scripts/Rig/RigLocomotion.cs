@@ -681,7 +681,7 @@ public class RigLocomotion : MonoBehaviour
         }
 
         // Glide: RT held, falling (or at apex)
-        if (sprintHeld && airTime > 0.15f && vel.y <= tuning.glideEntryVerticalSpeed)
+        if (sprintHeld && (wishMag > 0.15f || PlanarSpeed > 4f) && airTime > 0.15f && vel.y <= tuning.glideEntryVerticalSpeed)
         {
             SetState(RigState.Glide);
             StepGlide(dt, wishDir, wishMag, false);

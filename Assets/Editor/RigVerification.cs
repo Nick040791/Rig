@@ -276,6 +276,16 @@ public static class RigVerification
         ots = cam != null ? cam.GetComponent<OverShoulderCamera>() : null;
         Check("Player has RigLocomotion + RigTraversalVfx", rig != null && player.GetComponent<RigTraversalVfx>() != null, "rig=" + (rig != null));
         if (rig == null) yield break;
+#if ENABLE_INPUT_SYSTEM
+        // Ignore physical mouse and controller motion from other windows in unattended runs.
+        if (Application.isBatchMode)
+        {
+            foreach (var device in InputSystem.devices)
+                if (device.native && (device is Mouse || device is Keyboard || device is Gamepad))
+                    InputSystem.DisableDevice(device);
+            typeof(OverShoulderCamera).GetField("pitch", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ots, 4f);
+        }
+#endif
         Check("Traversal course present", GameObject.Find("RigTraversalCourse") != null && GameObject.Find("RigCourseStart") != null, "RigTraversalCourse/RigCourseStart");
 
         foreach (var b in UnityEngine.Object.FindObjectsByType<BotBrain>(FindObjectsInactive.Include)) if (b != null) b.enabled = false;
@@ -403,7 +413,8 @@ public static class RigVerification
         {
             var m = RigMultipliers.Identity; m.jump = mult; rig.SetMultipliers(m);
             Diag("S2 before place x" + F(mult));
-            Place(RigPos(0f));
+            // Stand just short of a lane stripe so the refracted line is visible off the blue spawn pad.
+            Place(RigPos(14.4f));
             yield return 0.8f;
             Diag("S2 after place x" + F(mult));
             float startY = player.transform.position.y;
@@ -427,19 +438,26 @@ public static class RigVerification
                 Check("Jump wind-up progressively lowers hips", rig.Charging && early > mid + 0.08f && mid > late + 0.08f,
                     "hip Y " + F(early) + " > " + F(mid) + " > " + F(late));
                 Shot("charge_windup");
+                var booster = Array.Find(player.GetComponentsInChildren<Light>(), l => l.name == "Backpack booster");
+                Check("Charge light follows the backpack", booster != null && booster.enabled && booster.intensity > 0f
+                    && booster.transform.position.y > pelvis.position.y + 0.18f,
+                    booster == null ? "missing" : booster.transform.parent.name + " height above hips=" + F(booster.transform.position.y - pelvis.position.y));
+                ExternalShotAt("backpack_charge", player.transform.position, new Vector3(0.75f, 1.55f, -1.8f), 0.94f, 46f);
             }
             yield return Until(() => rig.LaunchCount != launch0, 3f);
             float lowest = 1f, highest = 0f;
             float chargeTime = Time.time - tHold;
             // keep holding Jump (as a player would) so auto-release is what fired the launch
             float peak = startY; float t1 = Time.time; bool shotLaunch = false, shotApex = false;
+            float apexTime = t1;
             while (Time.time - t1 < 25f)
             {
+                if (player.transform.position.y > peak) apexTime = Time.time;
                 peak = Mathf.Max(peak, player.transform.position.y);
                 Vector3 feet = player.transform.position;
                 lowest = Mathf.Min(lowest, cam.WorldToViewportPoint(feet).y);
                 highest = Mathf.Max(highest, cam.WorldToViewportPoint(feet + Vector3.up * 2f).y);
-                if (!shotLaunch && Time.time - t1 > 0.10f && mult == 1f) { ExternalShotAt("shockwave_super_jump_launch", launchPos, new Vector3(6.5f, 1.4f, -4.5f), 1.4f, 60f); Shot("shockwave_super_jump_launch_followcam"); shotLaunch = true; }
+                if (!shotLaunch && Time.time - t1 > 0.06f && mult == 1f) { ExternalShotAt("shockwave_super_jump_launch", launchPos, new Vector3(5f, 2.7f, -4f), 1.9f, 60f); Shot("shockwave_super_jump_launch_followcam"); shotLaunch = true; }
                 if (!shotApex && rig.VerticalVelocity < 0f && mult == 1f) { Shot("super_jump_apex"); shotApex = true; }
                 if (rig.VerticalVelocity < 0f) Drive(0f, false, false);
                 if (Time.time - t1 > 1f && rig.Grounded && rig.State != RigState.ChargedJump) break;
@@ -448,6 +466,8 @@ public static class RigVerification
             Drive(0f, false, false);
             Check("Follow camera keeps full jump in frame", lowest > 0f && highest < 1f, "viewport Y " + F(lowest) + " to " + F(highest));
             float h = peak - startY;
+            Check("Free fall from jump apex takes under one second", rig.Grounded && Time.time - apexTime < 1f,
+                F(h) + " m in " + F(Time.time - apexTime) + " s");
             yield return 0.1f;   // let the touch-down tick (and its Landed event) run
             Diag("S2 after landing x" + F(mult));
             if (mult == 1f) { ExternalShotAt("heavy_landing_shockwave", landPos, new Vector3(6f, 1.6f, -5f), 1.0f, 60f); Shot("heavy_landing_followcam"); }
@@ -515,8 +535,16 @@ public static class RigVerification
                     "strength=" + F(trail.MotionTrailStrength));
                 Check("Air dash boosts motion blur", fx != null && fx.CurrentMotionBlur > 0.45f,
                     fx != null ? F(fx.CurrentMotionBlur) : "no FX controller");
-                ExternalShotAt("air_dash_shockwave", dashPos, new Vector3(5f, 0.6f, -3.5f), 1.0f, 60f);
+                ExternalShotAt("air_dash_shockwave", dashPos, new Vector3(2.7f, 2.2f, -3.2f), 0.85f, 60f);
                 Shot("air_dash_followcam");
+                var zoom = Resources.Load<Shader>("RigZoom");
+                Check("Easy Zoom Blur shader compiles", zoom != null && zoom.isSupported && !ShaderUtil.ShaderHasError(zoom),
+                    zoom != null ? zoom.name : "missing");
+                var wave = UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Exclude);
+                bool distortion = Array.Exists(wave, ps => ps.name.StartsWith("Shockwave_MirzaBlastSecondary")
+                    && ps.particleCount > 0 && ps.main.startColor.color.a < 1f && ps.main.startColor.color.a > 0f
+                    && ps.GetComponent<ParticleSystemRenderer>().sharedMaterial.shader.name == "Mirza Beig/Distortion Shockwave Particle");
+                Check("Dash emits translucent Mirza refraction", distortion, "alpha=" + F(trail.distortionOpacity));
                 dashShot = true;
             }
             yield return 0.36f;
@@ -766,8 +794,102 @@ public static class RigVerification
         InputSystem.QueueStateEvent(kb, new KeyboardState());
         yield return 0.3f;
         Check("H restores Rig", motor.OwnedByRig, rig.Owner.ToString());
+
+        int savedAmmo = combat.Ammo;
+        int savedShots = combat.ShotSequence;
+        var previous = combat.HeldTransform;
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.R));
+        yield return 0.1f;
+        Check("Reload starts before holstering", combat.Reloading, "ammo=" + savedAmmo);
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.B));
+        yield return 0.2f;
+        press(true, true, false, true, true);
+        yield return 1.1f;
+        Check("B holsters, cancels reload and blocks weapon input", !combat.IsArmed && !previous.gameObject.activeSelf
+            && !combat.Reloading && !motor.Aiming && combat.ShotSequence == savedShots && !combat.FlashlightOn
+            && animator.GetLayerWeight(1) < 0.01f && combat.HeldTransform == null, combat.HeldName);
+        Check("Unarmed sprint stays in Rig", !combat.IsArmed && motor.OwnedByRig && rig.PlanarSpeed > 0.95f * rig.MaxSprintSpeed, F(rig.PlanarSpeed));
+        ExternalShotAt("unarmed_sprint", player.transform.position, new Vector3(2.5f, 1.25f, 1.7f), 1f, 48f);
+        press(false, false, false, false, false);
+        yield return 0.35f;
+        Place(RigPos(12f));
+        yield return 0.5f;
+        Combatant Target(float x, float z)
+        {
+            var go = new GameObject("Strike target");
+            go.transform.position = player.transform.position + new Vector3(x, 0f, z);
+            var capsule = go.AddComponent<CapsuleCollider>();
+            capsule.center = Vector3.up;
+            capsule.height = 2f;
+            capsule.radius = 0.27f;
+            go.AddComponent<BoxCollider>().center = Vector3.up;
+            var target = go.AddComponent<Combatant>();
+            target.health = target.maxHealth = 1000f;
+            return target;
+        }
+        var near = Target(0f, 1.7f);
+        var far = Target(3.6f, 3.6f);
+        var hidden = Target(-3f, 2.1f);
+        var barrier = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        barrier.transform.position = player.transform.position + new Vector3(-1.7f, 1f, 1.6f);
+        barrier.transform.localScale = new Vector3(0.3f, 2.5f, 2.5f);
+        float hp = player.GetComponent<Combatant>().health;
+        int waves = BallisticVfxPool.TotalAssetStoreShockwavesSpawned;
+        yield return 0.1f;
+        press(false, false, false, false, true);
+        yield return 0.12f;
+        bool windup = near.health == 1000f && combat.Melee.Active;
+        press(false, false, false, false, false);
+        yield return 0.12f;
+        ExternalShotAt("unarmed_punch", player.transform.position, new Vector3(2.3f, 1.23f, 1.1f), 1.1f, 50f);
+        float damage = 1000f - near.health;
+        Check("Punch makes one contact after wind-up", windup && damage > 120f && damage <= 240f && far.health == 1000f,
+            "damage=" + F(damage));
+        yield return 0.32f;
+        press(false, false, false, true, false);
+        yield return 0.23f;
+        ExternalShotAt("slam_windup", player.transform.position, new Vector3(2.3f, 1.55f, 1.2f), 1.1f, 58f);
+        press(false, false, false, false, false);
+        yield return 0.19f;
+        ExternalShotAt("slam_contact", player.transform.position, new Vector3(2.3f, 1.55f, 1.2f), 1.1f, 58f);
+        float heavyHit = 1000f - near.health - damage;
+        Check("Slam has radial falloff and hits each target once", heavyHit > damage && heavyHit <= 420f
+            && far.health < 1000f && 1000f - far.health < heavyHit, "near=" + F(heavyHit) + " far=" + F(1000f - far.health));
+        Check("Wave respects cover and excludes the player", hidden.health == 1000f && player.GetComponent<Combatant>().health == hp,
+            "blocked=" + F(1000f - hidden.health));
+        Check("Both strikes emit a distortion wave", BallisticVfxPool.TotalAssetStoreShockwavesSpawned == waves + 2,
+            "waves=" + (BallisticVfxPool.TotalAssetStoreShockwavesSpawned - waves));
+        foreach (var go in new[] { near.gameObject, far.gameObject, hidden.gameObject, barrier }) UnityEngine.Object.Destroy(go);
+        yield return 0.55f;
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.B));
+        yield return 0.25f;
+        Check("B redraws the same weapon without refilling", combat.IsArmed && previous == combat.HeldTransform
+            && combat.Ammo == savedAmmo && animator.GetLayerWeight(1) > 0.99f, combat.HeldName + " ammo=" + combat.Ammo);
+        InputSystem.QueueStateEvent(kb, new KeyboardState());
+        yield return 0.1f;
+        var pad = InputSystem.AddDevice<Gamepad>("RigVerifyGamepad");
+        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.Select));
+        yield return 0.15f;
+        Check("Gamepad Select holsters", !combat.IsArmed, combat.HeldName);
+        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.LeftShoulder));
+        yield return 0.12f;
+        Check("LB starts a punch", combat.Melee.Active && !combat.Melee.Heavy, combat.HeldName);
+        InputSystem.QueueStateEvent(pad, new GamepadState());
+        yield return 0.45f;
+        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.West));
+        yield return 0.12f;
+        Check("West button starts a slam", combat.Melee.Active && combat.Melee.Heavy, combat.HeldName);
+        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.Select));
+        yield return 0.2f;
+        Check("Gamepad Select redraws", combat.IsArmed && combat.Ammo == savedAmmo, combat.HeldName);
+        InputSystem.RemoveDevice(pad);
+        press(false, false, false, false, true);
+        yield return 0.2f;
+        Check("Redrawn weapon fires", combat.ShotSequence > savedShots, "shots=" + (combat.ShotSequence - savedShots));
+        press(false, false, false, false, false);
+        yield return 0.2f;
 #endif
-        // f) forced tactical profile: single owner, PlayerMotor pace
+        // Forced tactical profile: single owner, PlayerMotor pace
         rig.profileMode = LocomotionProfileMode.ForceTactical;
         yield return Until(() => rig.Owner == LocomotionProfile.Tactical, 4f);
         Check("ForceTactical hands velocity to PlayerMotor", rig.Owner == LocomotionProfile.Tactical && !motor.OwnedByRig, "owner=" + rig.Owner + " motor.OwnedByRig=" + motor.OwnedByRig);
@@ -778,6 +900,19 @@ public static class RigVerification
         Log("f) tactical walk speed " + F(walk) + " m/s (PlayerMotor walkSpeed " + F(motor.walkSpeed) + ")");
         Check("Tactical walk pace = PlayerMotor.walkSpeed (kept, not Rig speeds)", Mathf.Abs(walk - motor.walkSpeed) < 0.5f, F(walk) + " vs " + F(motor.walkSpeed));
         InputSystem.QueueStateEvent(kb, new KeyboardState());
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.Digit2));
+        yield return 0.8f;
+        var arm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+        var wrist = animator.GetBoneTransform(HumanBodyBones.RightHand);
+        float forward = Vector3.Dot(wrist.position - arm.position, player.transform.forward);
+        Check("One-handed hip pose holds wrist out in front", combat.Current.oneHanded && forward > 0.32f, "reach=" + F(forward));
+        ExternalShotAt("pistol_ready", player.transform.position, new Vector3(2f, 1.34f, 0.9f), 1.12f, 52f);
+        press(false, false, false, true, false);
+        yield return 0.45f;
+        ExternalShotAt("pistol_aim", player.transform.position, new Vector3(-2f, 1.34f, 0.9f), 1.12f, 52f);
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.Digit1));
+        InputSystem.QueueStateEvent(mouse, new MouseState());
+        yield return 0.4f;
         InputSystem.onAfterUpdate -= SelectTestDevices;
         InputSystem.RemoveDevice(kb);
         InputSystem.RemoveDevice(mouse);
@@ -818,6 +953,9 @@ public static class RigVerification
         victim.TakeDamage(30f, null, point, Vector3.forward);
         yield return 0.05f;
         Shot("heavy_damage");
+        Check("Damage has no screen-wide impact frame",
+            !Array.Exists(cam.GetComponentsInChildren<ParticleSystem>(), ps => ps.name == "Impact Frame" && ps.particleCount > 0),
+            "localized impact only");
         Check("Heavy non-bullet damage emits one combatant impact",
             BallisticVfxPool.GetAssetStoreImpactSpawns(ImpactVfxCategory.Combatant) == hits + 1, "damage=" + F(victim.LastDamage));
         victim.TakeDamage(30f, null, point, Vector3.forward, Vector3.back);

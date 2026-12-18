@@ -92,10 +92,10 @@ public class RigLocomotionTuning
 
     [Header("Gravity & Air")]
     public float gravity = -30f;
-    public float terminalFallSpeed = -70f;
+    public float terminalFallSpeed = -96f;
     [Tooltip("Gravity multipliers for free flight only. Vault and wall geometry use the base gravity.")]
     public float ascentGravityScale = 1.28f;
-    public float descentGravityScale = 1.75f;
+    public float descentGravityScale = 3f;
     public float airAcceleration = 14f;
     public float airTurnRate = 200f;
 
@@ -127,14 +127,14 @@ public class RigLocomotionTuning
 
     [Header("Glide")]
     [Tooltip("Downward speed while gliding (m/s) at glide multiplier 1.")]
-    public float glideSinkSpeed = 5.5f;
-    public float glideVerticalResponse = 14f;
+    public float glideSinkSpeed = 6.2f;
+    public float glideVerticalResponse = 32f;
     public float glideTurnRate = 110f;
     [Tooltip("Glide horizontal speed bleeds toward the floor at this rate (m/s^2). 0 = no decay (late-game thrusters).")]
     public float glideSpeedDecay = 0.9f;
     public float glideMinSpeed = 11f;
     [Tooltip("Glide may start once vertical speed is below this (m/s), i.e. at/after the jump apex.")]
-    public float glideEntryVerticalSpeed = 2f;
+    public float glideEntryVerticalSpeed = 0f;
 
     [Header("Auto-Vault")]
     public float maxVaultHeight = 1.45f;
@@ -155,5 +155,5 @@ public class RigLocomotionTuning
 
     [Header("Heavy Landing")]
     [Tooltip("Impact speed (m/s) that counts as a heavy landing for VFX/animation.")]
-    public float heavyLandingSpeed = 14f;
+    public float heavyLandingSpeed = 20f;
 }

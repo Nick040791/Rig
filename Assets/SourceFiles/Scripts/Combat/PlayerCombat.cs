@@ -282,9 +282,13 @@ public class PlayerCombat : MonoBehaviour
     public int Magazine => Current.mag;
     public int ShotSequence { get; private set; }
     public bool Reloading => reloadAt > 0f && Time.time < reloadAt;
-    public string HeldName => heldWeapon;
-    public Transform HeldTransform => held != null ? held.transform : null;
-    public bool FlashlightOn => tacticalLightOn;
+    // Keep the selected slot and its magazine intact while the hands are empty.
+    public RigMelee Melee { get; } = new RigMelee();
+    bool holstered;
+    public bool IsArmed => !holstered && held != null;
+    public string HeldName => IsArmed ? heldWeapon : "Unarmed";
+    public Transform HeldTransform => IsArmed ? held.transform : null;
+    public bool FlashlightOn => IsArmed && tacticalLightOn;
     public float LastHitMarkerTime { get; private set; } = -10f;
     public bool LastHitWasKill { get; private set; }
     public bool LastHitWasHeadshot { get; private set; }
@@ -449,18 +453,49 @@ public class PlayerCombat : MonoBehaviour
         return false;
     }
 
+    public void ToggleHolster()
+    {
+        if (held == null || (holstered && !IsAvailable(Index))) return;
+        Melee.Cancel();
+        holstered = !holstered;
+        if (holstered)
+        {
+            CancelReload();
+            shotPending = false;
+            lastShotTime = -10f;
+        }
+        held.SetActive(!holstered);
+        if (!holstered)
+        {
+            characterAnim?.WeaponSwitched();
+            PlayEquip();
+        }
+    }
+
+    void CancelReload()
+    {
+        reloadAt = -1f;
+        if (reloadAudioRoutine != null) { StopCoroutine(reloadAudioRoutine); reloadAudioRoutine = null; }
+    }
+
     public void Equip(int index, bool force = false)
     {
         if (!force && Time.time < nextSwitchAt) return;
         index = Mathf.Clamp(index, 0, Loadout.Length - 1);
         if (!force && !IsAvailable(index)) return;
+        if (!force && index == Index && holstered)
+        {
+            ToggleHolster();
+            return;
+        }
+        Melee.Cancel();
+        holstered = false;
         Index = index;
         nextSwitchAt = Time.time + 0.28f;
 
         if (held != null) Destroy(held);
         ammo = Current.mag;
-        reloadAt = -1f;
-        if (reloadAudioRoutine != null) { StopCoroutine(reloadAudioRoutine); reloadAudioRoutine = null; }
+        CancelReload();
         heldWeapon = Current.name;
 
         foreach (var t in GetComponentsInChildren<Transform>(true))
@@ -582,6 +617,7 @@ public class PlayerCombat : MonoBehaviour
         var me = GetComponent<Combatant>();
         if (me != null && !me.Alive)
         {
+            Melee.Cancel();
             if (flashlightRig != null && flashlightRig.activeSelf) flashlightRig.SetActive(false);
             return;
         }
@@ -589,7 +625,7 @@ public class PlayerCombat : MonoBehaviour
             flashlightRig.SetActive(tacticalLightOn);
 
         // Dynamically clip volumetric beam length against close walls so haze never pokes through geometry
-        if (tacticalLightOn && beamConeTransform != null && flashlightRig != null)
+        if (FlashlightOn && beamConeTransform != null && flashlightRig != null)
         {
             float maxConeLen = 3.1f;
             Vector3 origin = flashlightRig.transform.position;
@@ -606,7 +642,8 @@ public class PlayerCombat : MonoBehaviour
             }
         }
 
-        bool fire = false, firePressed = false, reload = false, toggleLight = false;
+        bool fire = false, firePressed = false, reload = false, toggleLight = false, toggleHolster = false;
+        bool heavyStrike = false;
         int switchTo = -1, cycleDirection = 0;
 #if ENABLE_INPUT_SYSTEM
         var kb = Keyboard.current;
@@ -614,6 +651,7 @@ public class PlayerCombat : MonoBehaviour
         var mouse = Mouse.current;
         if (mouse != null)
         {
+            heavyStrike = mouse.rightButton.wasPressedThisFrame;
             fire = mouse.leftButton.isPressed;
             firePressed = mouse.leftButton.wasPressedThisFrame;
             float scroll = mouse.scroll.ReadValue().y;
@@ -621,6 +659,7 @@ public class PlayerCombat : MonoBehaviour
         }
         if (kb != null)
         {
+            toggleHolster = kb.bKey.wasPressedThisFrame;
             if (kb.rKey.wasPressedThisFrame) reload = true;
             if (kb.fKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame) toggleLight = true;
             if (kb.digit1Key.wasPressedThisFrame) switchTo = 0;
@@ -635,6 +674,8 @@ public class PlayerCombat : MonoBehaviour
             if (rtFires && pad.rightTrigger.wasPressedThisFrame) firePressed = true;
             if (pad.leftShoulder.isPressed) fire = true;
             if (pad.leftShoulder.wasPressedThisFrame) firePressed = true;
+            heavyStrike |= pad.buttonWest.wasPressedThisFrame;
+            toggleHolster |= pad.selectButton.wasPressedThisFrame;
             if (pad.buttonWest.wasPressedThisFrame) reload = true;
             if (pad.dpad.up.wasPressedThisFrame) toggleLight = true;
             if (pad.rightShoulder.wasPressedThisFrame) cycleDirection = 1;
@@ -642,6 +683,8 @@ public class PlayerCombat : MonoBehaviour
 #else
         fire = Input.GetMouseButton(0);
         firePressed = Input.GetMouseButtonDown(0);
+        heavyStrike = Input.GetMouseButtonDown(1);
+        toggleHolster = Input.GetKeyDown(KeyCode.B);
         reload = Input.GetKeyDown(KeyCode.R);
         toggleLight = Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.T);
         if (Input.GetKeyDown(KeyCode.Alpha1)) switchTo = 0;
@@ -649,10 +692,17 @@ public class PlayerCombat : MonoBehaviour
 #endif
         if (GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver))
         {
-            fire = false; firePressed = false; reload = false; switchTo = -1; cycleDirection = 0; toggleLight = false;
+            Melee.Cancel();
+            return;
         }
 
-        if (toggleLight)
+        if (toggleHolster)
+        {
+            ToggleHolster();
+            return;
+        }
+
+        if (IsArmed && toggleLight)
         {
             tacticalLightOn = !tacticalLightOn;
             ApplyFlashlightState();
@@ -665,13 +715,22 @@ public class PlayerCombat : MonoBehaviour
             return;
         }
 
-        if (switchTo >= 0 && switchTo != Index && IsAvailable(switchTo))
+        if (switchTo >= 0 && (switchTo != Index || holstered) && IsAvailable(switchTo))
         {
-            Equip(switchTo);
-            if (Index == switchTo) PlayEquip();
+            if (switchTo == Index) ToggleHolster();
+            else
+            {
+                Equip(switchTo);
+                if (Index == switchTo) PlayEquip();
+            }
             return;
         }
 
+        if (!IsArmed)
+        {
+            if (holstered && (firePressed || heavyStrike)) Melee.Begin(heavyStrike);
+            return;
+        }
         if (reload && !Reloading && ammo < Current.mag) StartReload();
         if (reloadAt > 0f && Time.time >= reloadAt)
         {
@@ -708,6 +767,7 @@ public class PlayerCombat : MonoBehaviour
 
     void LateUpdate()
     {
+        if (holstered) Melee.Resolve(this, characterAnim);
         if (!shotPending) return;
         shotPending = false;
         Shoot();
@@ -743,6 +803,7 @@ public class PlayerCombat : MonoBehaviour
 
     void OnDisable()
     {
+        Melee.Cancel();
         shotPending = false;
         if (reloadAudioRoutine != null) { StopCoroutine(reloadAudioRoutine); reloadAudioRoutine = null; }
         if (tracer != null) tracer.enabled = false;

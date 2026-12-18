@@ -100,7 +100,7 @@ public class MatchHud : MonoBehaviour
 
         // ---- ammo, bottom right ----
         ammoText = Txt(canvasGo.transform, "Ammo", "30 / 30", 44, TextAlignmentOptions.Right, Ink);
-        Anchor(ammoText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-48, 48), new Vector2(300, 60));
+        Anchor(ammoText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-48, 48), new Vector2(880, 84));
 
         var scoreBackdrop = Panel(canvasGo.transform, "ScoreBackdrop", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-30f, -26f), new Vector2(400f, 260f), 0.42f);
         scoreBackdrop.rectTransform.pivot = new Vector2(1f, 1f);
@@ -245,8 +245,10 @@ public class MatchHud : MonoBehaviour
                         stanceTag = "<color=#8CC6EC>CROUCH</color>";
                     }
                 }
-                ammoText.text = (w.Reloading ? "RELOADING" : w.Ammo.ToString()) + " / " + w.Magazine
-                                + "\n<size=17><color=#9aa093>" + w.HeldName + " · " + stanceTag + " · [C] CROUCH · [X] COVER · [Q/E] LEAN · [F] " + lightTag + "</color></size>";
+                string weapon = w.IsArmed ? (w.Reloading ? "RELOADING" : w.Ammo.ToString()) + " / " + w.Magazine : "UNARMED";
+                string hint = w.IsArmed ? w.HeldName + " · [B] HOLSTER · [F] " + lightTag : "[B] DRAW " + w.Current.name + " · [LMB] PUNCH · [RMB] SLAM";
+                ammoText.text = weapon + "\n<size=17><color=#9aa093>" + hint + " · " + stanceTag
+                                + " · [C] CROUCH · [X] COVER · [Q/E] LEAN</color></size>";
             }
 
             if (crosshairGroup != null)
@@ -255,7 +257,7 @@ public class MatchHud : MonoBehaviour
                 var anim = p.GetComponentInChildren<TacticalCharacterAnimation>();
                 float ads = anim != null ? anim.AimBlend : 0f;
                 float ads1P = (cam != null && cam.firstPerson) ? ads : 0f;
-                crosshairGroup.alpha = !p.Alive ? 0f : Mathf.Clamp01(1f - ads1P * 1.15f);
+                crosshairGroup.alpha = !p.Alive || (w != null && !w.IsArmed) ? 0f : Mathf.Clamp01(1f - ads1P * 1.15f);
 
                 if (crosshairTicks != null && crosshairTicks.Length == 4)
                 {

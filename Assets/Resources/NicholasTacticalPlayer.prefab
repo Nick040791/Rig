@@ -1818,9 +1818,9 @@ MonoBehaviour:
     groundTurnRate: 520
     sprintEnterSpeed: 7
     gravity: -30
-    terminalFallSpeed: -70
+    terminalFallSpeed: -96
     ascentGravityScale: 1.28
-    descentGravityScale: 1.75
+    descentGravityScale: 3
     airAcceleration: 14
     airTurnRate: 200
     maxChargeTime: 1.1
@@ -1835,12 +1835,12 @@ MonoBehaviour:
     airDashExitSpeed: 14
     airDashCooldown: 0.1
     landingSnapHeight: 3
-    glideSinkSpeed: 5.5
-    glideVerticalResponse: 14
+    glideSinkSpeed: 6.2
+    glideVerticalResponse: 32
     glideTurnRate: 110
     glideSpeedDecay: 0.9
     glideMinSpeed: 11
-    glideEntryVerticalSpeed: 2
+    glideEntryVerticalSpeed: 0
     maxVaultHeight: 1.45
     vaultClearance: 0.3
     vaultMinSpeed: 5
@@ -1852,7 +1852,7 @@ MonoBehaviour:
     wallJumpSpeed: 11
     wallClimbSpeed: 4.2
     wallClimbSideSpeed: 2.4
-    heavyLandingSpeed: 14
+    heavyLandingSpeed: 20
   multipliers:
     topSpeed: 1
     acceleration: 1
@@ -1892,7 +1892,7 @@ MonoBehaviour:
   launchMinCharge: 0.25
   launchScaleMin: 2.2
   launchScaleMax: 5.4
-  landingMinImpact: 14
+  landingMinImpact: 20
   landingScaleMin: 2
   landingScaleMax: 4.6
   landingBlastImpact: 28

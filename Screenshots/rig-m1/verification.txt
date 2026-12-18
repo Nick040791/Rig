@@ -1,5 +1,5 @@
-Rig Milestone 1 verification  2026-12-17T18:08:19
-checks passed=58 failed=0  console errors=0 warnings=1
+Rig Milestone 1 verification  2026-12-17T19:07:54
+checks passed=78 failed=0  console errors=0 warnings=1
 
 Unity 6000.6.12f1  fixedDeltaTime=0.016667
 [PASS] 60 Hz fixed timestep: Time.fixedDeltaTime=0.016667
@@ -19,45 +19,51 @@ top speed 18.50 m/s = 41.38 mph; speed after 1 s 18.50 m/s
 [PASS] Vault 1 keeps speed: before 18.50 after 18.50 m/s
 [PASS] Vault 2 keeps speed: before 18.50 after 18.50 m/s
 [PASS] Vault 3 keeps speed: before 18.50 after 18.50 m/s
-[PASS] Reached course past vault row: z=105.02
+[PASS] Reached course past vault row: z=105.05
 
 == S2 charged jump ==
 [PASS] Higher manual release at 0.20 charge: charge=0.23 hip drop=0.03 m height=4.05 m
 [PASS] Higher manual release at 0.50 charge: charge=0.52 hip drop=0.17 m height=11.00 m
 [PASS] Higher manual release at 0.80 charge: charge=0.82 hip drop=0.34 m height=20.84 m
-diag[S2 before place x1.00] owner=Rig intent=False state=Fall grounded=True speed=0.00 pos=(100.00, 0.21, -30.00) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=28.94
-diag[S2 after place x1.00] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.05, -30.00) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=29.74
-[PASS] Jump wind-up progressively lowers hips: hip Y 0.93 > 0.76 > 0.56
+diag[S2 before place x1.00] owner=Rig intent=False state=Fall grounded=True speed=0.00 pos=(100.00, 0.80, -30.00) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=28.50
+diag[S2 after place x1.00] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=29.31
+[PASS] Jump wind-up progressively lowers hips: hip Y 0.90 > 0.73 > 0.53
 screenshot Screenshots/rig-m1/charge_windup.png
+[PASS] Charge light follows the backpack: holster_back height above hips=0.53
+screenshot Screenshots/rig-m1/backpack_charge.png
 screenshot Screenshots/rig-m1/shockwave_super_jump_launch.png
 screenshot Screenshots/rig-m1/shockwave_super_jump_launch_followcam.png
 screenshot Screenshots/rig-m1/super_jump_apex.png
 [PASS] Follow camera keeps full jump in frame: viewport Y 0.31 to 0.63
-diag[S2 after landing x1.00] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.07, -30.00) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=33.17
+[PASS] Free fall from jump apex takes under one second: 28.00 m in 0.78 s
+diag[S2 after landing x1.00] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=32.49
 screenshot Screenshots/rig-m1/heavy_landing_shockwave.png
 screenshot Screenshots/rig-m1/heavy_landing_followcam.png
-jump multiplier x1.00: charge time 1.09 s (max 1.10), launch charge 1.00, planned 28.00 m, measured peak 28.00 m = 8.00 stories, landing impact 54.28 m/s heavy=True
+jump multiplier x1.00: charge time 1.09 s (max 1.10), launch charge 1.00, planned 28.00 m, measured peak 28.00 m = 8.00 stories, landing impact 70.53 m/s heavy=True
 [PASS] Charged jump auto-releases at max charge (button held): charge=1.00 after 1.09 s
 [PASS] Base max jump height sensible (8 stories): 28.00 m = 8.00 stories
-[PASS] Heavy landing detected: impact 54.28 m/s
-diag[S2 before place x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.07, -30.00) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=33.78
-diag[S2 after place x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.05, -30.00) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=34.58
+[PASS] Heavy landing detected: impact 70.53 m/s
+diag[S2 before place x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=33.10
+diag[S2 after place x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=33.90
 [PASS] Follow camera keeps full jump in frame: viewport Y 0.31 to 0.63
-diag[S2 after landing x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.07, -30.00) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=38.27
-jump multiplier x1.25: charge time 1.09 s (max 1.10), launch charge 1.00, planned 35.00 m, measured peak 35.00 m = 10.00 stories, landing impact 60.69 m/s heavy=True
-[PASS] Charged jump auto-releases at max charge (button held): charge=1.00 after 1.09 s
+[PASS] Free fall from jump apex takes under one second: 35.00 m in 0.88 s
+diag[S2 after landing x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=37.34
+jump multiplier x1.25: charge time 1.10 s (max 1.10), launch charge 1.00, planned 35.00 m, measured peak 35.00 m = 10.00 stories, landing impact 79.81 m/s heavy=True
+[PASS] Charged jump auto-releases at max charge (button held): charge=1.00 after 1.10 s
 [PASS] Max-upgrade (jump x1.25) reaches ~10 stories: 35.00 m = 10.00 stories
-[PASS] Heavy landing detected: impact 60.69 m/s
+[PASS] Heavy landing detected: impact 79.81 m/s
 
 == S3 sprint -> charged jump -> glide <-> air dash x3 ==
 [PASS] Sprint -> ChargedJump keeps horizontal velocity: sprint 18.50 m/s, min during charge 12.23, at launch 12.07
 [PASS] Glide starts at apex with RT held: state=Glide
-glide sink -5.50 m/s (target -5.50)
+glide sink -6.20 m/s (target -6.20)
 [PASS] Air dash enables translucent body trail: strength=0.88
-[PASS] Air dash boosts motion blur: 0.74
+[PASS] Air dash boosts motion blur: 0.75
 screenshot Screenshots/rig-m1/air_dash_shockwave.png
 screenshot Screenshots/rig-m1/air_dash_followcam.png
-dash events: #1 vyBefore=-5.50 vyAfter=0.00 speed=11.34 | #2 vyBefore=-2.33 vyAfter=0.00 speed=13.85 | #3 vyBefore=-3.27 vyAfter=0.00 speed=13.77
+[PASS] Easy Zoom Blur shader compiles: Rig/Traversal Zoom
+[PASS] Dash emits translucent Mirza refraction: alpha=0.68
+dash events: #1 vyBefore=-6.20 vyAfter=0.00 speed=11.34 | #2 vyBefore=-5.33 vyAfter=0.00 speed=13.85 | #3 vyBefore=-6.20 vyAfter=0.00 speed=13.77
 state 0.36 s after each press: Glide,Glide,Glide,Glide
 [PASS] Air dash count capped at 3 per jump: dashes=3 (4 presses)
 [PASS] Each dash resets downward velocity: 0.00,0.00,0.00
@@ -71,30 +77,30 @@ jog speed before 6.00; at touch-down 18.50 / +50 ms 16.70 (MaxSprintSpeed 18.50)
 
 == S5 sprint into tower face: wall run ==
 screenshot Screenshots/rig-m1/wall_run.png
-states: Jog>Sprint@42.03 Sprint>WallRun@44.45 WallRun>Fall@46.07 Fall>Glide@46.33
-wall-run entry speed 18.55 m/s, peak y 30.57 m, wall-run duration 1.62 s, final y 30.34
-[PASS] Sprint -> WallRun on the tower: Jog>Sprint@42.03 Sprint>WallRun@44.45 WallRun>Fall@46.07 Fall>Glide@46.33
+states: Jog>Sprint@40.82 Sprint>WallRun@43.23 WallRun>Fall@44.85 Fall>Glide@45.17
+wall-run entry speed 18.55 m/s, peak y 30.50 m, wall-run duration 1.62 s, final y 30.35
+[PASS] Sprint -> WallRun on the tower: Jog>Sprint@40.82 Sprint>WallRun@43.23 WallRun>Fall@44.85 Fall>Glide@45.17
 [PASS] Wall run preserves sprint speed: 18.55 of 18.50 m/s
-[PASS] Wall run tops out onto the roof: maxY=30.57 final y=30.34
+[PASS] Wall run tops out onto the roof: maxY=30.50 final y=30.35
 
 == S6 jog into tower face: wall climb ==
 screenshot Screenshots/rig-m1/wall_climb.png
    climb exit: climb: mantle at y=28.72 y=28.72
 states: Jog>WallClimb WallClimb>Fall
-climb rate ~4.22 m/s (target 4.20), peak y 30.37
+climb rate ~4.23 m/s (target 4.20), peak y 30.37
 [PASS] Jog into tall wall -> WallClimb: Jog>WallClimb WallClimb>Fall
-[PASS] Wall climb is slower than wall run: 4.22 m/s
-[PASS] Wall climb mantles onto the roof: final y=30.32
+[PASS] Wall climb is slower than wall run: 4.23 m/s
+[PASS] Wall climb mantles onto the roof: final y=30.34
 
 == S7 glide across the gap, then free-fall heavy landing ==
 screenshot Screenshots/rig-m1/glide_over_gap.png
 states: Jog>Sprint Sprint>Fall Fall>Glide Glide>Sprint
-glide began at z=172.96 y=29.38; landed at z=248.02 y=4.02 (deck z 235..275, top y 4)
-[PASS] Glide crosses the 65 m gap onto the landing deck: land z=248.02 y=4.02 glide distance 75.05 m
+glide began at z=172.97 y=29.31; landed at z=240.46 y=4.02 (deck z 235..275, top y 4)
+[PASS] Glide crosses the 65 m gap onto the landing deck: land z=240.46 y=4.02 glide distance 67.48 m
 screenshot Screenshots/rig-m1/heavy_landing_from_roof.png
-free-fall landing impact 55.88 m/s heavy=True landing shockwaves +1
+free-fall landing impact 73.50 m/s heavy=True landing shockwaves +1
 [PASS] Hard landing also spawns a surface impact: impacts=1
-[PASS] 30 m fall is a heavy landing with shockwave: impact 55.88 m/s
+[PASS] 30 m fall is a heavy landing with shockwave: impact 73.50 m/s
 
 == S8 Rig <-> Tactical handover ==
 [PASS] F9 teleports the player to RigCourseStart: marker=True dist=0.00 pos=(100.00, 0.05, -30.00)
@@ -107,9 +113,29 @@ a) Shift+W: owner Rig, speed 18.50 m/s, state Sprint, kb=True
 [PASS] ADS after touchdown stays in Rig: Rig
 [PASS] H selects tactical pace: Tactical
 [PASS] H restores Rig: Rig
+[PASS] Reload starts before holstering: ammo=39
+[PASS] B holsters, cancels reload and blocks weapon input: Unarmed
+[PASS] Unarmed sprint stays in Rig: 18.50
+screenshot Screenshots/rig-m1/unarmed_sprint.png
+screenshot Screenshots/rig-m1/unarmed_punch.png
+[PASS] Punch makes one contact after wind-up: damage=211.91
+screenshot Screenshots/rig-m1/slam_windup.png
+screenshot Screenshots/rig-m1/slam_contact.png
+[PASS] Slam has radial falloff and hits each target once: near=392.80 far=114.13
+[PASS] Wave respects cover and excludes the player: blocked=0.00
+[PASS] Both strikes emit a distortion wave: waves=2
+[PASS] B redraws the same weapon without refilling: P90 ammo=39
+[PASS] Gamepad Select holsters: Unarmed
+[PASS] LB starts a punch: Unarmed
+[PASS] West button starts a slam: Unarmed
+[PASS] Gamepad Select redraws: P90
+[PASS] Redrawn weapon fires: shots=3
 [PASS] ForceTactical hands velocity to PlayerMotor: owner=Tactical motor.OwnedByRig=False
 f) tactical walk speed 2.35 m/s (PlayerMotor walkSpeed 2.35)
 [PASS] Tactical walk pace = PlayerMotor.walkSpeed (kept, not Rig speeds): 2.35 vs 2.35
+[PASS] One-handed hip pose holds wrist out in front: reach=0.48
+screenshot Screenshots/rig-m1/pistol_ready.png
+screenshot Screenshots/rig-m1/pistol_aim.png
 
 == S9 Jump, touchdown and damage effects ==
 screenshot Screenshots/rig-m1/tap_jump.png
@@ -117,8 +143,9 @@ screenshot Screenshots/rig-m1/light_landing.png
 [PASS] Tap jump fires one launch shockwave: launches=1
 [PASS] Light touchdown emits one impact without a heavy shockwave: impacts=1
 screenshot Screenshots/rig-m1/heavy_damage.png
+[PASS] Damage has no screen-wide impact frame: localized impact only
 [PASS] Heavy non-bullet damage emits one combatant impact: damage=30.00
 [PASS] Heavy bullet impact is not duplicated: damage=30.00
-VFX telemetry: launchShockwaves=9 landingShockwaves=5 dashShockwaves=4 skippedMissingPrefab=0 totalAssetStoreShockwavesSpawned=29
+VFX telemetry: launchShockwaves=9 landingShockwaves=5 dashShockwaves=4 skippedMissingPrefab=0 totalAssetStoreShockwavesSpawned=33
 [PASS] Expected shockwave hooks fired through TestArenaVfxLibrary: launch=9 land=5 dash=4 missing=0
 [PASS] No console errors during play: 0 errors/exceptions

@@ -642,7 +642,7 @@ public class BallisticVfxPool : MonoBehaviour
         impactSpawnsByCategory[idx]++;
     }
 
-    void SpawnAssetStoreShockwaveInternal(ShockwaveVfxKind kind, Vector3 pos, Quaternion rot, float scaleMult)
+    void SpawnAssetStoreShockwaveInternal(ShockwaveVfxKind kind, Vector3 pos, Quaternion rot, float scaleMult, float opacity = 1f, float simulationSpeed = 1f)
     {
         if (shockwavePrefabPools == null) return;
         int idx = (int)kind;
@@ -655,6 +655,18 @@ public class BallisticVfxPool : MonoBehaviour
         var slot = ring.slots[slotIdx];
         if (slot.playCount > 0) TotalAssetStoreShockwaveRecycles++;
 
+        // Mirza multiplies the refracted screen sample by vertex RGBA. Reset alpha
+        // on every reuse so combat blasts never inherit a traversal override.
+        if (kind == ShockwaveVfxKind.MirzaBlastPrimary || kind == ShockwaveVfxKind.MirzaBlastSecondary
+            || kind == ShockwaveVfxKind.MirzaHeavyCover)
+        {
+            foreach (var particle in slot.systems)
+            {
+                var main = particle.main;
+                main.simulationSpeed = simulationSpeed;
+                main.startColor = new Color(1f, 1f, 1f, Mathf.Clamp01(opacity));
+            }
+        }
         ResetAndPlaySlot(ref slot, pos, rot, scaleMult);
         ring.slots[slotIdx] = slot;
 
@@ -1290,12 +1302,12 @@ public class BallisticVfxPool : MonoBehaviour
 
     /// Fire one pooled Asset Store shockwave (Mirza distortion / Vefects ring) from the TestArenaVfxLibrary.
     /// Used by RigTraversalVfx for super-jump launch, heavy landing and air dash.
-    public static bool SpawnShockwave(ShockwaveVfxKind kind, Vector3 position, Quaternion rotation, float scale)
+    public static bool SpawnShockwave(ShockwaveVfxKind kind, Vector3 position, Quaternion rotation, float scale, float opacity = 1f, float simulationSpeed = 1f)
     {
         var pool = Ensure();
         if (pool == null) return false;
         int before = TotalAssetStoreShockwavesSpawned;
-        pool.SpawnAssetStoreShockwaveInternal(kind, position, rotation, scale);
+        pool.SpawnAssetStoreShockwaveInternal(kind, position, rotation, scale, opacity, simulationSpeed);
         return TotalAssetStoreShockwavesSpawned > before;
     }
 
@@ -1459,23 +1471,13 @@ public class BallisticVfxPool : MonoBehaviour
         }
     }
 
-    // A distortion wave alone disappears against flat sky and untextured arena surfaces.
-    // Layer a luminous pressure front and ejecta through the existing particle pool.
-    public static void TraversalBurst(Vector3 position, Vector3 axis, float scale, bool ground)
+    // Only physical dust at the feet. The Mirza particle refracts the scene on its own.
+    public static void TraversalDust(Vector3 position, float scale)
     {
-        var pool = Ensure();
-        Vector3 origin = position + axis * 0.09f;
-        pool.EmitShockwaveRing(origin, ground, scale, ground ? 3.2f : 2.4f,
-            ground ? 0.45f : 0.28f, new Color(0.38f, 0.84f, 1f, 1f));
-        pool.EmitLayer(VfxLayerKind.Spark, origin, axis, ground ? 38 : 22,
-            4f, 10f, 0.045f, 0.105f, 0.13f, 0.42f, ground ? 1.6f : 0f,
-            ground ? 84f : 28f, 0.28f, Color.white, new Color(0.18f, 0.77f, 1f),
-            stretched: true, bounce: false, growCurve: false);
-        if (ground)
-            pool.EmitLayer(VfxLayerKind.Grit, origin, axis, 26,
-                2f, 6f, 0.28f, 0.68f, 0.25f, 0.62f, 0.7f, 87f, scale * 0.46f,
-                new Color(0.67f, 0.61f, 0.54f, 0.8f), new Color(0.3f, 0.32f, 0.36f, 0.6f),
-                stretched: false, bounce: false, growCurve: true);
+        Ensure().EmitLayer(VfxLayerKind.Grit, position + Vector3.up * 0.09f, Vector3.up, 20,
+            2f, 6f, 0.18f, 0.44f, 0.22f, 0.45f, 0.7f, 87f, scale * 0.36f,
+            new Color(0.67f, 0.61f, 0.54f, 0.6f), new Color(0.3f, 0.32f, 0.36f, 0.35f),
+            stretched: false, bounce: false, growCurve: true);
     }
 
     void EmitShockwaveRing(Vector3 pos, bool horizontal, float startSize, float endScale, float life, Color color)
