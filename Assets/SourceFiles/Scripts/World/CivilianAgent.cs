@@ -26,6 +26,9 @@ public class CivilianAgent : MonoBehaviour, ILaunchable
     public float shadowDistance = 38f;
     public float animLowRateHz = 12f;
 
+    [HideInInspector] public GameObject sourcePrefab;
+    [HideInInspector] public Object owner;      // the CivilianCrowd currently using this pooled instance
+
     /// World-space loop the builder fills in (y is ground height).
     [HideInInspector] public Vector3[] route;
     [HideInInspector] public int routeIndex;
@@ -59,17 +62,38 @@ public class CivilianAgent : MonoBehaviour, ILaunchable
     static readonly int HashRun = Animator.StringToHash("Run");
     State RestState => loiter ? State.Loiter : State.Walk;
 
-    void Awake()
+    /// Caches components. Idempotent: pooled civilians are configured while still inactive, before Awake has run.
+    public void Init()
     {
+        if (smrs != null) return;
         combatant = GetComponent<Combatant>();
         smrs = GetComponentsInChildren<SkinnedMeshRenderer>(true);
         lastHealth = combatant != null ? combatant.health : 0f;
         lodTimer = Random.value * 0.4f;
     }
 
+    void Awake() { Init(); }
+
+    bool used;
+
+    /// (Re)start this civilian at a pose with full health. Called by CivilianCrowd on a pooled instance.
+    public void Respawn(Vector3 pos, Quaternion rot)
+    {
+        Init();
+        gameObject.SetActive(false);
+        transform.SetPositionAndRotation(pos, rot);
+        if (combatant != null) { combatant.health = combatant.maxHealth; lastHealth = combatant.health; }
+        if (hitCapsule != null) hitCapsule.enabled = true;
+        foreach (var r in smrs) { r.enabled = true; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; }
+        tier = 0; manualAccum = 0f; flightTime = 0f; downT = 0f; bounces = 0;
+        gameObject.SetActive(true);
+    }
+
     void OnEnable()
     {
         All.Add(this);
+        if (used && animator != null) { animator.enabled = true; animator.Rebind(); }   // back to the bind pose after a corpse or a throw
+        used = true;
         animSeed = Random.value;
         // Ambient civilians share player locomotion clips that carry footstep events
         // without a receiver; disable event dispatch so the crowd does not spam errors.
@@ -265,7 +289,7 @@ public class CivilianAgent : MonoBehaviour, ILaunchable
         transform.rotation = Quaternion.Slerp(downFrom, downTo, e);
         transform.position = Vector3.Lerp(posFrom, posTo, e);
         timer -= dt;
-        if (timer <= 0f) gameObject.SetActive(false);
+        if (timer <= 0f) CivilianPool.Release(this);
     }
 
     // ------------------------------------------------------------------ flight

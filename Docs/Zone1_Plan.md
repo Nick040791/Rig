@@ -125,7 +125,7 @@ Result: 22/22 asset audit and 33/33 play-mode checks pass (Asset Database play m
 | 6 Distant | `DistantCellBuilder`: prefab instances unpacked, props and cores removed, everything except Transform/MeshFilter/MeshRenderer removed, shadows off, probes off. 372 renderers, 0 colliders. |
 | 7 Streaming | `ZoneStreamingManager`: Near radius 110 m (+40 m hysteresis); load-before-unload; player is spawned only after the first wave is resident. |
 | Textures | `generate_zone1_textures.py` makes 39 PNGs (`_Diffuse`, `_Normal`, `_MetSmoothAO`, 4 m tiles): 8 facade styles (office, brick, curtain wall, apartment x A/B), 2 storefront bases, roof, asphalt, sidewalk. Kit UVs are metric (box projected); Upper has two submeshes (facade + roof/ledge trim). Each building picks a facade and storefront per instance. |
-| Civilians | Floreswa Low Poly Character Pack (9 male variants), re-imported as Humanoid so the project's Starter Assets Idle/Walk/Run clips retarget. `Zone1CivilianBuilder` makes `Civilian_*` prefabs (unscaled wrapper + 0.69-scaled model, kinematic capsule, `Combatant` for blood/hit zones, `CivilianAgent`). `CivilianAgent` walks a rectangular loop in the street around its block, pauses, runs away when a civilian nearby is hit, falls over when killed, and disables its skinned mesh beyond 90 m (shadows beyond 35 m). 7-12 per Near cell, removed from Distant cells. Skinned meshes cannot use GPU Resident Drawer. |
+| Civilians | Floreswa Low Poly Character Pack (9 male variants), re-imported as Humanoid so the project's Starter Assets Idle/Walk/Run clips retarget. `Zone1CivilianBuilder` makes `Civilian_*` prefabs (unscaled wrapper + 0.69-scaled model, kinematic capsule, `Combatant` for blood/hit zones, `CivilianAgent`). `CivilianAgent` walks a rectangular loop in the street around its block, pauses, runs away when a civilian nearby is hit, falls over when killed, and disables its skinned mesh beyond 90 m (shadows beyond 35 m). 36-44 per Near cell (~160 live), stored as spawn records on a `CivilianCrowd` (no skinned hierarchies in the cell scene) and pulled from `CivilianPool` a couple per frame, so streaming reuses characters instead of rebuilding them; removed from Distant cells. They walk the sidewalk (block slab, lane width from each block's clear margin), never the road, which is reserved for vehicles. Nine character meshes are baked into one palette material (1 draw each). Animation LOD: full under 38 m, 12 Hz manual to 120 m, off beyond. Melee throws them (`ILaunchable`), hits spray `BloodSplatter` decals and droplets. |
 | 8 Fog | Linear 300-1000 m, colour matched to the SkyDay horizon, far clip 1150 m. |
 
 Deviations from the original plan:
@@ -138,8 +138,8 @@ Deviations from the original plan:
 Known limits / follow-ups:
 - GPU Resident Drawer needs Vulkan/D3D; on an OpenGL Core Editor it is silently off. On Vulkan the verifier measured
   3,603 -> 681 draw calls at 150 m altitude (GRD off -> on).
-- Civilians are not GPU-instanced (skinned, 11 materials each). They cost roughly 15 draw calls each while within 90 m;
-  the cap is 12 per Near cell. They only use the 9 male models and have no weapons or AI beyond walking/panicking.
+- Civilians are skinned (no GPU Resident Drawer) but one draw each; the cap is 44 per Near cell.
+- Frame times (Editor, Vulkan, 160 civilians): CPU main 1.8 ms, GPU 5 ms steady; worst cell-swap frame 19 ms (was ~60 ms before spawn records, pooling and one-at-a-time cell swaps). Probe: `AgentScripts/Zone1Perf.cs`. They only use the 9 male models and have no weapons or AI beyond walking/panicking.
 - Shadow distance stays at 50 m (shared with TestArena); Distant cells cast no shadows.
 - Building ledges are visual only (no colliders). Roof colliders include the 0.6 m parapet cap (a mismatch here once
   left players standing inside the roof).

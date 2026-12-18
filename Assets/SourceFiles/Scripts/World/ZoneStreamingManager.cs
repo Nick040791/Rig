@@ -21,6 +21,8 @@ public class ZoneStreamingManager : MonoBehaviour
     [Tooltip("Inactive in the scene; activated once the initial cells are resident so the player never spawns over an empty world.")]
     public GameObject deferredPlayer;
     public float evaluateInterval = 0.2f;
+    [Tooltip("Once the first wave is resident, at most this many cells swap at the same time (each swap activates ~1,000 objects; doing them one by one keeps frames smooth).")]
+    [Min(1)] public int maxConcurrentSwaps = 1;
 
     public enum CellState { None, Distant, Near }
 
@@ -32,6 +34,7 @@ public class ZoneStreamingManager : MonoBehaviour
         public bool busy;
         public AsyncOperationHandle<SceneInstance> nearHandle, distantHandle;
         public bool nearLoaded, distantLoaded;
+        public float dist;
     }
 
     readonly List<Cell> cells = new List<Cell>();
@@ -47,6 +50,8 @@ public class ZoneStreamingManager : MonoBehaviour
 
     void Awake()
     {
+        // Integrate loaded scenes in small slices instead of one long frame.
+        Application.backgroundLoadingPriority = ThreadPriority.Low;
         for (int cy = 0; cy < Zone1Grid.CellsPerSide; cy++)
             for (int cx = 0; cx < Zone1Grid.CellsPerSide; cx++)
                 cells.Add(new Cell { cx = cx, cy = cy });
@@ -70,6 +75,7 @@ public class ZoneStreamingManager : MonoBehaviour
             target = combatant != null ? combatant.transform : deferredPlayer.transform;
         }
         Ready = true;
+        BloodSplatter.Prewarm();     // build the blood pools now so the first hit does not hitch
     }
 
     void ResolveTarget()
@@ -89,16 +95,37 @@ public class ZoneStreamingManager : MonoBehaviour
         Evaluate();
     }
 
+    readonly List<Cell> pending = new List<Cell>();
+
     void Evaluate()
     {
         if (layout == null) return;
         Vector3 p = target != null ? target.position : Vector3.zero;
+        int active = 0;
+        pending.Clear();
         foreach (var c in cells)
         {
             float d = Zone1Grid.DistanceToCell(p, c.cx, c.cy);
             float limit = c.current == CellState.Near ? layout.nearRadius + layout.nearHysteresis : layout.nearRadius;
+            c.dist = d;
             c.desired = d <= limit ? CellState.Near : CellState.Distant;
-            if (!c.busy && c.current != c.desired) StartCoroutine(Transition(c, c.desired));
+            if (c.busy) active++;
+            else if (c.current != c.desired) pending.Add(c);
+        }
+        if (Ready)
+        {
+            // Nearest cell that must become Near goes first; cells going back to Distant are the least urgent.
+            pending.Sort((a, b) =>
+            {
+                int pa = a.desired == CellState.Near ? 0 : 1, pb = b.desired == CellState.Near ? 0 : 1;
+                return pa != pb ? pa.CompareTo(pb) : a.dist.CompareTo(b.dist);
+            });
+        }
+        foreach (var c in pending)
+        {
+            if (Ready && active >= maxConcurrentSwaps) break;
+            StartCoroutine(Transition(c, c.desired));
+            active++;
         }
     }
 

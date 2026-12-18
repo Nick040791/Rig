@@ -131,7 +131,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 47d60000dadbbe545bf4f51d035e16ad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CivilianAgent
-  animator: {fileID: 8883836835030076903}
+  animator: {fileID: 160497508573304924}
   hitCapsule: {fileID: 1479491813251837752}
   walkSpeed: 1.4
   runSpeed: 4.2
@@ -146,6 +146,8 @@ MonoBehaviour:
   renderDistance: 120
   shadowDistance: 38
   animLowRateHz: 12
+  sourcePrefab: {fileID: 0}
+  owner: {fileID: 0}
   route: []
   routeIndex: 0
   routeDir: 1
@@ -239,14 +241,14 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 5127665253469060, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 8883836835030076903}
+      addedObject: {fileID: 160497508573304924}
   m_SourcePrefab: {fileID: 100100000, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
 --- !u!1 &1592540126082389489 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 5127665253469060, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
   m_PrefabInstance: {fileID: 1588611074541198965}
   m_PrefabAsset: {fileID: 0}
---- !u!95 &8883836835030076903
+--- !u!95 &160497508573304924
 Animator:
   serializedVersion: 7
   m_ObjectHideFlags: 0

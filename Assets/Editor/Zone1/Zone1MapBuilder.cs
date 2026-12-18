@@ -192,13 +192,15 @@ public static class Zone1MapBuilder
     /// Ambient pedestrians (Low Poly Character Pack, one shared palette material). They stay on the SIDEWALK, the block slab
     /// between the kerb and the building walls, because vehicles will own the road: each walks a rectangular loop at its own
     /// lane inside the kerb, or loiters beside the buildings. Near cells only (DistantCellBuilder strips the "Civilians" root).
-    /// Saved inactive; CivilianCrowd reveals them a couple per frame when the cell streams in.
+    /// Stored as spawn records on a CivilianCrowd; the crowd pulls pooled civilians a couple per frame when the cell streams in.
     static void PlaceCivilians(Transform cellRoot, int cx, int cy, CellStats stats)
     {
         var prefabs = Zone1CivilianBuilder.Models.Select(m => Load<GameObject>(Zone1CivilianBuilder.PrefabPath(m))).Where(g => g != null).ToArray();
         if (prefabs.Length == 0) return;
-        var parent = new GameObject("Civilians").transform; parent.SetParent(cellRoot, false);
-        parent.gameObject.AddComponent<CivilianCrowd>();
+        var crowd = new GameObject("Civilians"); crowd.transform.SetParent(cellRoot, false);
+        var comp = crowd.AddComponent<CivilianCrowd>();
+        comp.prefabs = prefabs;
+        var list = new List<CivilianCrowd.Spawn>();
         var rng = new System.Random(cx * 15485863 + cy * 32452843 + 99);
         float half = Zone1Grid.BlockSize * 0.5f;
         for (int by = 0; by < 3; by++)
@@ -218,32 +220,21 @@ public static class Zone1MapBuilder
                         float lo = 0.8f, hi = Mathf.Max(lo + 0.2f, margin - 0.8f);
                         inset = Mathf.Lerp(lo, hi, (float)rng.NextDouble());
                     }
-                    float o = half - inset;
-                    float y = bc.y + SidewalkY;
-                    var route = new[]
+                    list.Add(new CivilianCrowd.Spawn
                     {
-                        new Vector3(bc.x - o, y, bc.z - o), new Vector3(bc.x - o, y, bc.z + o),
-                        new Vector3(bc.x + o, y, bc.z + o), new Vector3(bc.x + o, y, bc.z - o),
-                    };
-                    var prefab = prefabs[rng.Next(prefabs.Length)];
-                    int edge = rng.Next(4); float t = (float)rng.NextDouble();
-                    int dir = rng.Next(2) == 0 ? 1 : -1;
-                    var pos = Vector3.Lerp(route[edge], route[(edge + 1) % 4], t);
-                    var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
-                    go.name = $"Civilian_{bx}_{by}_{k}";
-                    var ag = go.GetComponent<CivilianAgent>();
-                    ag.route = route; ag.routeDir = dir; ag.loiter = loiter;
-                    ag.walkSpeed = 1.05f + (float)rng.NextDouble() * 0.75f;
-                    ag.routeIndex = dir > 0 ? (edge + 1) % 4 : edge;
-                    var tgt = route[ag.routeIndex];
-                    go.transform.position = pos;
-                    go.transform.rotation = loiter
-                        ? Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f)
-                        : Quaternion.LookRotation(new Vector3(tgt.x - pos.x, 0f, tgt.z - pos.z).normalized + Vector3.forward * 0.0001f, Vector3.up);
-                    go.SetActive(false);
+                        prefab = rng.Next(prefabs.Length),
+                        centre = new Vector3(bc.x, bc.y + SidewalkY, bc.z),
+                        offset = half - inset,
+                        edge = rng.Next(4), t = (float)rng.NextDouble(),
+                        dir = rng.Next(2) == 0 ? 1 : -1,
+                        loiter = loiter,
+                        speed = 1.05f + (float)rng.NextDouble() * 0.75f,
+                        yaw = (float)rng.NextDouble() * 360f,
+                    });
                     stats.civilians++;
                 }
             }
+        comp.spawns = list.ToArray();
     }
 
     public static CellStats BuildNearCell(int cx, int cy, Dictionary<string, Material> mats)

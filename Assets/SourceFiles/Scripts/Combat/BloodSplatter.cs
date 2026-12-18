@@ -116,6 +116,21 @@ public sealed class BloodSplatter : MonoBehaviour
         return ps;
     }
 
+    static readonly RaycastHit[] hitBuffer = new RaycastHit[12];
+
+    /// Nearest non-character surface along a ray. Characters (including the wounded one, whose capsule the ray starts on) are skipped.
+    static bool FirstSurface(Vector3 origin, Vector3 dir, float reach, out RaycastHit best)
+    {
+        int n = Physics.RaycastNonAlloc(origin, dir, hitBuffer, reach, ~(1 << 2), QueryTriggerInteraction.Ignore);
+        best = default; float bestD = float.MaxValue; bool found = false;
+        for (int i = 0; i < n; i++)
+        {
+            var h = hitBuffer[i];
+            if (h.distance < bestD && h.collider.GetComponentInParent<Combatant>() == null) { best = h; bestD = h.distance; found = true; }
+        }
+        return found;
+    }
+
     // ------------------------------------------------------------------ public API
 
     /// Blood from a hit at `point` that travels along `direction`. `damage` scales the amount; `kill` adds a bigger spray.
@@ -148,8 +163,7 @@ public sealed class BloodSplatter : MonoBehaviour
             {
                 d = Vector3.Slerp(dir, Random.onUnitSphere, Random.Range(0.35f, 0.8f));
             }
-            if (!Physics.Raycast(point, d.normalized, out var hit, reach, ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
-            if (hit.collider.GetComponentInParent<Combatant>() != null) continue;
+            if (!FirstSurface(point, d.normalized, reach, out var hit)) continue;
             float far = 1f - hit.distance / reach * 0.5f;
             float size = Random.Range(0.22f, 0.6f) * (0.7f + amount) * far * (i == 1 ? 1.25f : 1f);
             s.Place(hit.point, hit.normal, size, grow: false);

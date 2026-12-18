@@ -272,9 +272,12 @@ public static class VerifyZone1
         Check("Civilians walk on the sidewalk, never in the road", offWalk == 0, $"offSidewalkPoints={offWalk} closestToKerb={worstInset:F2} m");
         int standingInRoad = civs.Count(c => c.Current != CivilianAgent.State.Flying && Mathf.Abs(c.transform.position.y - 0.15f) > 0.3f && c.Current != CivilianAgent.State.Down);
         Check("No civilian is standing at road level", standingInRoad == 0, "count=" + standingInRoad);
+        Check("Civilians are pooled and reused across cell swaps", CivilianPool.Reused > 0, $"created={CivilianPool.Created} reused={CivilianPool.Reused}");
         var sharedMat = civs[0].GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial;
         Check("Every civilian renders with ONE shared single-submesh material", civs.All(c => { var r = c.GetComponentInChildren<SkinnedMeshRenderer>(); return r.sharedMaterials.Length == 1 && r.sharedMaterial == sharedMat && r.sharedMesh.subMeshCount == 1; }), "material=" + sharedMat.name);
-        var walker = civs.Where(c => !c.loiter).OrderBy(c => (c.transform.position - new Vector3(45, 0, 45)).sqrMagnitude).FirstOrDefault();
+        // the walker with the most neighbours within the panic radius, so the panic check is meaningful
+        var walker = civs.Where(c => !c.loiter && c.Current == CivilianAgent.State.Walk)
+            .OrderByDescending(c => civs.Count(o => o != c && (o.transform.position - c.transform.position).sqrMagnitude < 25f * 25f)).FirstOrDefault();
         if (walker != null)
         {
             Vector3 p0 = walker.transform.position; await WaitFrames(60);
