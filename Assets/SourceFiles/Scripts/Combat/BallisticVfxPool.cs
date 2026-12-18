@@ -495,6 +495,17 @@ public class BallisticVfxPool : MonoBehaviour
         uniqueTex.CopyTo(assetStoreTextures);
     }
 
+    // Mirza derives refraction in tangent space. Its supplied particle prefabs
+    // omit tangents, leaving a flat copy of the background on some renderers.
+    // Keep Custom1.xy in TEXCOORD0.zw and Custom1.zw in TEXCOORD1.xy.
+    static readonly List<ParticleSystemVertexStream> MirzaStreams = new()
+    {
+        ParticleSystemVertexStream.Position, ParticleSystemVertexStream.Normal,
+        ParticleSystemVertexStream.Tangent, ParticleSystemVertexStream.Color,
+        ParticleSystemVertexStream.UV, ParticleSystemVertexStream.Custom1XYZW,
+        ParticleSystemVertexStream.StableRandomX
+    };
+
     PrefabRingPool BuildRingPool(GameObject prefab, int count, Transform parent, string prefix, HashSet<Texture> uniqueTex)
     {
         var ring = new PrefabRingPool { slots = new PooledPrefabSlot[count], cursor = 0 };
@@ -519,6 +530,23 @@ public class BallisticVfxPool : MonoBehaviour
                 main.playOnAwake = false;
                 main.loop = false;
                 main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                var renderer = ps.GetComponent<ParticleSystemRenderer>();
+                if (renderer != null && renderer.sharedMaterial != null &&
+                    renderer.sharedMaterial.shader.name == "Mirza Beig/Distortion Shockwave Particle")
+                {
+                    renderer.SetActiveVertexStreams(MirzaStreams);
+                    // Keep refraction on the wavefront instead of blurring the whole disk.
+                    var wave = new MaterialPropertyBlock();
+                    wave.SetFloat("_OuterRadialDistortionMaskRemapMax", .27f);
+                    wave.SetFloat("_InnerRadialDistortionMaskasAlpha", 1f);
+                    wave.SetFloat("_InnerRadialDistortionMaskHardness", .85f);
+                    wave.SetFloat("_InnerRadialDistortionMaskRadius", .77f);
+                    wave.SetFloat("_RadialAlphaMaskFeather", .28f);
+                    wave.SetFloat("_RadialAlphaMaskPower", 1f);
+                    wave.SetFloat("_DistortionNormalStrength", 1.45f);
+                    wave.SetFloat("_Distortion", .038f);
+                    renderer.SetPropertyBlock(wave);
+                }
                 float est = main.duration + Mathf.Max(main.startLifetime.constantMax, main.startLifetime.constant);
                 if (est > maxDur) maxDur = est;
                 ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
