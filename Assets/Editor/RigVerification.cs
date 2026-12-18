@@ -599,6 +599,10 @@ public static class RigVerification
                 var trail = player.GetComponent<RigTraversalVfx>();
                 Check("Air dash enables translucent body trail", trail.MotionTrailStrength > 0f,
                     "strength=" + F(trail.MotionTrailStrength));
+                var bodyShader = Resources.Load<Shader>("RigTrail");
+                Check("Dash briefly blurs the body in the trail pass", bodyShader != null && bodyShader.isSupported
+                    && !ShaderUtil.ShaderHasError(bodyShader) && trail.DashBlurStrength > 0f
+                    && trail.DashBlurStrength <= trail.dashBodyBlur, "strength=" + F(trail.DashBlurStrength));
                 Check("Air dash boosts motion blur", fx != null && fx.CurrentMotionBlur > 0.45f,
                     fx != null ? F(fx.CurrentMotionBlur) : "no FX controller");
                 ExternalShotAt("air_dash_shockwave", dashPos, new Vector3(2.7f, 2.2f, -3.2f), 0.85f, 60f);
@@ -614,6 +618,8 @@ public static class RigVerification
                 dashShot = true;
             }
             yield return 0.36f;
+            if (k == 1) Check("Body blur clears after air dash",
+                player.GetComponent<RigTraversalVfx>().DashBlurStrength == 0f, rig.State.ToString());
             stateAfterDash.Add(rig.State.ToString());
             minSpeed = Mathf.Min(minSpeed, rig.PlanarSpeed);
         }
@@ -847,7 +853,8 @@ public static class RigVerification
             body != null && body.enabled && body.sharedMesh.blendShapeCount > 0 && activeShapes == 0,
             "active blend shapes=" + activeShapes);
         Check("Firing clears sprint trail and zoom and caps blur",
-            movementFx.MotionTrailStrength == 0f && movementFx.ZoomIntensity == 0f && cameraFx.CurrentMotionBlur <= .05f,
+            movementFx.MotionTrailStrength == 0f && movementFx.DashBlurStrength == 0f &&
+            movementFx.ZoomIntensity == 0f && cameraFx.CurrentMotionBlur <= .05f,
             "blur=" + F(cameraFx.CurrentMotionBlur) + " trail=" + F(movementFx.MotionTrailStrength) + " zoom=" + F(movementFx.ZoomIntensity));
         Check("Hip fire keeps sprint", combat.ShotSequence > shots && motor.OwnedByRig && rig.PlanarSpeed > 0.95f * rig.MaxSprintSpeed,
             "shots=" + (combat.ShotSequence - shots) + " speed=" + F(rig.PlanarSpeed));
