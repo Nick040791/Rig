@@ -30,9 +30,96 @@ public struct BallisticShotResult
     public List<BallisticHitRecord> records;
 }
 
+/// Result of BallisticsHelper.SolveLead.
+public struct LeadSolution
+{
+    public bool valid;          // false when the target is out of reach; direction is then the best-effort aim
+    public Vector3 direction;   // unit launch direction
+    public Vector3 intercept;   // where the target is predicted to be when the projectile arrives
+    public float flightTime;    // seconds
+}
+
 /// Shared raycast + light-vs-thick bullet penetration solver used by PlayerCombat and BotBrain.
 public static class BallisticsHelper
 {
+    /// Automatic projectile lead (spec 2.2: the MSP Rig smart-link optics lead non-homing projectiles).
+    /// Solves for the launch direction that meets a target moving with constant velocity.
+    /// gravity is the downward acceleration applied to the projectile (0 for rockets, 9.81 for lobbed ordnance).
+    public static LeadSolution SolveLead(Vector3 origin, Vector3 targetPos, Vector3 targetVelocity, float speed, float gravity)
+    {
+        var result = new LeadSolution { direction = (targetPos - origin).sqrMagnitude > 1e-6f ? (targetPos - origin).normalized : Vector3.forward, intercept = targetPos };
+        if (speed < 0.01f) return result;
+        Vector3 d = targetPos - origin;
+
+        if (gravity < 0.01f)
+        {
+            // |d + v t| = s t  ->  (v.v - s^2) t^2 + 2 (d.v) t + d.d = 0
+            float a = Vector3.Dot(targetVelocity, targetVelocity) - speed * speed;
+            float b = 2f * Vector3.Dot(d, targetVelocity);
+            float c = Vector3.Dot(d, d);
+            float t;
+            if (Mathf.Abs(a) < 1e-4f) t = Mathf.Abs(b) > 1e-6f ? -c / b : -1f;
+            else
+            {
+                float disc = b * b - 4f * a * c;
+                if (disc < 0f) return result;
+                float sq = Mathf.Sqrt(disc);
+                float t1 = (-b - sq) / (2f * a), t2 = (-b + sq) / (2f * a);
+                t = float.MaxValue;
+                if (t1 > 0f) t = Mathf.Min(t, t1);
+                if (t2 > 0f) t = Mathf.Min(t, t2);
+                if (t == float.MaxValue) t = -1f;
+            }
+            if (t <= 0f) return result;
+            Vector3 hit = targetPos + targetVelocity * t;
+            result.valid = true;
+            result.flightTime = t;
+            result.intercept = hit;
+            result.direction = (hit - origin).normalized;
+            return result;
+        }
+
+        // Lobbed: fixed-point iteration on flight time. Each pass aims the low arc at the predicted position.
+        float time = d.magnitude / speed;
+        Vector3 aim = targetPos;
+        Vector3 dirOut = result.direction;
+        bool reached = false;
+        for (int i = 0; i < 8; i++)
+        {
+            aim = targetPos + targetVelocity * time;
+            reached = SolveArc(origin, aim, speed, gravity, out dirOut, out float arcTime);
+            if (Mathf.Abs(arcTime - time) < 1e-3f) { time = arcTime; break; }
+            time = arcTime;
+        }
+        result.valid = reached;
+        result.direction = dirOut;
+        result.intercept = aim;
+        result.flightTime = time;
+        return result;
+    }
+
+    /// Low-arc launch direction that reaches `target` at the given speed under constant gravity. Falls back to the
+    /// 45 degree maximum-range arc when the point is out of range.
+    public static bool SolveArc(Vector3 origin, Vector3 target, float speed, float gravity, out Vector3 direction, out float flightTime)
+    {
+        Vector3 d = target - origin;
+        Vector3 flat = new Vector3(d.x, 0f, d.z);
+        float dist = flat.magnitude;
+        float h = d.y;
+        Vector3 flatDir = dist > 1e-4f ? flat / dist : Vector3.forward;
+        float v2 = speed * speed;
+        float disc = v2 * v2 - gravity * (gravity * dist * dist + 2f * h * v2);
+        float tan;
+        bool reachable = disc >= 0f && dist > 1e-4f;
+        if (!reachable) tan = 1f;
+        else tan = (v2 - Mathf.Sqrt(disc)) / (gravity * dist);
+        float theta = Mathf.Atan(tan);
+        direction = (flatDir * Mathf.Cos(theta) + Vector3.up * Mathf.Sin(theta)).normalized;
+        float horizontalSpeed = speed * Mathf.Cos(theta);
+        flightTime = horizontalSpeed > 1e-3f ? dist / horizontalSpeed : 0f;
+        return reachable;
+    }
+
     const int MaxPenetrationSteps = 5;
     const float MaxExitProbeDist = 1.6f;
 

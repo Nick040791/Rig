@@ -114,9 +114,15 @@ public class Combatant : MonoBehaviour
     public void TakeDamage(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection)
         => TakeDamage(amount, from, hitPoint, hitDirection, null);
 
+    // Kinetic Shield (RigKineticShield) may absorb a frontal hit before any damage, VFX or hit reaction happens.
+    RigKineticShield shield;
+    bool shieldResolved;
+
     public void TakeDamage(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection, Vector3? bulletNormal)
     {
         if (!Alive) return;
+        if (!shieldResolved) { shieldResolved = true; shield = GetComponent<RigKineticShield>(); }
+        if (shield != null && shield.TryAbsorb(amount, from, hitPoint, hitDirection)) return;
 
         HitZone zone = HitZone.Body;
         float multiplier = 1f;

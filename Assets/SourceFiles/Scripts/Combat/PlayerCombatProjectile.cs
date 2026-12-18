@@ -7,6 +7,16 @@ public class PlayerCombatProjectile : MonoBehaviour
     public bool Detonated => detonated;
     public static int TotalLaunched { get; private set; }
     public static int TotalDetonated { get; private set; }
+    public static Vector3 LastDetonationPoint { get; private set; }
+    /// Every live projectile. RigKineticShield scans this to deflect rockets and thrown ordnance.
+    public static readonly List<PlayerCombatProjectile> Active = new List<PlayerCombatProjectile>();
+
+    public Combatant Shooter => shooter;
+    public Vector3 Velocity => velocity;
+    public float Damage => damage;
+    public bool Deflected { get; private set; }
+    public int DeflectCount { get; private set; }
+    public float Gravity => gravity;
 
     PlayerWeaponKind kind;
     Combatant shooter;
@@ -25,10 +35,30 @@ public class PlayerCombatProjectile : MonoBehaviour
     {
         TotalLaunched = 0;
         TotalDetonated = 0;
+        Active.Clear();
     }
 
+    void OnEnable() { if (!Active.Contains(this)) Active.Add(this); }
+    void OnDisable() { Active.Remove(this); }
+
+    /// Shield deflection: new heading, new owner (so it stops ignoring its original shooter and no longer harms the
+    /// deflector) and a damage scale (the parry bonus). The fuse restarts so a deflected rocket still reaches its target.
+    public void Deflect(Vector3 newVelocity, Combatant newOwner, float damageScale, float fuseSeconds)
+    {
+        if (detonated) return;
+        velocity = newVelocity;
+        shooter = newOwner;
+        damage *= damageScale;
+        detonateAt = Time.time + Mathf.Max(0.5f, fuseSeconds);
+        Deflected = true;
+        DeflectCount++;
+        if (velocity.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(velocity, Vector3.up);
+    }
+
+    /// damageScale / speedScale carry the MSP Rig CombatForce multiplier (firearm damage, throw speed and damage).
     public static PlayerCombatProjectile Launch(
-        PlayerCombat.WeaponSpec spec, Vector3 position, Vector3 direction, Combatant owner, LayerMask mask)
+        PlayerCombat.WeaponSpec spec, Vector3 position, Vector3 direction, Combatant owner, LayerMask mask,
+        float damageScale = 1f, float speedScale = 1f)
     {
         var go = new GameObject(spec.name + "_Projectile");
         go.transform.SetPositionAndRotation(position, Quaternion.LookRotation(direction, Vector3.up));
@@ -36,10 +66,10 @@ public class PlayerCombatProjectile : MonoBehaviour
         projectile.kind = spec.kind;
         projectile.shooter = owner;
         projectile.hitMask = mask;
-        projectile.velocity = direction.normalized * spec.projectileSpeed;
+        projectile.velocity = direction.normalized * spec.projectileSpeed * speedScale;
         projectile.gravity = spec.projectileGravity;
         projectile.detonateAt = Time.time + spec.fuse;
-        projectile.damage = spec.damage;
+        projectile.damage = spec.damage * damageScale;
         projectile.blastRadius = spec.blastRadius;
         projectile.effectDuration = spec.effectDuration;
         projectile.collisionRadius = spec.kind == PlayerWeaponKind.Rocket ? 0.075f : 0.035f;
@@ -133,6 +163,7 @@ public class PlayerCombatProjectile : MonoBehaviour
         if (detonated) return;
         detonated = true;
         TotalDetonated++;
+        LastDetonationPoint = position;
 
         switch (kind)
         {
