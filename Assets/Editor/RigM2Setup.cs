@@ -42,12 +42,24 @@ public static class RigM2Setup
         return profile;
     }
 
+    static bool HasPickup(GameObject range, string weaponName)
+    {
+        foreach (var t in range.GetComponentsInChildren<RigStripTarget>(true))
+            if (t.kind == RigStripTarget.TargetKind.Pickup && t.pickupWeaponName == weaponName) return true;
+        return false;
+    }
+
     /// Adds the combat range to the saved TestArena scene when it is missing, and wires the player instance.
     public static void EnsureSceneProps()
     {
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         bool changed = false;
-        if (GameObject.Find(RigCombatPropsBuilder.RootName) == null)
+        // The combat range is generated, so rebuild it whenever its pickups no longer match the current loadout
+        // (older scenes carry an AK74 pickup keyed by loadout index, and no loose M249 machine gun).
+        var existingRange = GameObject.Find(RigCombatPropsBuilder.RootName);
+        bool stale = existingRange != null && !HasPickup(existingRange, "M249");
+        if (stale) UnityEngine.Object.DestroyImmediate(existingRange);
+        if (existingRange == null || stale)
         {
             var arenaRoot = GameObject.Find("TEST_ARENA_ROOT");
             RigCombatPropsBuilder.Build(arenaRoot != null ? arenaRoot.transform : null);
