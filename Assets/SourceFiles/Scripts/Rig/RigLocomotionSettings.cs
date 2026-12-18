@@ -14,7 +14,7 @@ public enum LocomotionProfile
 /// Optional manual override of the automatic profile choice.
 public enum LocomotionProfileMode
 {
-    /// Armed + aiming / in cover / crouched / recently fired = Tactical; weapon lowered or unarmed = Rig.
+    /// Cover, crouch or explicit stance = Tactical. Aiming and firing preserve movement.
     Auto = 0,
     ForceRig = 1,
     ForceTactical = 2
@@ -93,12 +93,15 @@ public class RigLocomotionTuning
     [Header("Gravity & Air")]
     public float gravity = -30f;
     public float terminalFallSpeed = -70f;
+    [Tooltip("Gravity multipliers for free flight only. Vault and wall geometry use the base gravity.")]
+    public float ascentGravityScale = 1.28f;
+    public float descentGravityScale = 1.75f;
     public float airAcceleration = 14f;
     public float airTurnRate = 200f;
 
     [Header("Charged Jump")]
     [Tooltip("Seconds to reach full charge. At this time the jump auto-releases (spec 4.1 #3).")]
-    public float maxChargeTime = 0.85f;
+    public float maxChargeTime = 1.1f;
     [Tooltip("Height (m) of an uncharged tap jump.")]
     public float minJumpHeight = 1.4f;
     [Tooltip("Height (m) at full charge with jump multiplier 1. 28 m = 8 stories; Jumpy (x1.25) = 35 m = 10 stories (spec).")]

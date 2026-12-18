@@ -12,7 +12,7 @@ using UnityEngine.InputSystem;
 /// * Velocity-preserving transitions (spec 4.1 #2): Sprint->ChargedJump, Sprint->WallRun, Glide<->AirDash never zero the
 ///   horizontal velocity, and a dash just before touching down snaps horizontal speed to MaxSprintSpeed.
 /// * Single velocity owner: either this component (Owner == Rig) or PlayerMotor's tactical movement (Owner == Tactical),
-///   never both. Armed + aiming / cover / crouch / recently fired = Tactical; weapon lowered or unarmed = Rig.
+///   never both. Tactical is for cover, crouching and the explicit stealth stance. Fire and aim are independent.
 ///   Jump, air dash, glide and wall run always work: an ability input while Tactical hands velocity to the Rig for the
 ///   duration of the manoeuvre and hands it back after landing if the tactical intent still holds.
 /// * Tuning lives in RigLocomotionTuning + RigMultipliers so the Milestone 2 MSPRigUpgradeProfile only has to call
@@ -29,8 +29,9 @@ public class RigLocomotion : MonoBehaviour
 
     [Header("Profile")]
     public LocomotionProfileMode profileMode = LocomotionProfileMode.Auto;
-    [Tooltip("Seconds after the last shot before the weapon counts as lowered and the Rig profile resumes.")]
-    public float weaponLowerDelay = 1.25f;
+    public bool WeaponRaised => (motor != null && motor.Aiming) || (combat != null && combat.SecondsSinceLastShot < 0.38f);
+    public float DashProgress => state == RigState.AirDash ? Mathf.Clamp01(1f - dashTimer / DashDuration) : 0f;
+    float DashDuration => Mathf.Max(0.05f, tuning.airDashDuration);
     [Tooltip("Rig-owned speed above this blocks the handover to tactical pacing; the Rig brakes to it first (m/s).")]
     public float tacticalHandoverSpeed = 5.2f;
     [Tooltip("While tactical intent is active and the Rig still owns velocity, ground speed is capped to this (m/s).")]
@@ -88,6 +89,7 @@ public class RigLocomotion : MonoBehaviour
     public event Action<float, Vector3, float> SuperJumpLaunched;
     /// (impactSpeed, isHeavy, position)
     public event Action<float, bool, Vector3> Landed;
+    public event Action<Vector3, Vector3> WallJumped;
     /// (dashIndex 1-based, direction, snappedToSprint)
     public event Action<int, Vector3, bool> AirDashed;
     public event Action<float> AutoVaulted;
@@ -111,14 +113,13 @@ public class RigLocomotion : MonoBehaviour
     Vector2 moveInput;
     bool sprintHeld, jumpHeld;
     bool jumpPressLatch, jumpReleaseLatch;
-    bool tacticalToggled;
+    bool tacticalToggled, padSprinting;
     bool inputBlocked;
 
     // charged jump
     bool charging;
     float chargeTimer;
     float chargeEntrySpeed;
-    Vector3 chargeEntryDir;
     float launchTime = -10f;
 
     // air dash
@@ -126,9 +127,9 @@ public class RigLocomotion : MonoBehaviour
     float dashTimer;
     float dashCooldownTimer;
     Vector3 dashDir;
-    float dashSpeed;
+    const float DashRamp = 0.25f;
+    float dashPeakSpeed, dashEntrySpeed;
     float dashExitSpeed;
-    bool dashSnapped;
 
     // vault
     float vaultTimer;
@@ -207,6 +208,9 @@ public class RigLocomotion : MonoBehaviour
 
         Vector2 move = Vector2.zero;
         bool sprint = false, jump = false;
+#if ENABLE_INPUT_SYSTEM
+        if (inputBlocked || Gamepad.current == null) padSprinting = false;
+#endif
         bool jumpPressed = false, jumpReleased = false;
 
         if (useDebugInput)
@@ -244,8 +248,9 @@ public class RigLocomotion : MonoBehaviour
                     move = stick.normalized * scaled;
                 }
                 bool aiming = pad.leftTrigger.ReadValue() > 0.30f;
-                // RT is sprint / wall-run / glide, except while aiming where it stays the fire trigger.
-                if (!aiming && pad.rightTrigger.ReadValue() > 0.30f) sprint = true;
+                // Holding RT into ADS keeps traversal active. LT first still permits slow aimed fire.
+                padSprinting = pad.rightTrigger.ReadValue() > 0.30f && (!aiming || padSprinting);
+                sprint |= padSprinting;
                 jump |= pad.buttonSouth.isPressed;
                 jumpPressed |= pad.buttonSouth.wasPressedThisFrame;
                 jumpReleased |= pad.buttonSouth.wasReleasedThisFrame;
@@ -365,7 +370,8 @@ public class RigLocomotion : MonoBehaviour
     {
         // Runs before the camera (order -30): present a position interpolated between the last two fixed steps.
         if (!interpolateVisual || owner != LocomotionProfile.Rig || !hasSimPos || cc == null || !cc.enabled) return;
-        if ((transform.position - simPos).sqrMagnitude > 1e-6f) return; // moved by someone else this frame
+        if (visualApplied && (transform.position - appliedVisualPos).sqrMagnitude > 1e-6f) return;
+        if (!visualApplied && (transform.position - simPos).sqrMagnitude > 1e-6f) return; // moved by someone else this frame
         float a = Mathf.Clamp01((Time.time - Time.fixedTime) / Mathf.Max(1e-4f, Time.fixedDeltaTime));
         appliedVisualPos = Vector3.Lerp(prevSimPos, simPos, a);
         transform.position = appliedVisualPos;
@@ -377,10 +383,7 @@ public class RigLocomotion : MonoBehaviour
     {
         if (profileMode == LocomotionProfileMode.ForceRig) return false;
         if (profileMode == LocomotionProfileMode.ForceTactical) return true;
-        if (combat == null || motor == null) return false;           // unarmed = Rig
-        if (tacticalToggled) return true;
-        if (motor.Aiming || motor.InCover || motor.IsCrouching) return true;
-        return combat.SecondsSinceLastShot < weaponLowerDelay;       // weapon up while/after firing
+        return tacticalToggled || (motor != null && (motor.InCover || motor.IsCrouching));
     }
 
     void UpdateOwner()
@@ -584,9 +587,7 @@ public class RigLocomotion : MonoBehaviour
     {
         charging = true;
         chargeTimer = 0f;
-        Vector3 h = PlanarVelocity;
-        chargeEntrySpeed = h.magnitude;
-        chargeEntryDir = chargeEntrySpeed > 0.05f ? h / chargeEntrySpeed : transform.forward;
+        chargeEntrySpeed = PlanarSpeed;
         SetState(RigState.ChargedJump);
     }
 
@@ -599,13 +600,17 @@ public class RigLocomotion : MonoBehaviour
             float f = Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, tuning.maxChargeTime));
             float carry = Mathf.Lerp(1f, Mathf.Clamp01(tuning.chargeCarryAtFull), f);
             float targetSpeed = Mathf.Max(chargeEntrySpeed * carry, Mathf.Min(chargeEntrySpeed, 0.5f));
-            Vector3 h = new Vector3(vel.x, 0f, vel.z);
-            float sp = h.magnitude;
-            if (sp > targetSpeed + 0.01f && sp > 0.01f)
+            // Let a standing charge build a run-up and a moving charge steer into launch.
+            Vector3 h = PlanarVelocity;
+            float brake = chargeEntrySpeed * (1f - carry) / Mathf.Max(0.05f, tuning.maxChargeTime) + 2f;
+            if (wishMag > 0.05f)
             {
-                sp = Mathf.MoveTowards(sp, targetSpeed, (chargeEntrySpeed * (1f - carry) / Mathf.Max(0.05f, tuning.maxChargeTime) + 2f) * dt);
-                h = h / h.magnitude * sp;
+                float runUp = (sprintHeld ? MaxSprintSpeed : tuning.jogSpeed) * carry * wishMag;
+                h = SteerAndAccelerate(h, wishDir, wishMag, Mathf.Max(targetSpeed, runUp),
+                    tuning.groundAcceleration * Mul.acceleration, brake, tuning.groundTurnRate, dt);
             }
+            else if (h.magnitude > targetSpeed)
+                h = Vector3.MoveTowards(h, h.normalized * targetSpeed, brake * dt);
             vel.x = h.x; vel.z = h.z;
             vel.y = grounded ? -3.5f : vel.y + tuning.gravity * dt;
             MoveCharacter(vel * dt);
@@ -625,8 +630,11 @@ public class RigLocomotion : MonoBehaviour
     void LaunchSuperJump()
     {
         float f = Mathf.Clamp01(chargeTimer / Mathf.Max(0.01f, tuning.maxChargeTime));
-        float height = Mathf.Lerp(tuning.minJumpHeight, tuning.maxJumpHeight, f) * Mul.jump;
-        vel.y = Mathf.Sqrt(2f * -tuning.gravity * height);
+        // A quick tap clears a curb. Reserve most of the height for a deliberate wind-up.
+        float power = Mathf.InverseLerp(0.08f, 1f, f);
+        float height = Mathf.Lerp(tuning.minJumpHeight, tuning.maxJumpHeight, power * Mathf.Lerp(0.55f, 1f, power)) * Mul.jump;
+        float g = -tuning.gravity * tuning.ascentGravityScale;
+        vel.y = Mathf.Sqrt(2f * g * height) - 0.5f * g * Time.fixedDeltaTime;
         charging = false;
         launchTime = Time.time;
         LaunchCount++;
@@ -684,7 +692,8 @@ public class RigLocomotion : MonoBehaviour
         Vector3 h = new Vector3(vel.x, 0f, vel.z);
         h = AirSteer(h, wishDir, wishMag, tuning.airTurnRate, dt, false);
         vel.x = h.x; vel.z = h.z;
-        vel.y = Mathf.Max(tuning.terminalFallSpeed, vel.y + tuning.gravity * dt);
+        float gravityScale = vel.y > 0f ? tuning.ascentGravityScale : tuning.descentGravityScale;
+        vel.y = Mathf.Max(tuning.terminalFallSpeed, vel.y + tuning.gravity * gravityScale * dt);
         MoveCharacter(vel * dt);
 
         if (state == RigState.ChargedJump && vel.y <= 0f) SetState(RigState.Fall);
@@ -732,15 +741,26 @@ public class RigLocomotion : MonoBehaviour
 
         // A dash just before touching down snaps to MaxSprintSpeed (spec 4.1 #2).
         bool snap = vel.y < 0f && HeightAboveGround() <= tuning.landingSnapHeight;
-        dashSnapped = snap;
-        dashSpeed = Mathf.Max(1f, (tuning.airDashDistance * Mul.airDashDistance) / Mathf.Max(0.05f, tuning.airDashDuration));
         dashExitSpeed = snap ? MaxSprintSpeed : Mathf.Max(pre, Mathf.Min(tuning.airDashExitSpeed, MaxSprintSpeed));
-        dashTimer = tuning.airDashDuration;
+        // Ramp in and out over a quarter of the burst. The trapezoid area is the
+        // configured distance, even when entering at a different speed to the exit.
+        dashEntrySpeed = pre;
+        float mean = tuning.airDashDistance * Mul.airDashDistance / DashDuration;
+        dashPeakSpeed = Mathf.Max(0f, (mean - DashRamp * 0.5f * (pre + dashExitSpeed)) / (1f - DashRamp));
+        dashTimer = DashDuration;
         dashesUsed++;
-        vel.y = Mathf.Max(vel.y, 0f);       // reset downward velocity so a glide can be chained afterwards
+        vel.y = 0f; // Redirect upward thrust too, so an ascent dash cannot extend the jump by many stories.
         SetState(RigState.AirDash);
-        characterAnim?.Jump();
         AirDashed?.Invoke(dashesUsed, dir, snap);
+    }
+
+    float DashTravel(float t)
+    {
+        float rise = Mathf.Min(t, DashRamp);
+        float fall = Mathf.Max(0f, t - (1f - DashRamp));
+        float cruise = t - rise - fall;
+        return DashDuration * (rise * Mathf.Lerp(dashEntrySpeed, dashPeakSpeed, rise / (2f * DashRamp))
+            + cruise * dashPeakSpeed + fall * Mathf.Lerp(dashPeakSpeed, dashExitSpeed, fall / (2f * DashRamp)));
     }
 
     void StepAirDash(float dt)
@@ -753,13 +773,16 @@ public class RigLocomotion : MonoBehaviour
             dashTimer = 0f;
             return; // OnTouchDown handles the state on the next tick via grounded flag
         }
-        dashTimer -= dt;
-        Vector3 d = dashDir * dashSpeed;
+        float t = DashProgress;
+        dashTimer = Mathf.Max(0f, dashTimer - dt);
+        float u = DashProgress;
+        float speed = (DashTravel(u) - DashTravel(t)) / dt;
+        Vector3 d = dashDir * speed;
         vel.x = d.x; vel.z = d.z;
         // gravity is suspended during the burst; vy is held (>= 0)
         MoveCharacter(vel * dt);
 
-        if (dashTimer <= 0f)
+        if (dashTimer <= 0.00001f)
         {
             Vector3 hv = dashDir * dashExitSpeed;
             vel.x = hv.x; vel.z = hv.z;
@@ -958,6 +981,7 @@ public class RigLocomotion : MonoBehaviour
         vel = new Vector3(h.x, Mathf.Max(8f, along.y * 0.5f + 8f), h.z);
         dashesUsed = 0;
         launchTime = Time.time;
+        WallJumped?.Invoke(transform.position, wallNormal);
         characterAnim?.Jump();
         SetState(RigState.Fall);
     }
@@ -1007,10 +1031,17 @@ public class RigLocomotion : MonoBehaviour
     }
 
     // ---- landing --------------------------------------------------------------------------------------------------
+    public void NotifyLanding(float speed)
+    {
+        Landed?.Invoke(speed, speed >= tuning.heavyLandingSpeed, transform.position);
+    }
+
+    public bool TryLandingSurface(out RaycastHit hit)
+        => CastFiltered(transform.position + Vector3.up * 0.35f, Vector3.down, 0.8f, 0f, out hit);
+
     void OnTouchDown(float impactVy)
     {
         float impact = Mathf.Max(0f, -impactVy);
-        bool heavy = impact >= tuning.heavyLandingSpeed;
         dashesUsed = 0;
         charging = false;
         dashTimer = 0f;
@@ -1023,7 +1054,7 @@ public class RigLocomotion : MonoBehaviour
         }
         vel.y = -3.5f;
         if (impact > 3.8f) characterAnim?.Land(impact);
-        Landed?.Invoke(impact, heavy, transform.position);
+        NotifyLanding(impact);
 
         bool sprintingOn = sprintHeld && PlanarSpeed > tuning.sprintEnterSpeed * 0.8f;
         SetState(sprintingOn || PlanarSpeed > tuning.jogSpeed * 1.25f ? RigState.Sprint : RigState.Jog);
@@ -1135,7 +1166,7 @@ public class RigLocomotion : MonoBehaviour
             FacingValid = true;
             return;
         }
-        if (TacticalIntent && owner == LocomotionProfile.Rig && state != RigState.AirDash) return;   // aim/cover pose: camera-facing logic in PlayerMotor
+        if (TacticalIntent || WeaponRaised) return;   // aim/cover pose: camera-facing logic in PlayerMotor
         Vector3 h = state == RigState.AirDash ? dashDir : new Vector3(vel.x, 0f, vel.z);
         if (h.sqrMagnitude > 1.0f)
         {

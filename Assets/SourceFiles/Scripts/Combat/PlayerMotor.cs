@@ -548,7 +548,10 @@ public class PlayerMotor : MonoBehaviour
             Grounded = rawGrounded || groundedGraceTimer > 0f;
 
             if (!wasGrounded && rawGrounded && preMoveVertVel < -3.8f)
-                characterAnim?.Land(Mathf.Abs(preMoveVertVel));
+            {
+                characterAnim?.Land(-preMoveVertVel);
+                rig?.NotifyLanding(-preMoveVertVel);
+            }
             wasGrounded = rawGrounded;
 
             PlanarSpeed = new Vector2(planarVelocity.x, planarVelocity.z).magnitude;
@@ -585,7 +588,7 @@ public class PlayerMotor : MonoBehaviour
             Vector3 flatVel = new Vector3(planarVelocity.x, 0f, planarVelocity.z);
             bool stationary = PlanarSpeed < 0.14f && RawMoveInput.sqrMagnitude < 0.01f;
 
-            if (Sprinting && flatVel.sqrMagnitude > 0.05f)
+            if (Sprinting && !rigOwns && flatVel.sqrMagnitude > 0.05f)
             {
                 float sprintAngle = Mathf.Clamp(Vector3.SignedAngle(forward, flatVel.normalized, Vector3.up), -20f, 20f);
                 wantYaw = AimYaw + sprintAngle * 0.45f;

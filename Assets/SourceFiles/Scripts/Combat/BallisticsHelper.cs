@@ -94,7 +94,7 @@ public static class BallisticsHelper
                 result.hitFlesh = true;
                 if (victim.Alive)
                 {
-                    victim.TakeDamage(curDamage, shooter, hit.point, curDir);
+                    victim.TakeDamage(curDamage, shooter, hit.point, curDir, hit.normal);
                     result.hitCombatant = true;
                     result.hitWasKill = victim.LastHitFatal;
                     result.hitWasHeadshot = victim.LastHitWasHeadshot;
@@ -103,9 +103,8 @@ public static class BallisticsHelper
                 else
                 {
                     victim.GetComponent<TacticalPhysicalBody>()?.ApplyPostMortemBulletForce(hit.point, curDir, propImpulse * 1.8f);
+                    BallisticVfxPool.SpawnCombatantImpact(hit.point, hit.normal);
                 }
-
-                BallisticVfxPool.SpawnCombatantImpact(hit.point, hit.normal, result.hitWasHeadshot);
                 SurfaceImpactAudio.Play(hit.point, hit.collider, true);
                 result.records.Add(new BallisticHitRecord
                 {

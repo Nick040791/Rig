@@ -1709,6 +1709,7 @@ MonoBehaviour:
   health: 100
   kills: 0
   deaths: 0
+  heavyImpactDamage: 25
   bloodColor: {r: 0.55, g: 0.07, b: 0.045, a: 1}
   surfaceColor: {r: 1, g: 0.72, b: 0.32, a: 1}
   bloodParticleCount: 12
@@ -1818,9 +1819,11 @@ MonoBehaviour:
     sprintEnterSpeed: 7
     gravity: -30
     terminalFallSpeed: -70
+    ascentGravityScale: 1.28
+    descentGravityScale: 1.75
     airAcceleration: 14
     airTurnRate: 200
-    maxChargeTime: 0.85
+    maxChargeTime: 1.1
     minJumpHeight: 1.4
     maxJumpHeight: 28
     storyHeight: 3.5
@@ -1858,19 +1861,20 @@ MonoBehaviour:
     extraAirDashCount: 0
     glideDistance: 1
   profileMode: 0
-  weaponLowerDelay: 1.25
   tacticalHandoverSpeed: 5.2
   tacticalBrakeTargetSpeed: 3
   interpolateVisual: 1
   autoWallClimb: 1
   wallClimbHoldTime: 0.22
   coyoteTime: 0.09
+  negateFallDamage: 1
   useDebugInput: 0
   debugMove: {x: 0, y: 0}
   debugSprintHeld: 0
   debugJumpHeld: 0
   debugAimWorldYawOverride: 0
   debugWorldYaw: 0
+  DebugWallExit: ""
 --- !u!114 &2846898848531164005
 MonoBehaviour:
   m_ObjectHideFlags: 0

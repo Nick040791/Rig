@@ -24,6 +24,8 @@ public class Combatant : MonoBehaviour
     public bool LastHitWasHeadshot => LastHitZone == HitZone.Head;
 
     [Header("Hit VFX")]
+    [Tooltip("Damage in one hit, after hit-zone scaling, that triggers a heavy impact.")]
+    [Min(1f)] public float heavyImpactDamage = 25f;
     [Tooltip("Particle burst color for flesh hits.")]
     public Color bloodColor = new Color(0.55f, 0.07f, 0.045f, 1f);
     [Tooltip("Particle burst color for non-flesh (surface) hits.")]
@@ -110,6 +112,9 @@ public class Combatant : MonoBehaviour
     }
 
     public void TakeDamage(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection)
+        => TakeDamage(amount, from, hitPoint, hitDirection, null);
+
+    public void TakeDamage(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection, Vector3? bulletNormal)
     {
         if (!Alive) return;
 
@@ -156,7 +161,12 @@ public class Combatant : MonoBehaviour
         }
 
         // Spawn blood / surface impact VFX at the hit point
-        SpawnHitVFX(hitPoint, LastHitDirection, zone);
+        Vector3 effectPoint = hitPoint.sqrMagnitude > 0.0001f ? hitPoint : transform.position + Vector3.up * 1.2f;
+        bool heavy = LastDamage >= heavyImpactDamage;
+        // Bullets always get their surface effect. Explosions and other hard hits share this path.
+        if (bulletNormal.HasValue || heavy)
+            BallisticVfxPool.SpawnCombatantImpact(effectPoint, bulletNormal ?? -LastHitDirection, zone == HitZone.Head, heavy);
+        SpawnHitVFX(effectPoint, LastHitDirection, zone);
 
         // Spawn a persistent blood decal on flesh hits
         if (zone != HitZone.Body)

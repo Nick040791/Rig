@@ -25,6 +25,8 @@ public class TacticalCharacterFx : MonoBehaviour
     public float damageVignettePeak = 0.28f;
 
     PlayerMotor motor;
+    RigLocomotion rig;
+    float traversalBlur;
     Camera mainCam;
     Volume dynamicVolume;
     VolumeProfile runtimeProfile;
@@ -40,6 +42,7 @@ public class TacticalCharacterFx : MonoBehaviour
     public static TacticalCharacterFx ActivePlayer => activePlayerFx;
     public int MotionVectorRendererCount { get; private set; }
     public bool DynamicVolumeReady => dynamicVolume != null && runtimeProfile != null && motionBlurOverride != null;
+    public float CurrentMotionBlur => motionBlurOverride != null ? motionBlurOverride.intensity.value : 0f;
     public float CurrentShockwavePulse => shockwavePulse;
     public float CurrentDamagePulse => damagePulse;
     public float LastExplosionPulseTime { get; private set; } = -10f;
@@ -54,6 +57,7 @@ public class TacticalCharacterFx : MonoBehaviour
     void Awake()
     {
         motor = GetComponent<PlayerMotor>();
+        rig = GetComponent<RigLocomotion>();
         RefreshRenderers();
     }
 
@@ -91,7 +95,7 @@ public class TacticalCharacterFx : MonoBehaviour
         {
             var r = renderers[i];
             if (r == null) continue;
-            if (r is ParticleSystemRenderer || r is LineRenderer) continue;
+            if (r is ParticleSystemRenderer || r is LineRenderer || r is TrailRenderer) continue;
 
             r.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
             count++;
@@ -180,7 +184,16 @@ public class TacticalCharacterFx : MonoBehaviour
         // Keep aiming razor-sharp (slightly lower motion blur during ADS, boosted during sprint/explosions)
         float aimBlurScale = aiming ? 0.55f : 1f;
         float targetBlur = Mathf.Clamp(baseMotionBlur * aimBlurScale + sprintBlend * sprintMotionBlurAdd + blurJolt * 0.22f, 0f, 0.72f);
-        motionBlurOverride.intensity.value = targetBlur;
+        if (motor != null && motor.OwnedByRig && rig != null)
+        {
+            float speed = Mathf.InverseLerp(7f, rig.MaxSprintSpeed, rig.Velocity.magnitude);
+            float boost = rig.State == RigState.AirDash ? 1f : 0.52f * speed;
+            traversalBlur = Mathf.Lerp(traversalBlur, boost, 1f - Mathf.Exp(-16f * dt));
+            targetBlur = Mathf.Lerp(0.14f, 0.9f, traversalBlur) * aimBlurScale + blurJolt * 0.16f;
+        }
+        else traversalBlur = 0f;
+        motionBlurOverride.intensity.value = Mathf.Clamp01(targetBlur);
+        motionBlurOverride.clamp.value = 0.045f + 0.04f * traversalBlur;
 
         float pulseVig = Mathf.Max(shockwavePulse * explosionVignettePeak, damagePulse * damageVignettePeak);
         vignetteOverride.intensity.value = Mathf.Clamp01(baseVignette + sprintBlend * sprintVignetteAdd + pulseVig);

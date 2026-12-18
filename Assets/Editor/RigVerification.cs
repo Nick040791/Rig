@@ -312,11 +312,16 @@ public static class RigVerification
         if (Want("S6")) yield return S6_WallClimb();
         if (Want("S7")) yield return S7_GlideGapAndHeavyLanding();
         if (Want("S8")) yield return S8_Handover();
+        if (Want("S9")) yield return S9_Impacts();
 
         Log("VFX telemetry: launchShockwaves=" + RigTraversalVfx.LaunchShockwaves + " landingShockwaves=" + RigTraversalVfx.LandingShockwaves +
             " dashShockwaves=" + RigTraversalVfx.DashShockwaves + " skippedMissingPrefab=" + RigTraversalVfx.SkippedMissingPrefab +
             " totalAssetStoreShockwavesSpawned=" + BallisticVfxPool.TotalAssetStoreShockwavesSpawned);
-        Check("Shockwave hooks fired through TestArenaVfxLibrary", RigTraversalVfx.LaunchShockwaves > 0 && RigTraversalVfx.LandingShockwaves > 0 && RigTraversalVfx.DashShockwaves > 0 && RigTraversalVfx.SkippedMissingPrefab == 0,
+        Check("Expected shockwave hooks fired through TestArenaVfxLibrary",
+            (!(Want("S2") || Want("S3") || Want("S4") || Want("S9")) || RigTraversalVfx.LaunchShockwaves > 0)
+            && (!(Want("S2") || Want("S7")) || RigTraversalVfx.LandingShockwaves > 0)
+            && (!(Want("S3") || Want("S4")) || RigTraversalVfx.DashShockwaves > 0)
+            && RigTraversalVfx.SkippedMissingPrefab == 0,
             "launch=" + RigTraversalVfx.LaunchShockwaves + " land=" + RigTraversalVfx.LandingShockwaves + " dash=" + RigTraversalVfx.DashShockwaves + " missing=" + RigTraversalVfx.SkippedMissingPrefab);
         Check("No console errors during play", errors.Count == 0, errors.Count + " errors/exceptions");
     }
@@ -365,6 +370,35 @@ public static class RigVerification
     static IEnumerator S2_ChargedJump()
     {
         Log("\n== S2 charged jump ==");
+        rig.SetMultipliers(RigMultipliers.Identity);
+        var pelvis = player.GetComponentInChildren<Animator>().GetBoneTransform(HumanBodyBones.Hips);
+        float previousPeak = 0f;
+        foreach (float fraction in new[] { 0.20f, 0.50f, 0.80f })
+        {
+            Place(RigPos(0f));
+            Drive(0f, false, false);
+            yield return 0.6f;
+            float floor = player.transform.position.y;
+            float standing = pelvis.position.y;
+            Drive(0f, false, true);
+            yield return Until(() => rig.Charge01 >= fraction, 1.5f);
+            float drop = standing - pelvis.position.y;
+            float release = -1f;
+            Action<float, Vector3, float> recordCharge = (charge, _, _) => release = charge;
+            rig.SuperJumpLaunched += recordCharge;
+            Drive(0f, false, false);
+            yield return Until(() => !rig.Grounded, 1f);
+            rig.SuperJumpLaunched -= recordCharge;
+            float apex = 0f, deadline = Time.time + 4f;
+            while (!rig.Grounded && Time.time < deadline)
+            {
+                apex = Mathf.Max(apex, player.transform.position.y - floor);
+                yield return null;
+            }
+            Check("Higher manual release at " + F(fraction) + " charge", release >= fraction && release < 1f && apex > previousPeak + 0.5f
+                && apex < rig.MaxJumpHeight, "charge=" + F(release) + " hip drop=" + F(drop) + " m height=" + F(apex) + " m");
+            previousPeak = apex;
+        }
         foreach (float mult in new[] { 1f, 1.25f })
         {
             var m = RigMultipliers.Identity; m.jump = mult; rig.SetMultipliers(m);
@@ -382,13 +416,29 @@ public static class RigVerification
             rig.SuperJumpLaunched += onLaunch; rig.Landed += onLand;
             float tHold = Time.time;
             Drive(0f, false, true);
+            if (mult == 1f)
+            {
+                yield return Until(() => rig.Charge01 >= 0.12f, 1f);
+                float early = pelvis.position.y;
+                yield return Until(() => rig.Charge01 >= 0.5f, 1f);
+                float mid = pelvis.position.y;
+                yield return Until(() => rig.Charge01 >= 0.88f, 1f);
+                float late = pelvis.position.y;
+                Check("Jump wind-up progressively lowers hips", rig.Charging && early > mid + 0.08f && mid > late + 0.08f,
+                    "hip Y " + F(early) + " > " + F(mid) + " > " + F(late));
+                Shot("charge_windup");
+            }
             yield return Until(() => rig.LaunchCount != launch0, 3f);
+            float lowest = 1f, highest = 0f;
             float chargeTime = Time.time - tHold;
             // keep holding Jump (as a player would) so auto-release is what fired the launch
             float peak = startY; float t1 = Time.time; bool shotLaunch = false, shotApex = false;
             while (Time.time - t1 < 25f)
             {
                 peak = Mathf.Max(peak, player.transform.position.y);
+                Vector3 feet = player.transform.position;
+                lowest = Mathf.Min(lowest, cam.WorldToViewportPoint(feet).y);
+                highest = Mathf.Max(highest, cam.WorldToViewportPoint(feet + Vector3.up * 2f).y);
                 if (!shotLaunch && Time.time - t1 > 0.10f && mult == 1f) { ExternalShotAt("shockwave_super_jump_launch", launchPos, new Vector3(6.5f, 1.4f, -4.5f), 1.4f, 60f); Shot("shockwave_super_jump_launch_followcam"); shotLaunch = true; }
                 if (!shotApex && rig.VerticalVelocity < 0f && mult == 1f) { Shot("super_jump_apex"); shotApex = true; }
                 if (rig.VerticalVelocity < 0f) Drive(0f, false, false);
@@ -396,6 +446,7 @@ public static class RigVerification
                 yield return null;
             }
             Drive(0f, false, false);
+            Check("Follow camera keeps full jump in frame", lowest > 0f && highest < 1f, "viewport Y " + F(lowest) + " to " + F(highest));
             float h = peak - startY;
             yield return 0.1f;   // let the touch-down tick (and its Landed event) run
             Diag("S2 after landing x" + F(mult));
@@ -455,7 +506,19 @@ public static class RigVerification
             Drive(1f, true, true);
             yield return null;
             Drive(1f, true, false);
-            if (k == 1 && !dashShot) { yield return 0.05f; ExternalShotAt("air_dash_shockwave", dashPos, new Vector3(5f, 0.6f, -3.5f), 1.0f, 60f); Shot("air_dash_followcam"); dashShot = true; }
+            if (k == 1 && !dashShot)
+            {
+                yield return 0.075f;
+                var fx = player.GetComponent<TacticalCharacterFx>();
+                var trail = player.GetComponent<RigTraversalVfx>();
+                Check("Air dash enables translucent body trail", trail.MotionTrailStrength > 0f,
+                    "strength=" + F(trail.MotionTrailStrength));
+                Check("Air dash boosts motion blur", fx != null && fx.CurrentMotionBlur > 0.45f,
+                    fx != null ? F(fx.CurrentMotionBlur) : "no FX controller");
+                ExternalShotAt("air_dash_shockwave", dashPos, new Vector3(5f, 0.6f, -3.5f), 1.0f, 60f);
+                Shot("air_dash_followcam");
+                dashShot = true;
+            }
             yield return 0.36f;
             stateAfterDash.Add(rig.State.ToString());
             minSpeed = Mathf.Min(minSpeed, rig.PlanarSpeed);
@@ -593,6 +656,7 @@ public static class RigVerification
         yield return 1.0f;
         // heavy landing: jog off the roof edge without RT
         int landBefore = RigTraversalVfx.LandingShockwaves;
+        int impactsBefore = BallisticVfxPool.TotalAssetStoreImpactsSpawned;
         Place(new Vector3(100f, 30.4f, 160f));
         yield return 0.5f;
         float impact = 0f; bool heavy = false;
@@ -606,6 +670,8 @@ public static class RigVerification
         rig.Landed -= onLand;
         Drive(0f, false, false);
         Log("free-fall landing impact " + F(impact) + " m/s heavy=" + heavy + " landing shockwaves +" + (RigTraversalVfx.LandingShockwaves - landBefore));
+        Check("Hard landing also spawns a surface impact", BallisticVfxPool.TotalAssetStoreImpactsSpawned > impactsBefore,
+            "impacts=" + (BallisticVfxPool.TotalAssetStoreImpactsSpawned - impactsBefore));
         Check("30 m fall is a heavy landing with shockwave", heavy && RigTraversalVfx.LandingShockwaves > landBefore, "impact " + F(impact) + " m/s");
         yield return 1.0f;
     }
@@ -624,6 +690,9 @@ public static class RigVerification
         // Dedicated virtual devices: native ones are focus-gated in an unfocused batchmode editor.
         var kb = InputSystem.AddDevice<Keyboard>("RigVerifyKeyboard");
         var mouse = InputSystem.AddDevice<Mouse>("RigVerifyMouse");
+        // Desktop mouse movement must not replace the virtual device between a down and up event.
+        void SelectTestDevices() { kb.MakeCurrent(); mouse.MakeCurrent(); }
+        InputSystem.onAfterUpdate += SelectTestDevices;
         var keys = new List<Key>();
         Action<bool, bool, bool, bool, bool> press = (w, shift, space, rmb, lmb) =>
         {
@@ -655,53 +724,48 @@ public static class RigVerification
         float rigSprint = rig.PlanarSpeed; var ownerA = rig.Owner;
         Log("a) Shift+W: owner " + ownerA + ", speed " + F(rigSprint) + " m/s, state " + rig.State + ", kb=" + (Keyboard.current != null));
         Check("Unaimed sprint runs under Rig profile at full speed", ownerA == LocomotionProfile.Rig && rigSprint > 0.95f * rig.MaxSprintSpeed, "owner=" + ownerA + " speed=" + F(rigSprint));
-        // b) aim (RMB) while sprinting -> brake, hand over to tactical
-        float tAim = Time.time;
-        press(true, true, false, true, false);
-        yield return Until(() => rig.Owner == LocomotionProfile.Tactical, 4f);
-        float handoverTime = Time.time - tAim;
-        yield return 0.8f;
-        float aimSpeed = rig.PlanarSpeed;
-        bool aimFlag = motor.Aiming;
-        Log("b) RMB aim: Aiming=" + aimFlag + ", owner " + rig.Owner + " after " + F(handoverTime) + " s, speed now " + F(aimSpeed) + " m/s (PlayerMotor aimSpeed " + F(motor.aimSpeed) + ")");
-        if (!aimFlag)
-        {
-            Log("   NOTE: virtual mouse input did not register as aiming in batch mode; aim path not verified through input (ForceTactical check below covers the handover itself).");
-        }
-        else
-        {
-            Check("Aiming brakes and hands velocity to PlayerMotor", rig.Owner == LocomotionProfile.Tactical, "owner=" + rig.Owner + " in " + F(handoverTime) + " s");
-            Check("Tactical aim pace comes from PlayerMotor", aimSpeed < motor.sprintSpeed + 0.2f && Mathf.Abs(aimSpeed - motor.aimSpeed) < 0.6f, F(aimSpeed) + " m/s");
-            // c) jump while aiming -> Rig takes over for the manoeuvre, returns afterwards
-            press(true, false, true, true, false);
-            yield return null; yield return null;
-            press(true, false, false, true, false);
-            yield return 0.3f;
-            var ownerAir = rig.Owner; var stateAir = rig.State;
-            yield return Until(() => rig.Grounded && rig.State != RigState.ChargedJump, 8f);
-            yield return Until(() => rig.Owner == LocomotionProfile.Tactical, 4f);
-            Log("c) jump while aiming: owner in air " + ownerAir + " (" + stateAir + "), after landing " + rig.Owner);
-            Check("Jump works while armed + aiming (Rig owns the manoeuvre)", ownerAir == LocomotionProfile.Rig, "owner=" + ownerAir + " state=" + stateAir);
-            Check("Velocity returns to tactical after landing while still aiming", rig.Owner == LocomotionProfile.Tactical, "owner=" + rig.Owner);
-        }
-        // d) release aim -> Rig again
-        press(true, false, false, false, false);
-        yield return 1.2f;
-        Log("d) aim released: owner " + rig.Owner + ", speed " + F(rig.PlanarSpeed));
-        Check("Releasing aim returns to Rig profile", rig.Owner == LocomotionProfile.Rig, "owner=" + rig.Owner);
-        // e) firing keeps tactical pace for weaponLowerDelay then lowers
+        var animator = player.GetComponentInChildren<Animator>();
+        float cadence = animator.GetFloat("RunPlay");
+        Check("Rig sprint animation rate", cadence >= 0.9f && cadence <= 1.2f, F(cadence));
+        int shots = combat.ShotSequence;
         press(true, true, false, false, true);
+        yield return 0.22f;
+        Check("Hip fire keeps sprint", combat.ShotSequence > shots && motor.OwnedByRig && rig.PlanarSpeed > 0.95f * rig.MaxSprintSpeed,
+            "shots=" + (combat.ShotSequence - shots) + " speed=" + F(rig.PlanarSpeed));
+        press(true, true, false, true, false);
+        yield return 0.2f;
+        shots = combat.ShotSequence;
+        press(true, true, false, true, true);
         yield return 0.25f;
-        press(true, true, false, false, false);
-        yield return 0.4f;
-        var ownerFire = rig.Owner; float sinceShot = combat != null ? combat.SecondsSinceLastShot : 99f;
-        yield return rig.weaponLowerDelay + 1.0f;
-        var ownerLowered = rig.Owner;
-        Log("e) fired: owner right after " + ownerFire + " (secondsSinceShot " + F(sinceShot) + "), after lowering delay " + ownerLowered);
-        if (sinceShot < 5f) Check("Firing drops to tactical pace, lowering the weapon restores Rig", ownerFire == LocomotionProfile.Tactical && ownerLowered == LocomotionProfile.Rig, "after fire=" + ownerFire + " lowered=" + ownerLowered);
-        else Log("   NOTE: virtual mouse fire did not register in batch mode; fire path not verified through input.");
+        Check("Aimed fire keeps sprint", motor.Aiming && combat.ShotSequence > shots && motor.OwnedByRig && rig.PlanarSpeed > 0.95f * rig.MaxSprintSpeed,
+            "shots=" + (combat.ShotSequence - shots) + " speed=" + F(rig.PlanarSpeed));
+
+        // Move to a clear lane, away from auto-vaults.
         press(false, false, false, false, false);
+        Place(new Vector3(119f, 0.05f, -30f));
         yield return 0.5f;
+        press(true, true, true, true, false);
+        yield return Until(() => !rig.Grounded && rig.VerticalVelocity > 5f, 2f);
+        shots = combat.ShotSequence;
+        press(true, true, false, true, true);
+        yield return 0.25f;
+        Check("Aimed fire in flight", !rig.Grounded && motor.Aiming && motor.OwnedByRig && combat.ShotSequence > shots,
+            "shots=" + (combat.ShotSequence - shots) + " state=" + rig.State);
+        press(false, false, false, true, false);
+        yield return Until(() => rig.Grounded, 5f);
+        yield return 0.3f;
+        Check("ADS after touchdown stays in Rig", motor.Aiming && rig.Grounded && motor.OwnedByRig, rig.Owner.ToString());
+        press(false, false, false, false, false);
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.H));
+        yield return 0.3f;
+        InputSystem.QueueStateEvent(kb, new KeyboardState());
+        yield return 0.2f;
+        Check("H selects tactical pace", rig.Owner == LocomotionProfile.Tactical, rig.Owner.ToString());
+        InputSystem.QueueStateEvent(kb, new KeyboardState(Key.H));
+        yield return 0.2f;
+        InputSystem.QueueStateEvent(kb, new KeyboardState());
+        yield return 0.3f;
+        Check("H restores Rig", motor.OwnedByRig, rig.Owner.ToString());
 #endif
         // f) forced tactical profile: single owner, PlayerMotor pace
         rig.profileMode = LocomotionProfileMode.ForceTactical;
@@ -714,10 +778,50 @@ public static class RigVerification
         Log("f) tactical walk speed " + F(walk) + " m/s (PlayerMotor walkSpeed " + F(motor.walkSpeed) + ")");
         Check("Tactical walk pace = PlayerMotor.walkSpeed (kept, not Rig speeds)", Mathf.Abs(walk - motor.walkSpeed) < 0.5f, F(walk) + " vs " + F(motor.walkSpeed));
         InputSystem.QueueStateEvent(kb, new KeyboardState());
+        InputSystem.onAfterUpdate -= SelectTestDevices;
+        InputSystem.RemoveDevice(kb);
+        InputSystem.RemoveDevice(mouse);
 #endif
         rig.profileMode = LocomotionProfileMode.Auto;
         yield return 0.6f;
         rig.useDebugInput = true;
         Drive(0f, false, false);
+    }
+
+    static IEnumerator S9_Impacts()
+    {
+        Log("\n== S9 Jump, touchdown and damage effects ==");
+        Place(RigPos(0f));
+        Drive(0f, false, false);
+        yield return 0.6f;
+        int launches = RigTraversalVfx.LaunchShockwaves;
+        int landings = RigTraversalVfx.LandingShockwaves;
+        int impacts = BallisticVfxPool.GetAssetStoreImpactSpawns(ImpactVfxCategory.Concrete);
+        Drive(0f, false, true);
+        yield return null;
+        Drive(0f, false, false);
+        yield return Until(() => !rig.Grounded, 1f);
+        yield return 0.08f;
+        Shot("tap_jump");
+        yield return Until(() => rig.Grounded, 3f);
+        yield return 0.07f;
+        Shot("light_landing");
+        Check("Tap jump fires one launch shockwave", RigTraversalVfx.LaunchShockwaves == launches + 1,
+            "launches=" + (RigTraversalVfx.LaunchShockwaves - launches));
+        int count = BallisticVfxPool.GetAssetStoreImpactSpawns(ImpactVfxCategory.Concrete) - impacts;
+        Check("Light touchdown emits one impact without a heavy shockwave",
+            count == 1 && RigTraversalVfx.LandingShockwaves == landings, "impacts=" + count);
+        yield return 0.6f;
+        var victim = player.GetComponent<Combatant>();
+        int hits = BallisticVfxPool.GetAssetStoreImpactSpawns(ImpactVfxCategory.Combatant);
+        Vector3 point = player.transform.position + Vector3.up * 1.25f - Vector3.forward * 0.2f;
+        victim.TakeDamage(30f, null, point, Vector3.forward);
+        yield return 0.05f;
+        Shot("heavy_damage");
+        Check("Heavy non-bullet damage emits one combatant impact",
+            BallisticVfxPool.GetAssetStoreImpactSpawns(ImpactVfxCategory.Combatant) == hits + 1, "damage=" + F(victim.LastDamage));
+        victim.TakeDamage(30f, null, point, Vector3.forward, Vector3.back);
+        Check("Heavy bullet impact is not duplicated",
+            BallisticVfxPool.GetAssetStoreImpactSpawns(ImpactVfxCategory.Combatant) == hits + 2, "damage=" + F(victim.LastDamage));
     }
 }

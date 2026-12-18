@@ -288,7 +288,7 @@ public class PlayerCombat : MonoBehaviour
     public float LastHitMarkerTime { get; private set; } = -10f;
     public bool LastHitWasKill { get; private set; }
     public bool LastHitWasHeadshot { get; private set; }
-    /// Seconds since the last shot left the barrel (large when never fired). RigLocomotion uses it to decide the weapon is lowered.
+    /// Seconds since the last shot left the barrel (large when never fired).
     public float SecondsSinceLastShot => Time.time - lastShotTime;
 
     int ammo;
@@ -690,7 +690,7 @@ public class PlayerCombat : MonoBehaviour
             if (loadedProjectileVisual != null) loadedProjectileVisual.gameObject.SetActive(false);
 
             // If firing while sprinting, break sprint so the weapon comes up to combat ready
-            if (motor != null && motor.Sprinting)
+            if (motor != null && motor.Sprinting && !motor.OwnedByRig)
                 motor.CancelSprint();
 
             characterAnim?.Fire();

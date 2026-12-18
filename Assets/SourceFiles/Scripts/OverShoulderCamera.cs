@@ -98,6 +98,12 @@ public class OverShoulderCamera : MonoBehaviour
     Vector3 smoothedTargetXZ;
     bool pivotInitialized;
     float currentFov = 56f;
+    [Header("Rig traversal framing")]
+    public float rigJogDistance = 3.65f;
+    public float rigTravelDistance = 5.25f;
+    public float rigTravelFov = 71f;
+    RigLocomotion rig;
+    float rigBlend, travelBlend;
     float smoothedSprint;
     float smoothedStrafeX;
     float smoothedCollisionDist = -1f;
@@ -221,7 +227,11 @@ public class OverShoulderCamera : MonoBehaviour
                 characterAnim = target.GetComponentInChildren<TacticalCharacterAnimation>(true);
             if (motor == null || motor.transform != target)
                 motor = target.GetComponent<PlayerMotor>();
-            if (changed) ApplyBodyVisibility();
+            if (changed)
+            {
+                rig = target.GetComponent<RigLocomotion>();
+                ApplyBodyVisibility();
+            }
         }
     }
 
@@ -326,6 +336,12 @@ public class OverShoulderCamera : MonoBehaviour
         float crouch = motor != null ? motor.CrouchBlend : 0f;
         bool inCover = motor != null && motor.InCover;
         float planarSpeed = motor != null ? motor.PlanarSpeed : 0f;
+        bool traversing = motor != null && motor.OwnedByRig && rig != null && !inCover;
+        float travel = traversing ? Mathf.InverseLerp(rig.tuning.jogSpeed, rig.MaxSprintSpeed, planarSpeed) : 0f;
+        if (traversing && rig.IsAbilityState)
+            travel = rig.Charging ? Mathf.Max(travel, rig.Charge01) : 1f;
+        rigBlend = Mathf.Lerp(rigBlend, traversing ? 1f : 0f, 1f - Mathf.Exp(-9f * dt));
+        travelBlend = Mathf.Lerp(travelBlend, travel, 1f - Mathf.Exp(-(travel > travelBlend ? 10f : 4f) * dt));
         bool sprinting = motor != null && motor.Sprinting && planarSpeed > 0.35f && aim < 0.05f && crouch < 0.2f;
         smoothedSprint = Mathf.Lerp(smoothedSprint, sprinting ? 1f : 0f, 1f - Mathf.Exp(-7.5f * dt));
         float wantStrafe = (motor != null && planarSpeed > 0.25f) ? Mathf.Clamp(motor.MoveDirection.x, -1f, 1f) : 0f;
@@ -340,6 +356,8 @@ public class OverShoulderCamera : MonoBehaviour
 
         float baseFov3P = (cinematic ? cinematicFov : fov) + smoothedSprint * sprintFovBoost;
         float fov3P = Mathf.Lerp(baseFov3P, fovAim, tAim);
+        float travelFov = Mathf.Lerp(61f, rigTravelFov, travelBlend);
+        fov3P = Mathf.Lerp(fov3P, Mathf.Lerp(travelFov, 48f + 7f * travelBlend, tAim), rigBlend);
         float wantFov = firstPerson
             ? Mathf.Lerp(fovFirstPerson, fovFirstPersonAim, tAim)
             : fov3P;
@@ -416,6 +434,8 @@ public class OverShoulderCamera : MonoBehaviour
                       + crouch * crouchDistancePull;
         float aimDist = cinematic ? cinematicAimDistance : distanceAim;
         float d = Mathf.Lerp(hipDist, aimDist, tAim);
+        float travelDistance = Mathf.Lerp(rigJogDistance, rigTravelDistance, travelBlend);
+        d = Mathf.Lerp(d, Mathf.Lerp(travelDistance, 1.55f + 2.65f * travelBlend, tAim), rigBlend);
         d += swapArc * shoulderSwapArcOut - lookUpT * 0.24f + lookDownT * 0.14f;
         if (inCover && !motor.CoverPeeking)
             d *= 0.90f; // Intimate tactical cover framing
@@ -441,9 +461,10 @@ public class OverShoulderCamera : MonoBehaviour
             ? Mathf.Lerp(cinematicHeight, heightAim, tAim)
             : Mathf.Lerp(height, heightAim, tAim);
         baseHeight += -smoothedSprint * sprintHeightDrop - lookUpT * 0.07f + lookDownT * 0.10f;
+        baseHeight = Mathf.Lerp(baseHeight, Mathf.Lerp(1.28f, 1.58f, tAim), rigBlend);
         float wantH = target.position.y + baseHeight - crouch * crouchPivotDrop - Mathf.Abs(lean) * leanCameraDrop;
         Vector3 curXZ = new Vector3(target.position.x, 0f, target.position.z);
-        if (!pivotInitialized || Mathf.Abs(wantH - smoothedPivotY) > 1.5f || (curXZ - smoothedTargetXZ).sqrMagnitude > 4f)
+        if (!pivotInitialized || Mathf.Abs(wantH - smoothedPivotY) > 10f || (curXZ - smoothedTargetXZ).sqrMagnitude > 100f)
         {
             smoothedPivotY = wantH;
             smoothedTargetXZ = curXZ;
@@ -452,6 +473,9 @@ public class OverShoulderCamera : MonoBehaviour
         else
         {
             smoothedPivotY = Mathf.Lerp(smoothedPivotY, wantH, 1f - Mathf.Exp(-16f * dt));
+            // Bound vertical framing error continuously, even when launch speed exceeds 40 m/s.
+            float maxDrop = Mathf.Lerp(0.4f, 0.17f, rigBlend);
+            smoothedPivotY = Mathf.Clamp(smoothedPivotY, wantH - maxDrop, wantH + maxDrop);
             // Critically damped horizontal camera lag (gives AAA grounded weight during movement, tightens to 0 in ADS)
             float lagStiffness = Mathf.Lerp(15f, 45f, tAim);
             smoothedTargetXZ = Vector3.Lerp(smoothedTargetXZ, curXZ, 1f - Mathf.Exp(-lagStiffness * dt));
@@ -466,6 +490,7 @@ public class OverShoulderCamera : MonoBehaviour
         float bobFreq = Mathf.Lerp(1.4f, Mathf.Lerp(6.2f, 9.6f, smoothedSprint), speedNorm);
         bobPhase += dt * bobFreq;
         float bobScale = handheldBobStrength * Mathf.Lerp(1f, 0.15f, tAim) * Mathf.Lerp(0.28f, 1.0f + smoothedSprint * 0.45f, speedNorm);
+        bobScale *= 1f - travelBlend;
         float bobY = Mathf.Sin(bobPhase * 2f) * bobScale;
         float bobX = Mathf.Cos(bobPhase) * bobScale * 0.60f;
 

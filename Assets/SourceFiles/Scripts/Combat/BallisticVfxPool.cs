@@ -1135,6 +1135,28 @@ public class BallisticVfxPool : MonoBehaviour
     // =========================================================================
     // WORLD-CLASS MULTI-LAYERED MATERIAL IMPACT & DESTRUCTION VFX
     // =========================================================================
+    static ImpactVfxCategory ImpactCategory(BallisticMaterialType mat)
+    {
+        switch (mat)
+        {
+            case BallisticMaterialType.ThinMetal:
+            case BallisticMaterialType.HeavySteel:
+            case BallisticMaterialType.FuelDrum: return ImpactVfxCategory.Metal;
+            case BallisticMaterialType.Glass: return ImpactVfxCategory.Glass;
+            case BallisticMaterialType.Wood: return ImpactVfxCategory.Wood;
+            case BallisticMaterialType.Drywall: return ImpactVfxCategory.Drywall;
+            case BallisticMaterialType.Sandbag: return ImpactVfxCategory.Sandbag;
+            default: return ImpactVfxCategory.Concrete;
+        }
+    }
+
+    // Landing impacts share the Vefects surface presets without leaving bullet decals.
+    public static void SpawnLandingImpact(Vector3 point, Vector3 normal, BallisticMaterialType material, float speed)
+    {
+        float scale = Mathf.Lerp(0.65f, 2.4f, Mathf.InverseLerp(4f, 40f, speed));
+        Ensure().SpawnAssetStoreImpactInternal(ImpactCategory(material), point + normal * 0.05f, normal, scale);
+    }
+
     public static void SpawnImpact(Vector3 point, Vector3 outDirection, BallisticMaterialType mat, bool isExit = false)
     {
         SpawnImpact(point, outDirection, mat, isExit, null);
@@ -1150,31 +1172,8 @@ public class BallisticVfxPool : MonoBehaviour
         SpawnBulletDecal(point, dir, mat, hitTransform);
 
         // Trigger pooled Asset Store Impact VFX (Vefects URP) aligned cleanly to surface normal / exit vector
-        ImpactVfxCategory impactCat;
         float impactScale = isExit ? 0.80f : 1.0f;
-        switch (mat)
-        {
-            case BallisticMaterialType.ThinMetal:
-            case BallisticMaterialType.HeavySteel:
-            case BallisticMaterialType.FuelDrum:
-                impactCat = ImpactVfxCategory.Metal;
-                break;
-            case BallisticMaterialType.Glass:
-                impactCat = ImpactVfxCategory.Glass;
-                break;
-            case BallisticMaterialType.Wood:
-                impactCat = ImpactVfxCategory.Wood;
-                break;
-            case BallisticMaterialType.Drywall:
-                impactCat = ImpactVfxCategory.Drywall;
-                break;
-            case BallisticMaterialType.Sandbag:
-                impactCat = ImpactVfxCategory.Sandbag;
-                break;
-            default:
-                impactCat = ImpactVfxCategory.Concrete;
-                break;
-        }
+        ImpactVfxCategory impactCat = ImpactCategory(mat);
         pool.SpawnAssetStoreImpactInternal(impactCat, point + dir * 0.025f, dir, impactScale);
 
         switch (mat)
@@ -1275,11 +1274,11 @@ public class BallisticVfxPool : MonoBehaviour
     }
 
     /// Pooled Asset Store combatant / tactical armor & flesh hit impact VFX.
-    public static void SpawnCombatantImpact(Vector3 point, Vector3 normal, bool isHeadshot = false)
+    public static void SpawnCombatantImpact(Vector3 point, Vector3 normal, bool isHeadshot = false, bool heavy = false)
     {
         var pool = Ensure();
         Vector3 dir = normal.sqrMagnitude > 0.0001f ? normal.normalized : Vector3.up;
-        float scale = isHeadshot ? 1.25f : 0.95f;
+        float scale = (isHeadshot ? 1.25f : 0.95f) * (heavy ? 1.65f : 1f);
         pool.SpawnAssetStoreImpactInternal(ImpactVfxCategory.Combatant, point + dir * 0.02f, dir, scale);
 
         // Complement with fine directional crimson/armor impact mist
@@ -1458,6 +1457,25 @@ public class BallisticVfxPool : MonoBehaviour
                     prof.vfxSecondaryColor, prof.vfxPrimaryColor, stretched: false, bounce: true, growCurve: false);
                 break;
         }
+    }
+
+    // A distortion wave alone disappears against flat sky and untextured arena surfaces.
+    // Layer a luminous pressure front and ejecta through the existing particle pool.
+    public static void TraversalBurst(Vector3 position, Vector3 axis, float scale, bool ground)
+    {
+        var pool = Ensure();
+        Vector3 origin = position + axis * 0.09f;
+        pool.EmitShockwaveRing(origin, ground, scale, ground ? 3.2f : 2.4f,
+            ground ? 0.45f : 0.28f, new Color(0.38f, 0.84f, 1f, 1f));
+        pool.EmitLayer(VfxLayerKind.Spark, origin, axis, ground ? 38 : 22,
+            4f, 10f, 0.045f, 0.105f, 0.13f, 0.42f, ground ? 1.6f : 0f,
+            ground ? 84f : 28f, 0.28f, Color.white, new Color(0.18f, 0.77f, 1f),
+            stretched: true, bounce: false, growCurve: false);
+        if (ground)
+            pool.EmitLayer(VfxLayerKind.Grit, origin, axis, 26,
+                2f, 6f, 0.28f, 0.68f, 0.25f, 0.62f, 0.7f, 87f, scale * 0.46f,
+                new Color(0.67f, 0.61f, 0.54f, 0.8f), new Color(0.3f, 0.32f, 0.36f, 0.6f),
+                stretched: false, bounce: false, growCurve: true);
     }
 
     void EmitShockwaveRing(Vector3 pos, bool horizontal, float startSize, float endScale, float life, Color color)
