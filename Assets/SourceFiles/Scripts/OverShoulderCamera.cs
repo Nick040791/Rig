@@ -249,7 +249,7 @@ public class OverShoulderCamera : MonoBehaviour
         var kb = Keyboard.current;
         var pad = Gamepad.current;
         var mouse = Mouse.current;
-        if (!blockedUI && ((kb != null && kb.vKey.wasPressedThisFrame) || (pad != null && pad.buttonNorth.wasPressedThisFrame)))
+        if (!blockedUI && ((kb != null && kb.vKey.wasPressedThisFrame) || (pad != null && pad.buttonNorth.wasPressedThisFrame && !RigCombat.PadNorthIsSlot)))
             SetFirstPerson(!firstPerson);
         if (!blockedUI && !firstPerson && ((kb != null && kb.leftAltKey.wasPressedThisFrame) || (mouse != null && mouse.middleButton.wasPressedThisFrame)))
             manualShoulderSide = -manualShoulderSide;

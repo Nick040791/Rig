@@ -283,6 +283,8 @@ public class PlayerMotor : MonoBehaviour
         leanHeld = 0;
     }
 
+    RigCombat rigCombat;
+
     void Update()
     {
         if (cc == null || !cc.enabled) { ClearInput(); return; }
@@ -378,18 +380,19 @@ public class PlayerMotor : MonoBehaviour
                 if (pad.leftTrigger.ReadValue() > 0.30f)
                     aimInput = true;
 
-                if (pad.buttonEast.wasPressedThisFrame)
+                // B / Circle is draw / pick up / strip / drop (RigCombat). Crouch moves to L3, which no longer sprints:
+                // RT is the Rig sprint and PlayerMotor only sprints for the keyboard.
+                if (!aimInput && pad.leftStickButton.wasPressedThisFrame)
                     crouchToggled = !crouchToggled;
-                if (pad.dpad.down.wasPressedThisFrame)
+                // D-Pad Down drops an armed weapon (PlayerCombat); cover with the hands empty.
+                bool wheelOpen = rigCombat != null && rigCombat.WheelOpen;
+                if (pad.dpad.down.wasPressedThisFrame && (weapons == null || !weapons.IsArmed))
                     coverPressed = true;
 
-                if (pad.dpad.left.wasPressedThisFrame || (aimInput && pad.leftStickButton.wasPressedThisFrame))
+                if (!wheelOpen && (pad.dpad.left.wasPressedThisFrame || (aimInput && pad.leftStickButton.wasPressedThisFrame)))
                     leanToggle = (leanToggle == -1) ? 0 : -1;
-                if (pad.dpad.right.wasPressedThisFrame || (aimInput && pad.rightStickButton.wasPressedThisFrame))
+                if (!wheelOpen && (pad.dpad.right.wasPressedThisFrame || (aimInput && pad.rightStickButton.wasPressedThisFrame)))
                     leanToggle = (leanToggle == 1) ? 0 : 1;
-
-                if (!aimInput && pad.leftStickButton.isPressed)
-                    sprintInput = true;
 
                 jump |= pad.buttonSouth.wasPressedThisFrame;
             }
@@ -409,6 +412,13 @@ public class PlayerMotor : MonoBehaviour
             else if (Input.GetKey(KeyCode.E)) holdLean = 1;
         }
 #endif
+
+        if (rigCombat == null) rigCombat = GetComponent<RigCombat>();
+        if (rigCombat != null && rigCombat.MovementLocked)
+        {
+            // Kinetic shield / strip: locked in place (spec 2.1).
+            move = Vector2.zero; sprintInput = false; jump = false; holdLean = 0;
+        }
 
         RawMoveInput = move;
         Aiming = aimInput && (weapons == null || weapons.IsArmed);

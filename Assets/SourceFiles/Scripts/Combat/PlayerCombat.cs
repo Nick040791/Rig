@@ -15,8 +15,17 @@ public class PlayerCombat : MonoBehaviour
     public class WeaponSpec
     {
         public string name, model;
+        /// Key into WeaponAudioLibrary when the weapon borrows another model's sounds (stripped turret weapons).
+        public string audioName;
+        public string AudioKey => string.IsNullOrEmpty(audioName) ? name : audioName;
         public float damage, interval, reload, spread;
         public int mag;
+        /// Rounds carried beyond the magazine. -1 = default (3 spare magazines, 2 for projectiles).
+        public int reserve = -1;
+        public int ReserveAmmo => reserve >= 0 ? reserve : (kind == PlayerWeaponKind.Hitscan ? mag * 3 : mag * 2);
+        public bool heavyLauncher => kind == PlayerWeaponKind.Rocket;
+        /// Rounds per minute implied by the fire interval (reporting only).
+        public float RoundsPerMinute => interval > 0.0001f ? 60f / interval : 0f;
         public Vector3 mountEuler, muzzlePos;
         public PlayerWeaponKind kind = PlayerWeaponKind.Hitscan;
         public bool automatic = true;
@@ -147,7 +156,7 @@ public class PlayerCombat : MonoBehaviour
             new Vector3(0f, 0.025f, 0.230f), new Vector3(0f, -0.040f, 0.015f),
             new Vector3(0f, 0.067f, -0.115f), 0.25f),
 
-        Pack("M4_8", 110f, 0.090f, 30, 2.10f, 0.75f,
+        Pack("M4_8", 110f, 0.0706f, 30, 2.10f, 0.75f,
             new Vector3(0f, 0.055f, 0.350f), new Vector3(0f, -0.035f, -0.095f),
             new Vector3(0f, 0.097f, -0.112f), 0.46f),
 
@@ -155,7 +164,7 @@ public class PlayerCombat : MonoBehaviour
             new Vector3(0f, 0.015f, 0.460f), new Vector3(0f, -0.075f, -0.050f),
             new Vector3(0f, 0.043f, -0.260f), 0.24f),
 
-        Tune(Pack("M249", 105f, 0.085f, 100, 4.20f, 1.25f,
+        Tune(Pack("M249", 105f, 0.075f, 100, 4.20f, 1.25f,
             new Vector3(0f, 0.055f, 0.440f), new Vector3(0f, -0.035f, -0.109f),
             new Vector3(0f, 0.108f, -0.260f), 0.25f), w =>
         {
@@ -216,6 +225,8 @@ public class PlayerCombat : MonoBehaviour
         {
             w.kind = PlayerWeaponKind.Rocket;
             w.automatic = false;
+            w.interval = 2.0f;      // ~30 RPM launcher class (spec 2.2)
+            w.reserve = 6;          // 1 loaded + 6 = up to 7 rockets
             w.maxRange = 250f;
             w.projectileModel = "Weapons/LowPoly/RPG7_Rocket";
             w.projectileSpeed = 34f;
@@ -236,6 +247,7 @@ public class PlayerCombat : MonoBehaviour
             new Vector3(0f, 0.070f, -0.015f), 0.30f, true), w =>
         {
             w.kind = PlayerWeaponKind.Grenade;
+            w.reserve = 4;
             w.projectileSpeed = 13f;
             w.fuse = 3.5f;
             w.blastRadius = 5f;
@@ -249,6 +261,7 @@ public class PlayerCombat : MonoBehaviour
             new Vector3(0f, 0.065f, -0.015f), 0.30f, true), w =>
         {
             w.kind = PlayerWeaponKind.Smoke;
+            w.reserve = 2;
             w.projectileSpeed = 11f;
             w.fuse = 2.5f;
             w.effectDuration = 12f;
@@ -262,6 +275,7 @@ public class PlayerCombat : MonoBehaviour
             new Vector3(0f, 0.045f, -0.010f), 0.30f, true), w =>
         {
             w.kind = PlayerWeaponKind.Flash;
+            w.reserve = 2;
             w.projectileSpeed = 12f;
             w.fuse = 2f;
             w.blastRadius = 9f;
@@ -272,14 +286,87 @@ public class PlayerCombat : MonoBehaviour
         }),
     };
 
+    /// Weapons torn off vehicles and turrets with B / Circle (spec 2.2). They are not in the mouse wheel loadout;
+    /// they borrow the Low Poly Weapons models and sounds (no new art) and carry their own handling numbers.
+    public static readonly WeaponSpec[] TurretLoadout =
+    {
+        TurretVariant(Pack("RPG7", 650f, 1.40f, 1, 3.0f, 0.1f,
+            new Vector3(0f, 0.003f, 0.750f), new Vector3(0f, -0.070f, 0.145f),
+            new Vector3(-0.024f, 0.110f, -0.200f), 0.28f), "APC TOW", w =>
+        {
+            w.reserve = 3; w.projectileSpeed = 70f; w.blastRadius = 8f; w.fuse = 6f; w.cameraShake = 0.8f;
+        }),
+        TurretVariant(Pack("RPG7", 160f, 0.12f, 14, 3.5f, 1.2f,
+            new Vector3(0f, 0.003f, 0.750f), new Vector3(0f, -0.070f, 0.145f),
+            new Vector3(-0.024f, 0.110f, -0.200f), 0.28f), "Heli Rocket Pod", w =>
+        {
+            w.reserve = 14; w.automatic = true; w.projectileSpeed = 55f; w.blastRadius = 4.5f; w.cameraShake = 0.35f; w.recoilKick = 20f;
+        }),
+        TurretVariant(Pack("M2_50cal", 95f, 0.033f, 200, 5.0f, 1.8f,
+            new Vector3(0f, 0.430f, 0.960f), new Vector3(0f, 0.425f, -0.530f),
+            new Vector3(0f, 0.555f, -0.450f), 0.32f), "Tank Gatling", w =>
+        {
+            w.reserve = 0; w.maxRange = 300f; w.penetration = 3f; w.cameraShake = 0.28f; w.recoilKick = 14f; w.recoilAmount = 0.35f;
+            w.supportCanonical = new Vector3(0f, 0.43f, 0.30f);
+        }),
+        TurretVariant(Pack("RPG7", 520f, 0.90f, 1, 3.2f, 0.1f,
+            new Vector3(0f, 0.003f, 0.750f), new Vector3(0f, -0.070f, 0.145f),
+            new Vector3(-0.024f, 0.110f, -0.200f), 0.28f), "Heli Missile", w =>
+        {
+            w.reserve = 5; w.projectileSpeed = 48f; w.blastRadius = 9f; w.fuse = 7f; w.cameraShake = 0.7f;
+        }),
+    };
+
+    /// Turn a Low Poly pack spec into a stripped-turret weapon: same model and audio, own name and numbers.
+    static WeaponSpec TurretVariant(WeaponSpec spec, string name, System.Action<WeaponSpec> configure)
+    {
+        spec.audioName = spec.name;
+        spec.name = name;
+        bool launcher = spec.model.EndsWith("RPG7");
+        if (launcher)
+        {
+            spec.kind = PlayerWeaponKind.Rocket;
+            spec.automatic = false;
+            spec.projectileModel = "Weapons/LowPoly/RPG7_Rocket";
+            spec.projectileGravity = 0f;
+            spec.maxRange = 300f;
+            spec.ejectShells = false;
+            spec.supportCanonical = new Vector3(0f, -0.02f, -0.25f);
+        }
+        configure(spec);
+        return spec;
+    }
+
+    public static WeaponSpec FindTurretSpec(string name)
+    {
+        foreach (var t in TurretLoadout) if (t.name == name) return t;
+        return null;
+    }
+
     public float range = 120f;
     public LayerMask hitMask = ~0;
     public Transform muzzle;
 
     public int Index { get; private set; }
-    public WeaponSpec Current => Loadout[Index];
+    WeaponSpec turretSpec;
+    public WeaponSpec Current => turretSpec ?? Loadout[Index];
+    /// Bumps whenever a different weapon is drawn (loadout switch or turret strip) so the animator can refresh.
+    public int EquipSerial { get; private set; }
     public int Ammo => ammo;
+    public int Reserve => reserve;
+    public int TotalAmmo => ammo + reserve;
     public int Magazine => Current.mag;
+    /// Combat layer that owns X / Square (spec 4.1 #4).
+    public WeaponModeState Mode => !IsArmed ? WeaponModeState.DualRigMelee
+        : (turretSpec != null ? WeaponModeState.HeavyTurret : WeaponModeState.InfantryFirearm);
+    public event System.Action<WeaponModeState, WeaponModeState, string> ModeChanged;
+    public string LastModeReason { get; private set; } = "";
+    public int AmmoDepletedDrops { get; private set; }
+    WeaponModeState reportedMode = WeaponModeState.InfantryFirearm;
+    int ammoLoadout = -1, reserveLoadout;
+    RigCombat rigCombat;
+    RigCombat Hub => rigCombat != null ? rigCombat : (rigCombat = GetComponent<RigCombat>());
+    float ForceMultiplier => Hub != null ? Hub.CombatForce : 1f;
     public int ShotSequence { get; private set; }
     public bool Reloading => reloadAt > 0f && Time.time < reloadAt;
     // Keep the selected slot and its magazine intact while the hands are empty.
@@ -295,7 +382,7 @@ public class PlayerCombat : MonoBehaviour
     /// Seconds since the last shot left the barrel (large when never fired).
     public float SecondsSinceLastShot => Time.time - lastShotTime;
 
-    int ammo;
+    int ammo, reserve;
     readonly bool[] weaponAvailability = Loadout.Select(_ => true).ToArray();
     float nextShot, reloadAt = -1f, nextSwitchAt;
     float lastShotTime = -10f;
@@ -419,6 +506,7 @@ public class PlayerCombat : MonoBehaviour
         }
 
         Equip(0, true);
+        reportedMode = Mode;
 
         // Ensure tactical HUD + crosshair + flashlight status appear even when pressing Play directly in Backrooms_TPose
         if (MatchManager.I == null && Object.FindAnyObjectByType<MatchHud>() == null)
@@ -454,7 +542,9 @@ public class PlayerCombat : MonoBehaviour
         return false;
     }
 
-    public void ToggleHolster()
+    public void ToggleHolster() => ToggleHolster(holstered ? "B draw" : "holster");
+
+    public void ToggleHolster(string reason)
     {
         if (held == null || (holstered && !IsAvailable(Index))) return;
         Melee.Cancel();
@@ -465,12 +555,81 @@ public class PlayerCombat : MonoBehaviour
             shotPending = false;
             lastShotTime = -10f;
         }
+        else if (turretSpec == null && TotalAmmo <= 0)
+        {
+            // An emptied gun was dropped: drawing from the wheel slot is a fresh pickup (same as switching weapons).
+            ammo = Current.mag;
+            reserve = Current.ReserveAmmo;
+        }
         held.SetActive(!holstered);
         if (!holstered)
         {
             characterAnim?.WeaponSwitched();
             PlayEquip();
         }
+        NotifyMode(reason);
+    }
+
+    /// B / Circle on a loose weapon: it goes straight into the hand (InfantryFirearm) with a fresh load.
+    public void PickUp(int index)
+    {
+        index = Mathf.Clamp(index, 0, Loadout.Length - 1);
+        weaponAvailability[index] = true;
+        Equip(index, true);
+        characterAnim?.WeaponSwitched();
+        PlayEquip();
+        NotifyMode("pickup " + Current.name);
+    }
+
+    /// Reverts to DualRigMelee (hands empty). Used for ammo depletion, B / Circle and D-Pad Down while armed.
+    public bool DropToMelee(string reason)
+    {
+        if (!IsArmed) return false;
+        if (turretSpec != null)
+        {
+            // The stripped weapon is gone; the loadout gun comes back holstered with the ammo it had.
+            turretSpec = null;
+            RebuildHeld(preserveLoadoutAmmo: true);
+            holstered = true;
+            if (held != null) held.SetActive(false);
+            CancelReload();
+            shotPending = false;
+            lastShotTime = -10f;
+            Melee.Cancel();
+            NotifyMode(reason);
+            return true;
+        }
+        ToggleHolster(reason);
+        return !IsArmed;
+    }
+
+    /// Tears a heavy weapon off a vehicle / turret. Replaces whatever is in hand.
+    public void EquipTurret(WeaponSpec spec)
+    {
+        if (spec == null) return;
+        if (turretSpec == null)
+        {
+            ammoLoadout = ammo;
+            reserveLoadout = reserve;
+        }
+        Melee.Cancel();
+        holstered = false;
+        turretSpec = spec;
+        nextSwitchAt = Time.time + 0.28f;
+        RebuildHeld(preserveLoadoutAmmo: false);
+        characterAnim?.WeaponSwitched();
+        PlayEquip();
+        NotifyMode("strip " + spec.name);
+    }
+
+    void NotifyMode(string reason)
+    {
+        var now = Mode;
+        LastModeReason = reason;
+        if (now == reportedMode) return;
+        var was = reportedMode;
+        reportedMode = now;
+        ModeChanged?.Invoke(was, now, reason);
     }
 
     void CancelReload()
@@ -492,10 +651,20 @@ public class PlayerCombat : MonoBehaviour
         Melee.Cancel();
         holstered = false;
         Index = index;
+        turretSpec = null;
         nextSwitchAt = Time.time + 0.28f;
+        RebuildHeld(preserveLoadoutAmmo: false);
+        if (!force) characterAnim?.WeaponSwitched();
+        NotifyMode(force ? "equip " + Current.name : "wheel " + Current.name);
+    }
 
+    /// Instantiates the weapon currently selected by Index / turretSpec into the hand socket.
+    void RebuildHeld(bool preserveLoadoutAmmo)
+    {
         if (held != null) Destroy(held);
-        ammo = Current.mag;
+        EquipSerial++;
+        if (preserveLoadoutAmmo && ammoLoadout >= 0) { ammo = ammoLoadout; reserve = reserveLoadout; ammoLoadout = -1; }
+        else { ammo = Current.mag; reserve = Current.ReserveAmmo; if (turretSpec == null) ammoLoadout = -1; }
         CancelReload();
         heldWeapon = Current.name;
 
@@ -531,7 +700,6 @@ public class PlayerCombat : MonoBehaviour
         else
             flashlightRig = null;
         characterFx?.RefreshRenderers();
-        if (!force) characterAnim?.WeaponSwitched();
     }
 
     void BuildCinematicFlashlight(Transform muzzleParent, bool isP90)
@@ -643,8 +811,10 @@ public class PlayerCombat : MonoBehaviour
             }
         }
 
+        // B / Circle = pickup, strip, draw or drop (RigCombat decides). Select / Start-style holster toggle stays a plain
+        // toggle. D-Pad Down drops an armed weapon. X / Square (pad) and the left mouse button are Fire when armed.
         bool fire = false, firePressed = false, reload = false, toggleLight = false, toggleHolster = false;
-        bool heavyStrike = false;
+        bool bPressed = false, dropPressed = false;
         int switchTo = -1, cycleDirection = 0;
 #if ENABLE_INPUT_SYSTEM
         var kb = Keyboard.current;
@@ -652,7 +822,6 @@ public class PlayerCombat : MonoBehaviour
         var mouse = Mouse.current;
         if (mouse != null)
         {
-            heavyStrike = mouse.rightButton.wasPressedThisFrame;
             fire = mouse.leftButton.isPressed;
             firePressed = mouse.leftButton.wasPressedThisFrame;
             float scroll = mouse.scroll.ReadValue().y;
@@ -660,7 +829,7 @@ public class PlayerCombat : MonoBehaviour
         }
         if (kb != null)
         {
-            toggleHolster = kb.bKey.wasPressedThisFrame;
+            bPressed = kb.bKey.wasPressedThisFrame;
             if (kb.rKey.wasPressedThisFrame) reload = true;
             if (kb.fKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame) toggleLight = true;
             if (kb.digit1Key.wasPressedThisFrame) switchTo = 0;
@@ -668,24 +837,19 @@ public class PlayerCombat : MonoBehaviour
         }
         if (pad != null)
         {
-            // With RigLocomotion present RT is sprint / wall-run / glide; it only fires while aiming (LT held).
-            // LB hip-fires so the weapon can still be used at a normal pace without aiming.
-            bool rtFires = GetComponent<RigLocomotion>() == null || pad.leftTrigger.ReadValue() > 0.30f;
-            if (rtFires && pad.rightTrigger.ReadValue() > 0.30f) fire = true;
-            if (rtFires && pad.rightTrigger.wasPressedThisFrame) firePressed = true;
-            if (pad.leftShoulder.isPressed) fire = true;
-            if (pad.leftShoulder.wasPressedThisFrame) firePressed = true;
-            heavyStrike |= pad.buttonWest.wasPressedThisFrame;
+            // Firearm override (spec 4.1 #4): X / Square fires. RT stays sprint / wall-run / glide, LB / L1 is the Power
+            // Wheel, RB / R1 the Kinetic Shield, LT / L2 aims and locks on. Reload is automatic on the pad (keyboard R).
+            if (pad.buttonWest.isPressed) fire = true;
+            if (pad.buttonWest.wasPressedThisFrame) firePressed = true;
             toggleHolster |= pad.selectButton.wasPressedThisFrame;
-            if (pad.buttonWest.wasPressedThisFrame) reload = true;
+            bPressed |= pad.buttonEast.wasPressedThisFrame;
+            dropPressed |= pad.dpad.down.wasPressedThisFrame;
             if (pad.dpad.up.wasPressedThisFrame) toggleLight = true;
-            if (pad.rightShoulder.wasPressedThisFrame) cycleDirection = 1;
         }
 #else
         fire = Input.GetMouseButton(0);
         firePressed = Input.GetMouseButtonDown(0);
-        heavyStrike = Input.GetMouseButtonDown(1);
-        toggleHolster = Input.GetKeyDown(KeyCode.B);
+        bPressed = Input.GetKeyDown(KeyCode.B);
         reload = Input.GetKeyDown(KeyCode.R);
         toggleLight = Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.T);
         if (Input.GetKeyDown(KeyCode.Alpha1)) switchTo = 0;
@@ -697,6 +861,16 @@ public class PlayerCombat : MonoBehaviour
             return;
         }
 
+        if (dropPressed && IsArmed)
+        {
+            DropToMelee("D-Pad Down");
+            return;
+        }
+        if (bPressed)
+        {
+            if (Hub != null) Hub.OnBPressed(); else ToggleHolster();
+            return;
+        }
         if (toggleHolster)
         {
             ToggleHolster();
@@ -712,6 +886,8 @@ public class PlayerCombat : MonoBehaviour
 
         if (cycleDirection != 0)
         {
+            // Mouse wheel stays the weapon switch (also while a stripped turret weapon is in hand: it is dropped).
+            if (Hub != null && Hub.Stripping) Hub.CancelStrip();
             if (Cycle(cycleDirection)) PlayEquip();
             return;
         }
@@ -729,14 +905,16 @@ public class PlayerCombat : MonoBehaviour
 
         if (!IsArmed)
         {
+            // DualRigMelee: X / Y slots are driven by RigCombat (tap = light, hold = charged heavy).
             Melee.Advance();
-            if (holstered && (firePressed || heavyStrike)) Melee.Begin(heavyStrike);
             return;
         }
-        if (reload && !Reloading && ammo < Current.mag) StartReload();
+        if (reload && !Reloading && ammo < Current.mag && reserve > 0) StartReload();
         if (reloadAt > 0f && Time.time >= reloadAt)
         {
-            ammo = Current.mag;
+            int take = Mathf.Min(Current.mag - ammo, reserve);
+            ammo += take;
+            reserve -= take;
             reloadAt = -1f;
             if (loadedProjectileVisual != null) loadedProjectileVisual.gameObject.SetActive(true);
         }
@@ -744,7 +922,11 @@ public class PlayerCombat : MonoBehaviour
         bool wantsShot = Current.automatic ? fire : firePressed;
         if (wantsShot && !Reloading && Time.time >= nextShot)
         {
-            if (ammo <= 0) { StartReload(); return; }
+            if (ammo <= 0)
+            {
+                if (reserve > 0) StartReload(); else DropToMelee("ammo depleted");
+                return;
+            }
             nextShot = Time.time + Current.interval;
             ammo--;
             ShotSequence++;
@@ -773,13 +955,19 @@ public class PlayerCombat : MonoBehaviour
         if (!shotPending) return;
         shotPending = false;
         Shoot();
+        // Spec 4.1 #4: the weapon is dropped the moment ammunition reaches zero.
+        if (IsArmed && ammo <= 0 && reserve <= 0)
+        {
+            AmmoDepletedDrops++;
+            DropToMelee("ammo depleted");
+        }
     }
 
     void StartReload()
     {
         reloadAt = Time.time + Current.reload;
         characterAnim?.Reload();
-        var set = LoadWeaponAudioLibrary()?.For(Current.name);
+        var set = LoadWeaponAudioLibrary()?.For(Current.AudioKey);
         if (set != null && set.reloadStages != null && set.reloadStages.Length > 0)
         {
             if (reloadAudioRoutine != null) StopCoroutine(reloadAudioRoutine);
@@ -856,12 +1044,26 @@ public class PlayerCombat : MonoBehaviour
             if (toAim.sqrMagnitude > 0.001f) baseDir = toAim.normalized;
         }
 
+        // MSP Rig CombatForce: firearm damage, throw speed and throw damage.
+        float force = ForceMultiplier;
+        bool thrown = Current.kind == PlayerWeaponKind.Grenade || Current.kind == PlayerWeaponKind.Smoke || Current.kind == PlayerWeaponKind.Flash;
+        float launchSpeed = Current.projectileSpeed * (thrown ? force : 1f);
+
+        // LT / L2 lock-on (spec 2.2): smart-link optics aim at the locked target and automatically lead non-homing
+        // projectiles. Hitscan rounds are aimed straight at the target.
+        var lockOn = Hub != null ? Hub.LockOn : null;
+        if (lockOn != null && lockOn.TryGetAim(muzzleWorld, launchesProjectile, launchSpeed, Current.projectileGravity, out Vector3 lockedDir))
+            baseDir = lockedDir;
+
         if (Current.kind == PlayerWeaponKind.Hitscan || Current.kind == PlayerWeaponKind.Rocket)
             BallisticVfxPool.SpawnMuzzleFlash(muzzleWorld, baseDir, Current.p90Shell);
 
         if (launchesProjectile)
         {
-            PlayerCombatProjectile.Launch(Current, muzzleWorld, baseDir, GetComponentInParent<Combatant>(), hitMask);
+            PlayerCombatProjectile.Launch(Current, muzzleWorld, baseDir, GetComponentInParent<Combatant>(), hitMask,
+                force, thrown ? force : 1f);
+            // Spec 2.2: a heavy launcher fired in the air kicks the Rig into a recoil backflip.
+            if (Current.heavyLauncher) GetComponent<RigLocomotion>()?.TryRecoilBackflip(baseDir);
             return;
         }
 
@@ -880,7 +1082,7 @@ public class PlayerCombat : MonoBehaviour
                 Random.Range(-effSpread, effSpread) * 0.5f, 0f);
             Vector3 dir = (Quaternion.LookRotation(baseDir) * spreadRot) * Vector3.forward;
             var shot = BallisticsHelper.FireBullet(
-                origin, dir, Current.maxRange, Current.damage, Current.penetration, hitMask, self,
+                origin, dir, Current.maxRange, Current.damage * ForceMultiplier, Current.penetration, hitMask, self,
                 envDamageScale: 0.4f, propImpulse: Current.propImpulse, allowExitDeflection: true);
             BallisticVfxPool.SpawnTracer(origin, shot);
 
@@ -1024,7 +1226,7 @@ public class PlayerCombat : MonoBehaviour
             PlayEquip();
             return;
         }
-        var set = LoadWeaponAudioLibrary()?.For(Current.name);
+        var set = LoadWeaponAudioLibrary()?.For(Current.AudioKey);
         if (set == null || set.shots == null || set.shots.Length == 0)
         {
             PlayClip(Current.name == "P90" ? sfxP90Shot : sfxPistolShot, 0.78f, Random.Range(0.96f, 1.04f));
@@ -1039,7 +1241,7 @@ public class PlayerCombat : MonoBehaviour
 
     void PlayEquip()
     {
-        var set = LoadWeaponAudioLibrary()?.For(Current.name);
+        var set = LoadWeaponAudioLibrary()?.For(Current.AudioKey);
         if (set == null || set.equip == null || set.equip.Length == 0)
         {
             PlayClip(sfxFlashlightClick, 0.35f, 0.82f);

@@ -1,7 +1,11 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// PlayerCombat owns the input and advances contact after the animated fists have moved.
+/// Which strike clip a module slot plays.
+public enum RigMeleeMove { Combo = 0, Cross = 1, Hook = 2, Slam = 3 }
+
+// PlayerCombat advances contact after the animated fists have moved; RigCombat decides which move to start from the
+// two Rig module slots (tap = light, hold = charged heavy).
 public sealed class RigMelee
 {
     const float GuardDuration = .36f;
@@ -19,7 +23,15 @@ public sealed class RigMelee
         * (1 - Mathf.SmoothStep(0, 1, (Elapsed - Clip.length - GuardDuration) / .32f));
     float started, entered;
     bool pending;
-    bool? followUp;
+    struct Queued { public RigMeleeMove move; public float power, radius; }
+    Queued? followUp;
+    float powerScale = 1f, radiusScale = 1f;
+    /// Effective numbers of the most recent resolved strike (after module, charge and CombatForce scaling).
+    public float LastStrikePower { get; private set; }
+    public float LastStrikeRadius { get; private set; }
+    public int StrikesResolved { get; private set; }
+    /// Strikes that actually began (buffered presses do not count until they start).
+    public int Started { get; private set; }
     readonly HashSet<Combatant> victims = new();
     readonly HashSet<IDestructible> parts = new();
     readonly HashSet<Rigidbody> bodies = new();
@@ -31,28 +43,47 @@ public sealed class RigMelee
         if (!moves) Debug.LogError("Missing strike set. Bake Nicholas strikes from Tools/Rig.");
     }
 
-    public void Begin(bool heavy)
+    /// Legacy entry point: false = light combo, true = slam.
+    public void Begin(bool heavy) => Begin(heavy ? RigMeleeMove.Slam : RigMeleeMove.Combo, 1f, 1f);
+
+    public void Begin(RigMeleeMove move, float power, float radius)
     {
         if (!moves) return;
         if (Active)
         {
             // One buffered press in recovery. Every clip starts and ends in the same guard.
-            if (Elapsed >= current.ContactTime - .05f && Clip.length - Elapsed <= .36f) followUp = heavy;
+            if (Elapsed >= current.ContactTime - .05f && Clip.length - Elapsed <= .36f)
+                followUp = new Queued { move = move, power = power, radius = radius };
             return;
         }
         bool hook = Right && Elapsed < Clip.length + GuardDuration;
-        var next = heavy ? moves.slam : (hook ? moves.hook : moves.cross);
+        RigStrikeSet.Strike next;
+        switch (move)
+        {
+            case RigMeleeMove.Slam: next = moves.slam; break;
+            case RigMeleeMove.Hook: next = moves.hook; break;
+            case RigMeleeMove.Cross: next = moves.cross; break;
+            default: next = hook ? moves.hook : moves.cross; break;
+        }
         if (next?.clip == null) return;
         entered = Time.time - BlendIn * GuardWeight;
         current = next;
+        powerScale = power;
+        radiusScale = radius;
         started = Time.time;
         pending = true;
         followUp = null;
+        Started++;
     }
 
     public void Advance()
     {
-        if (!Active && followUp.HasValue) Begin(followUp.Value);
+        if (!Active && followUp.HasValue)
+        {
+            var q = followUp.Value;
+            followUp = null;
+            Begin(q.move, q.power, q.radius);
+        }
     }
 
     public void Cancel()
@@ -77,8 +108,11 @@ public sealed class RigMelee
             && !wall.transform.IsChildOf(root))
             fist = wall.point + wall.normal * 0.05f;
 
-        float radius = current.radius;
-        float power = current.power;
+        float radius = current.radius * radiusScale;
+        float power = current.power * powerScale;
+        LastStrikePower = power;
+        LastStrikeRadius = radius;
+        StrikesResolved++;
         root.GetComponent<RigTraversalVfx>()?.StrikeWave(fist, Heavy);
         victims.Clear();
         parts.Clear();

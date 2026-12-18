@@ -245,8 +245,8 @@ public class MatchHud : MonoBehaviour
                         stanceTag = "<color=#8CC6EC>CROUCH</color>";
                     }
                 }
-                string weapon = w.IsArmed ? (w.Reloading ? "RELOADING" : w.Ammo.ToString()) + " / " + w.Magazine : "UNARMED";
-                string hint = w.IsArmed ? w.HeldName + " · [B] HOLSTER · [F] " + lightTag : "[B] DRAW " + w.Current.name + " · [LMB] PUNCH · [RMB] SLAM";
+                string weapon = w.IsArmed ? (w.Reloading ? "RELOADING" : w.Ammo.ToString()) + " / " + w.Magazine + "  +" + w.Reserve : "UNARMED";
+                string hint = w.IsArmed ? w.HeldName + " · [B] DROP · [F] " + lightTag : "[B] DRAW " + w.Current.name + " · [LMB] SLOT X · [RMB] SLOT Y · [G] SHIELD · [TAB] WHEEL";
                 ammoText.text = weapon + "\n<size=17><color=#9aa093>" + hint + " · " + stanceTag
                                 + " · [C] CROUCH · [X] COVER · [Q/E] LEAN</color></size>";
             }
