@@ -12,20 +12,23 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 #endif
 
-/// Play-mode verification for Rig Milestone 1 (60 Hz traversal). Runs unattended:
+/// Play-mode verification for Rig Milestone 1 (60 Hz traversal) and Milestone 2 combat (RigVerificationM2.cs). Runs unattended:
 ///   Unity -batchmode -projectPath . -executeMethod RigVerification.RunBatch -logFile rig.log
 /// Opens Assets/Scenes/TestArena.unity, enters play mode, drives the player through the traversal course with the
 /// RigLocomotion debug input (and a virtual keyboard / mouse for the tactical handover), measures top speed, jump
 /// height, air dash count etc., captures screenshots into Screenshots/rig-m1 and writes
 /// Screenshots/rig-m1/verification.txt. The process exits when done (or after a real-time timeout).
 [InitializeOnLoad]
-public static class RigVerification
+public static partial class RigVerification
 {
     const string Flag = "RigVerify.Active";
     // For actual Game view captures run without -batchmode and set RIG_VERIFY_GAME_VIEW=1.
     static readonly bool GameViewCapture = Environment.GetEnvironmentVariable("RIG_VERIFY_GAME_VIEW") == "1";
-    static readonly string OutDir = GameViewCapture ? "Screenshots/rig-m1-live" : "Screenshots/rig-m1";
-    const float RealTimeout = 900f;
+    // RIG_VERIFY_OUT overrides the evidence folder (Milestone 2 uses Screenshots/rig-m2-live).
+    static readonly string OutDir = Environment.GetEnvironmentVariable("RIG_VERIFY_OUT")
+        ?? (GameViewCapture ? "Screenshots/rig-m1-live" : "Screenshots/rig-m1");
+    // RIG_VERIFY_TIMEOUT (seconds) raises the real-time budget; the combined M1 + M2 Game view run needs longer than 900 s.
+    static readonly float RealTimeout = float.TryParse(Environment.GetEnvironmentVariable("RIG_VERIFY_TIMEOUT"), out var rt) ? rt : 900f;
 
     static readonly Stack<IEnumerator> stack = new Stack<IEnumerator>();
     static object waitObj;
@@ -80,6 +83,7 @@ public static class RigVerification
         }
         try
         {
+            frameHook?.Invoke();
             if (!Advance()) return;
             Finish(failed == 0 ? 0 : 1);
         }
@@ -109,6 +113,9 @@ public static class RigVerification
         return true;
     }
 
+    /// Runs once per editor update before the driver coroutine advances (moves dummy targets, samples projectiles).
+    static Action frameHook;
+
     class WaitUntilTime { public float until; }
     class WaitPred { public Func<bool> pred; public float deadline; }
     static WaitPred Until(Func<bool> p, float timeout) { return new WaitPred { pred = p, deadline = Time.time + timeout }; }
@@ -120,7 +127,7 @@ public static class RigVerification
         Application.logMessageReceived -= OnLog;
         Directory.CreateDirectory(OutDir);
         var sb = new StringBuilder();
-        sb.AppendLine("Rig Milestone 1 verification  " + DateTime.Now.ToString("s"));
+        sb.AppendLine("Rig verification (Milestone 1 regression + Milestone 2 combat)  " + DateTime.Now.ToString("s"));
         sb.AppendLine("checks passed=" + passed + " failed=" + failed + "  console errors=" + errors.Count + " warnings=" + warnings);
         sb.AppendLine();
         sb.Append(log);
@@ -358,6 +365,7 @@ public static class RigVerification
         if (Want("S9")) yield return S9_Impacts();
         if (Want("Falls")) yield return FallDamageProfiles();
         if (GameViewCapture && Want("Ring")) yield return RingCapture();
+        if (Want("M2")) yield return RunM2(Want);
 
         Log("VFX telemetry: launchShockwaves=" + RigTraversalVfx.LaunchShockwaves + " landingShockwaves=" + RigTraversalVfx.LandingShockwaves +
             " dashShockwaves=" + RigTraversalVfx.DashShockwaves + " skippedMissingPrefab=" + RigTraversalVfx.SkippedMissingPrefab +
@@ -937,7 +945,10 @@ public static class RigVerification
         float hp = player.GetComponent<Combatant>().health;
         int waves = BallisticVfxPool.TotalAssetStoreShockwavesSpawned;
         yield return 0.1f;
+        // Milestone 2: a slot tap starts the light attack on release, so the wind-up is timed from the release.
         press(false, false, false, false, true);
+        yield return 0.05f;
+        press(false, false, false, false, false);
         yield return 0.12f;
         var pelvis = animator.GetBoneTransform(HumanBodyBones.Hips);
         var wrist = animator.GetBoneTransform(HumanBodyBones.RightHand);
@@ -946,7 +957,6 @@ public static class RigVerification
         float loadZ = player.transform.InverseTransformPoint(pelvis.position).z;
         float heelY = rearHeel.position.y;
         bool windup = near.health == 1000f && combat.Melee.Active;
-        press(false, false, false, false, false);
         yield return 0.12f;
         ExternalShotAt("unarmed_punch", player.transform.position, new Vector3(2.3f, 1.23f, 1.1f), 1.1f, 50f);
         float drive = player.transform.InverseTransformPoint(pelvis.position).z - loadZ;
@@ -958,11 +968,12 @@ public static class RigVerification
             "damage=" + F(damage));
         yield return 0.32f;
         press(false, false, false, true, false);
+        yield return 0.05f;
+        press(false, false, false, false, false);
         yield return 0.23f;
         float overhead = Mathf.Min(wrist.position.y, leftWrist.position.y) - player.transform.position.y;
         float highHip = pelvis.position.y;
         ExternalShotAt("slam_windup", player.transform.position, new Vector3(2.3f, 1.55f, 1.2f), 1.1f, 58f);
-        press(false, false, false, false, false);
         yield return 0.19f;
         ExternalShotAt("slam_contact", player.transform.position, new Vector3(2.3f, 1.55f, 1.2f), 1.1f, 58f);
         float low = Mathf.Max(wrist.position.y, leftWrist.position.y) - player.transform.position.y;
@@ -987,22 +998,26 @@ public static class RigVerification
         InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.Select));
         yield return 0.15f;
         Check("Gamepad Select holsters", !combat.IsArmed, combat.HeldName);
-        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.LeftShoulder));
-        yield return 0.12f;
-        Check("LB starts a punch", combat.Melee.Active && !combat.Melee.Heavy, combat.HeldName);
+        // Milestone 2 remap: LB / L1 is the Power Wheel, X / Square is Rig slot 1 (tap = light on release).
+        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.West));
+        yield return 0.05f;
         InputSystem.QueueStateEvent(pad, new GamepadState());
+        yield return 0.12f;
+        Check("X / Square tap starts a punch", combat.Melee.Active && !combat.Melee.Heavy, combat.HeldName);
         yield return 0.20f;
-        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.LeftShoulder));
-        yield return 0.08f;
+        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.West));
+        yield return 0.05f;
         InputSystem.QueueStateEvent(pad, new GamepadState());
         yield return 0.31f;
         Check("Buffered second punch plays a left hook", combat.Melee.Active && !combat.Melee.Right && !combat.Melee.Heavy
             && player.transform.InverseTransformPoint(leftWrist.position).z > .35f, "clip=" + combat.Melee.Clip?.name);
         ExternalShotAt("unarmed_hook", player.transform.position, new Vector3(-2.3f, 1.23f, 1.1f), 1.1f, 50f);
         yield return 0.4f;
-        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.West));
+        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.North));
+        yield return 0.05f;
+        InputSystem.QueueStateEvent(pad, new GamepadState());
         yield return 0.12f;
-        Check("West button starts a slam", combat.Melee.Active && combat.Melee.Heavy, combat.HeldName);
+        Check("Y / Triangle (slot 2) starts the hammer slam", combat.Melee.Active && combat.Melee.Heavy, combat.HeldName);
         InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.Select));
         yield return 0.2f;
         Check("Gamepad Select redraws", combat.IsArmed && combat.Ammo == savedAmmo, combat.HeldName);
