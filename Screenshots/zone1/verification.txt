@@ -1,0 +1,37 @@
+[PASS] Streaming ready (all 9 cells resident, player activated): near=3 distant=6
+[PASS] Player spawned after streaming: (45.00, 0.02, 45.00)
+[PASS] Linear horizon fog: start=300 end=1000
+[PASS] Camera far clip just past fog end: far=1150
+[PASS] Active URP asset has GPU Resident Drawer: InstancedDrawing
+[PASS] Cell scenes resident = 9: near=3 distant=6
+[PASS] Distant cells: only MeshFilter + MeshRenderer: extraComponents=0 colliders=0 renderers=372
+[PASS] Distant cells: shadows disabled: shadowCasters=0
+[PASS] Distant cells: meshes Read/Write disabled: readable=0 nonReadable=372
+[PASS] Near cell chunk budget Cell_1_1_Near: 176 <= 1500
+[PASS] Near cell chunk budget Cell_2_1_Near: 234 <= 1500
+[PASS] Near cell chunk budget Cell_1_2_Near: 286 <= 1500
+[PASS] Corner cell (2,2) became Near: state=Near
+[PASS] Centre cell (1,1) returned to Distant: state=Distant
+[PASS] No coverage hole during cell swaps (every cell always has a scene loaded): 
+[PASS] Centre cell Near again at spawn: 
+[PASS] Building bases present in Near cells: count=78
+[PASS] Shooting building walls never breaks them: tested=30 solid=30
+[PASS] No DestructiblePart anywhere under a building: 
+[PASS] Windows exist but are a minority: paneRows=11 panes=122 buildings=78 (<=30% of buildings)
+[PASS] A bullet breaks a window pane: live 14 -> 13
+[PASS] Civilians spawned in Near cells: count=38
+[PASS] Civilians use humanoid animators with valid avatars: 
+[PASS] Civilians have a Combatant + hit capsule: 
+[PASS] A civilian walks: moved=0.29 m in 60 frames
+[PASS] Civilian is a plausible adult height (1.5-2.1 m): skinned bounds height=1.97
+[PASS] Bullet damages a civilian (Combatant path): hp 60 -> 0
+[PASS] Killed civilian falls over: 
+[PASS] Tier-1 prop chunk has per-structure group: Crate_000
+[PASS] Prop chunk breaks and sheds debris: live 8 -> 7
+[PASS] Ground-view SRP-Batcher SetPass calls < 200: drawCalls=553 setPass=95 tris=11070 shadowCasters=36
+[PASS] Glide-altitude SRP-Batcher SetPass calls < 200: drawCalls=764 setPass=89 tris=15744 shadowCasters=10
+[INFO] graphics API = Vulkan; GPU Resident Drawer capable = True
+[INFO] glide altitude GRD off: drawCalls=3699 setPass=88 tris=90360 shadowCasters=4
+[INFO] glide altitude GRD on : drawCalls=701 setPass=58 tris=2308 shadowCasters=4
+[PASS] GPU Resident Drawer reduces draw calls: on=701 off=3699
+== 33 passed, 0 failed ==

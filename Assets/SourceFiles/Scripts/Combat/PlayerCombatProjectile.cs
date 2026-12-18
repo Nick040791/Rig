@@ -156,7 +156,7 @@ public class PlayerCombatProjectile : MonoBehaviour
     void ApplyExplosionDamage(Vector3 position)
     {
         var damagedCombatants = new HashSet<Combatant>();
-        var damagedParts = new HashSet<DestructiblePart>();
+        var damagedParts = new HashSet<IDestructible>();
         var bodies = new HashSet<Rigidbody>();
         foreach (var col in Physics.OverlapSphere(position, blastRadius, hitMask, QueryTriggerInteraction.Ignore))
         {
@@ -173,7 +173,7 @@ public class PlayerCombatProjectile : MonoBehaviour
                     combatant.TakeDamage(amount, shooter, point, direction);
             }
 
-            var part = col.GetComponentInParent<DestructiblePart>();
+            var part = col.GetComponentInParent<IDestructible>();
             if (part != null && damagedParts.Add(part))
                 part.TakeDamage(amount * 0.65f, DestructiblePart.SafeClosestPoint(col, position), direction);
 

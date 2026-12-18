@@ -132,7 +132,7 @@ public static class BallisticsHelper
             SurfaceImpactAudio.Play(hit.point, hit.collider, false);
 
             // Apply damage to destructible part ONLY if not indestructible
-            var destructible = hit.collider.GetComponentInParent<DestructiblePart>();
+            var destructible = hit.collider.GetComponentInParent<IDestructible>();
             if (destructible != null && !isIndestructible)
             {
                 destructible.TakeDamage(curDamage * envDamageScale, hit.point, curDir);

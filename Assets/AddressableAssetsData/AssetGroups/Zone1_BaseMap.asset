@@ -1,0 +1,678 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Zone1_BaseMap
+  m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
+  m_GroupName: Zone1_BaseMap
+  m_GUID: c650c35f5469deced8083c806a148efd
+  m_SerializeEntries:
+  - m_GUID: 00439eb59e140ad8e86a66cf559bd433
+    m_Address: Zone1/Cell_2_1_Near
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-2-1
+    - zone1-near
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 04dadcfb8f3a78347aff46020e1aae74
+    m_Address: Zone1/Shared/Civilians/male03_2.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 053ab6d91d6e8e3489aca136c8677459
+    m_Address: Zone1/Shared/Civilians/male01_3.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 0554ba150fc9b4a57b81fddc105a7f59
+    m_Address: Zone1/Shared/Z1_Brick_A
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 0577fdeb811a83a49887000239fb6ff5
+    m_Address: Zone1/Shared/Civilians/male02_2.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 0842a324783ca334f92c110573b49a24
+    m_Address: Zone1/Shared/Civilians/male01_2.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 0a86f11c94723d548a97e49c4224d54a
+    m_Address: Zone1/Shared/Civilians/Dark Gray.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 0af447505b1daa376aaeb3e7d4d469ce
+    m_Address: Zone1/Shared/Civilians/Civilian_male01_2.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 12e52e465ed793a4d801955e9f964a82
+    m_Address: Zone1/Shared/Civilians/Stand--Idle.anim.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 130f522d42ae04e7c8e43f45bb6dcc0d
+    m_Address: Zone1/Cell_0_2_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-0-2
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 16114d403eabb53438de032c6f0d1deb
+    m_Address: Zone1/Shared/Civilians/Locomotion--Run_N.anim.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 1c237976c80579d5aac7ef22d5f4e452
+    m_Address: Zone1/Cell_0_2_Near
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-0-2
+    - zone1-near
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 1e06a430c2dbf9b42856252751368c5a
+    m_Address: Zone1/Shared/Civilians/Gray.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 21b336397dc1ae7648a96d8438d8c614
+    m_Address: Zone1/Shared/Civilians/Civilian_male02_3.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 230fd7312a3edfa519d664de282bef57
+    m_Address: Zone1/Shared/Z1_Glass
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 266574aa29570924caa638a55b340eb1
+    m_Address: Zone1/Shared/Civilians/Civilian_male01_1.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 282aa5ba381a294adb74485be1890c31
+    m_Address: Zone1/Shared/Civilians/Civilian_male02_2.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 2ff32aa5ad974061b8c54d1395b8598c
+    m_Address: Zone1/Shared/Z1_Asphalt
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 3754f7c8d11c1bee696f35355a1ad094
+    m_Address: Zone1/Shared/Z1_Office_A
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 37bbbb489c971f94882d3ae7bcbd90e4
+    m_Address: Zone1/Shared/Civilians/male03_3.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 39a653a4a4f21540b88cb822b116f0ff
+    m_Address: Zone1/Shared/Z1_Crate
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 3b4c9bb2e61a941488a7b5ff9b4b0e84
+    m_Address: Zone1/Shared/Civilians/Orange.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 3d5d99b73b1bc79e982dd67f1a86550d
+    m_Address: Zone1/Shared/Z1_Brick_B
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 449f8d82f535d42eaabc0447f86183b4
+    m_Address: Zone1/Shared/Z1_Roof
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 4ec960663a65bb59d9a3a652309a27e8
+    m_Address: Zone1/Shared/Z1_Sidewalk
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 4fe195c6ea728181ebc47d3a653dc270
+    m_Address: Zone1/Cell_1_1_Near
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-1-1
+    - zone1-near
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 58ca5c15d788e6e46830f6284058b39b
+    m_Address: Zone1/Shared/Civilians/Dark Brown.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 592ffa334bfeb12ea9597e6224ec88fd
+    m_Address: Zone1/Shared/Z1_Drum
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 5938e8ddb3b604a41bcd7c57821e1cb3
+    m_Address: Zone1/Shared/Civilians/male03_1.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 5a2d8713fea8b894e9553e5bbe284266
+    m_Address: Zone1/Shared/Civilians/male02_3.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 5b47e8ac1ce6c5c479313da4094e8caf
+    m_Address: Zone1/Shared/Civilians/male01_1.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 62823f4bc1dbb41c3abfffe0046c6d02
+    m_Address: Zone1/Cell_1_0_Near
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-1-0
+    - zone1-near
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 63c056361d72c6eb8ba84c8607a2da1b
+    m_Address: Zone1/Cell_2_2_Near
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-2-2
+    - zone1-near
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 662d0c8504255ee60b743a9c71069606
+    m_Address: Zone1/Shared/Z1_Brick
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 68a28e8d45be2bc458387c8031168835
+    m_Address: Zone1/Shared/Civilians/Burgundy.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 69f30ded6910763239de4c05e74ed3d7
+    m_Address: Zone1/Shared/Z1_Apartment_B
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 70a118d89ddcbaf9f89d040463692f57
+    m_Address: Zone1/Shared/Z1_Storefront_Stone
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 77d7e7b6148d3b2b2a5f580a0b34f9be
+    m_Address: Zone1/Shared/Civilians/Civilian_male03_3.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 8242b18fc7252af44a453bcfefda7e7c
+    m_Address: Zone1/Shared/Civilians/male01_1.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 8269a9f8cf495034c817722ac21f309f
+    m_Address: Zone1/Shared/Civilians/Locomotion--Walk_N.anim.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 85a7c00a28e0bf5d3a1068c9f8dc0832
+    m_Address: Zone1/Shared/Zone1Kit
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 89ec959954575f94b93e606fff2cb187
+    m_Address: Zone1/Shared/Civilians/male02_2.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 8d3fb2b7b2efad44f9324aafa8ec532b
+    m_Address: Zone1/Shared/Civilians/Light Brown.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 8ff5c142c83e68c008cc982db497cc3d
+    m_Address: Zone1/Shared/Z1_Curtain_B
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 92848bee8192d9c41a9db5946d3ef45c
+    m_Address: Zone1/Shared/Civilians/Ground.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 93e531e29e7272cd8bb11cf88626df11
+    m_Address: Zone1/Cell_0_0_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-0-0
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 96724c488180381459e2c49ddbc11a41
+    m_Address: Zone1/Shared/Civilians/Tan.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 9c358dc6974c19b4abe548e0a5fc18a5
+    m_Address: Zone1/Shared/Z1_Storefront_Brick
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 9df497e6b7a5fd0fe91bcd436164fd8e
+    m_Address: Zone1/Shared/Z1_Office_B
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: a168964764ff0eb40934c99bb292c446
+    m_Address: Zone1/Shared/Civilians/male02_1.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: a4d59a9dbc7d4a476864a700610a678f
+    m_Address: Zone1/Shared/Z1_Apartment_A
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: a5697f7c4fe0d77499a008fd0ede67ac
+    m_Address: Zone1/Shared/Civilians/Black.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: a84a7384c84f4ad90b57355477b37419
+    m_Address: Zone1/Shared/Z1_Jersey
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: a91c12769bc27138a83949ea24436720
+    m_Address: Zone1/Cell_2_1_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-2-1
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: aa6820ed726267b0b9e6c282ef8a5323
+    m_Address: Zone1/Cell_1_1_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-1-1
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: ab7437c47894cb54d845cb3f2a83e3c0
+    m_Address: Zone1/Shared/Civilians/male03_1.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: ac3c30facbd791149b264a4003feb7ab
+    m_Address: Zone1/Shared/Civilians/male02_3.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: ac873f5afec26369e8ca3cc0cfc3939f
+    m_Address: Zone1/Cell_2_2_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-2-2
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: ae3459f40eace6943ae977695718d0d3
+    m_Address: Zone1/Shared/Civilians/male03_3.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: b2b478c6d88b6574ab256e6c62352056
+    m_Address: Zone1/Shared/Z1_Sandbag
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: bb6a1d8e41e28024fa4a98bf0274dcee
+    m_Address: Zone1/Shared/Civilians/Green.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: c21ab0b5946fed1a992e27de020820c0
+    m_Address: Zone1/Cell_0_1_Near
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-0-1
+    - zone1-near
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: c403deafb3c3d76c9832adb9f19423db
+    m_Address: Zone1/Shared/Civilians/Civilian_male03_1.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: c5881095d223ea64eaee69693412f6a5
+    m_Address: Zone1/Shared/Civilians/Red.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: c6517a31f508bbb41b8db055d367558b
+    m_Address: Zone1/Cell_0_0_Near
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-0-0
+    - zone1-near
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: ca65ae5320ddc44debea9c5c423b3db3
+    m_Address: Zone1/Shared/Z1_Curtain_A
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: cab12cab441c99e10ac0471524b32cfa
+    m_Address: Zone1/Cell_2_0_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-2-0
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: cee9db16362058abfae991398d52a50c
+    m_Address: Zone1/Cell_0_1_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-0-1
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: cf551a8bd10eb4a4abc34c01305ff4da
+    m_Address: Zone1/Shared/Civilians/male01_2.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: d1fbc096a6f62ea458a4555b88c96ac2
+    m_Address: Zone1/Shared/Civilians/male02_1.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: daf433fb2eec32989b4b1f327f4e1103
+    m_Address: Zone1/Cell_2_0_Near
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-2-0
+    - zone1-near
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: daf568f51c2fa264691d172eec050e32
+    m_Address: Zone1/Shared/Civilians/male03_2.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: e78cd13ebd18f1712bc3c252c603e98c
+    m_Address: Zone1/Shared/Z1_Dumpster
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: e979fc99f18b0a27691e39cb070f7656
+    m_Address: Zone1/Shared/Civilians/Civilian_male01_3.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: e99041f22fa1e68768868cfeed5b5b04
+    m_Address: Zone1/Shared/Civilians/Civilian_male03_2.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: eb474bc48fe62844f9412c1c69845103
+    m_Address: Zone1/Shared/Civilians/Brown.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: eddf8bbd19a4351e7a2729295eafd270
+    m_Address: Zone1/Shared/Civilians/Civilian_male02_1.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: ef2a5cb7925862e6b9033a4ce736dd36
+    m_Address: Zone1/Cell_1_2_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-1-2
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: f52270ac26208d528aabe940b3f2fae7
+    m_Address: Zone1/Shared/Civilians/Civilian.controller
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: f533123257178bd439afd8d43ab42434
+    m_Address: Zone1/Shared/Civilians/male01_3.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: f5a04ec54820d067586260a5548cad02
+    m_Address: Zone1/MapData
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: f5ce6eeb91b76804ca120a9a65e5261f
+    m_Address: Zone1/Shared/Civilians/Blue.mat
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: faaf35fd12fa5fa63a73ee135a60fbf9
+    m_Address: Zone1/Shared/Z1_Steel
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: faeeb27ddf5af5d41816c1eaf9df2eef
+    m_Address: Zone1/Shared/Z1_Line
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-shared
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: fb2d9f1d53168f9158b5058135265167
+    m_Address: Zone1/Cell_1_2_Near
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-1-2
+    - zone1-near
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: fe55289a1e312559eae7180bf5afab1d
+    m_Address: Zone1/Cell_1_0_Distant
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - zone1
+    - zone1-cell-1-0
+    - zone1-distant
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: f29029d0c79c9f5aba544ac6869e1282, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 33059611ba2e24fcfb71a53111fa65a5, type: 2}
+    - {fileID: 11400000, guid: 42d630722d53d581da5398882fd8cd00, type: 2}
+    m_SchemaDisplayOrder:
+    - Zone1_BaseMap_BundledAssetGroupSchema
+    - Zone1_BaseMap_ContentUpdateGroupSchema
+  m_IncludeInBuild: 1
+  m_IncludeInBuildMigrated: 1
