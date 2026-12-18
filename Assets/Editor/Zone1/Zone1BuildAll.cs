@@ -8,6 +8,7 @@ public static class Zone1BuildAll
     {
         Zone1RendererSetup.Run();
         Debug.Log("[Zone1] " + Zone1KitBuilder.BuildKit());
+        BloodAssetBuilder.Run();
         Debug.Log("[Zone1] " + Zone1CivilianBuilder.Run());
         Zone1MapBuilder.BuildScenes();
         DistantCellBuilder.BuildAll();

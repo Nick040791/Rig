@@ -253,30 +253,57 @@ public static class VerifyZone1
             Check("A bullet breaks a window pane", grp.LiveCount < before, $"live {before} -> {grp.LiveCount}");
         }
 
-        // ---- civilians (Low Poly Character Pack): present in Near cells, animated, walk, react to being shot
-        var civs = UnityEngine.Object.FindObjectsByType<CivilianAgent>().ToList();
-        Check("Civilians spawned in Near cells", civs.Count > 0 && civs.Count <= 12 * 4, "count=" + civs.Count);
+        // ---- civilians (Low Poly Character Pack): a real crowd, one shared material, animated, cheap, shootable, launchable by melee
+        await WaitFor(() => CivilianCrowd.Pending == 0, 20f);
+        var civs = CivilianAgent.All.ToList();
+        Check("Civilians spawned in Near cells (staggered reveal finished)", civs.Count >= 60 && civs.Count <= 44 * 5, "count=" + civs.Count + " pending=" + CivilianCrowd.Pending);
         Check("Civilians use humanoid animators with valid avatars", civs.All(c => c.animator != null && c.animator.avatar != null && c.animator.avatar.isHuman && c.animator.isHuman), "");
         Check("Civilians have a Combatant + hit capsule", civs.All(c => c.GetComponent<Combatant>() != null && c.hitCapsule != null && c.hitCapsule.enabled), "");
-        var walker = civs.OrderBy(c => (c.transform.position - new Vector3(45, 0, 45)).sqrMagnitude).FirstOrDefault();
+        var sharedMat = civs[0].GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial;
+        Check("Every civilian renders with ONE shared single-submesh material", civs.All(c => { var r = c.GetComponentInChildren<SkinnedMeshRenderer>(); return r.sharedMaterials.Length == 1 && r.sharedMaterial == sharedMat && r.sharedMesh.subMeshCount == 1; }), "material=" + sharedMat.name);
+        var walker = civs.Where(c => !c.loiter).OrderBy(c => (c.transform.position - new Vector3(45, 0, 45)).sqrMagnitude).FirstOrDefault();
         if (walker != null)
         {
             Vector3 p0 = walker.transform.position; await WaitFrames(60);
-            // pose check: the hips bone should have moved away from the bind T-pose (animator is evaluating)
             float moved = (walker.transform.position - p0).magnitude;
-            Check("A civilian walks", moved > 0.2f || walker.animator.GetCurrentAnimatorStateInfo(0).IsName("Idle"), $"moved={moved:F2} m in 60 frames");
+            Check("A civilian walks", moved > 0.2f || walker.Current == CivilianAgent.State.Pause, $"moved={moved:F2} m in 60 frames");
             var smr = walker.GetComponentInChildren<SkinnedMeshRenderer>();
             float h = smr.bounds.size.y;
             Check("Civilian is a plausible adult height (1.5-2.1 m)", h > 1.5f && h < 2.1f, $"skinned bounds height={h:F2}");
-            // shoot: a bullet hits the capsule -> Combatant takes damage -> civilian goes down; nearby civilians panic
             var cb = walker.GetComponent<Combatant>(); float hp0 = cb.health;
             Vector3 aim = walker.transform.position + Vector3.up * 1.2f; Vector3 dir = new Vector3(0.7f, 0f, 0.7f).normalized;
-            BallisticsHelper.FireBullet(aim - dir * 6f, dir, 20f, 90f, 1.5f, ~0, null, 0.4f, 10f, false);
+            int decals0 = BloodSplatter.TotalSpawned;
+            BallisticsHelper.FireBullet(aim - dir * 6f, dir, 20f, 30f, 1.5f, ~0, null, 0.4f, 10f, false);
             await WaitFrames(3);
             Check("Bullet damages a civilian (Combatant path)", cb.health < hp0, $"hp {hp0} -> {cb.health}");
+            Check("A hit splatters blood decals on nearby surfaces", BloodSplatter.TotalSpawned > decals0, $"decals {decals0} -> {BloodSplatter.TotalSpawned}");
+            int others = civs.Count(c => c != walker && c.Current == CivilianAgent.State.Panic);
+            Check("Nearby civilians panic when one is hit", others > 0, "panicking=" + others);
             BallisticsHelper.FireBullet(aim - dir * 6f, dir, 20f, 400f, 1.5f, ~0, null, 0.4f, 10f, false);
-            await WaitFrames(30);
-            Check("Killed civilian falls over", !cb.Alive && walker.animator.enabled == false, "");
+            await WaitFrames(40);
+            Check("Killed civilian falls over", !cb.Alive && walker.Current == CivilianAgent.State.Down && walker.animator.enabled == false, "");
+        }
+        // melee launch: thrown several metres through the air, then lies down
+        var victim = civs.Where(c => c.Current != CivilianAgent.State.Down && c.gameObject.activeInHierarchy && c.GetComponent<Combatant>().Alive)
+            .OrderBy(c => (c.transform.position - new Vector3(45, 0, 45)).sqrMagnitude).Skip(4).FirstOrDefault();
+        if (victim != null)
+        {
+            Vector3 start = victim.transform.position; float peak = start.y; int dec1 = BloodSplatter.TotalSpawned;
+            Vector3 best = Vector3.forward; float bestFree = -1f;
+            for (int a = 0; a < 8; a++)
+            {
+                var d = Quaternion.Euler(0, a * 45f, 0) * Vector3.forward;
+                float free = Physics.Raycast(start + Vector3.up, d, out var fh, 40f, ~(1 << 2), QueryTriggerInteraction.Ignore) ? fh.distance : 40f;
+                if (free > bestFree) { bestFree = free; best = d; }
+            }
+            victim.GetComponent<Combatant>().TakeDamage(240f, null, start + Vector3.up, Vector3.forward);
+            ((ILaunchable)victim).Launch(best * 21f + Vector3.up * 9f);
+            for (int f = 0; f < 90; f++) { await Task.Yield(); peak = Mathf.Max(peak, victim.transform.position.y); }
+            float far = Vector3.Distance(new Vector3(start.x, 0, start.z), new Vector3(victim.transform.position.x, 0, victim.transform.position.z));
+            Check("Melee launches a civilian through the air", peak > start.y + 1.5f && far > Mathf.Min(10f, bestFree - 2f), $"peak={peak - start.y:F1} m up, travelled {far:F1} m (free run {bestFree:F0} m)");
+            await WaitFor(() => victim.Current == CivilianAgent.State.Down, 5f);
+            Check("Launched civilian lands and lies down", victim.Current == CivilianAgent.State.Down, "state=" + victim.Current);
+            Check("Launch sprays blood", BloodSplatter.TotalSpawned > dec1, $"decals {dec1} -> {BloodSplatter.TotalSpawned}");
         }
 
         // ---- tier-1 prop

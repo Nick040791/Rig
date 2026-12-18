@@ -672,7 +672,16 @@ public static class RigVerification
         while (Time.time - t0 < 25f)
         {
             if (rig.State == RigState.Glide && glideStartZ < 0f) { glideStartZ = player.transform.position.z; glideStartY = player.transform.position.y; }
-            if (rig.State == RigState.Glide && !shot && player.transform.position.z > 205f) { Shot("glide_over_gap"); shot = true; }
+            if (rig.State == RigState.Glide && !shot && player.transform.position.z > 205f)
+            {
+                var glideFx = player.GetComponent<RigTraversalVfx>();
+                Check("Sustained glide lights the backpack and leaves a translucent trail",
+                    glideFx.BoosterIntensity > .3f && glideFx.MotionTrailStrength > 0f && glideFx.MotionTrailStrength < .4f,
+                    "light=" + F(glideFx.BoosterIntensity) + " trail=" + F(glideFx.MotionTrailStrength));
+                Check("Glide sustains mild peripheral zoom", glideFx.ZoomIntensity > 0f && glideFx.ZoomIntensity < .025f, F(glideFx.ZoomIntensity));
+                Shot("glide_over_gap");
+                shot = true;
+            }
             if (Time.time - t0 > 2f && rig.Grounded && rig.State != RigState.Glide) break;
             yield return null;
         }
@@ -755,10 +764,18 @@ public static class RigVerification
         Check("Unaimed sprint runs under Rig profile at full speed", ownerA == LocomotionProfile.Rig && rigSprint > 0.95f * rig.MaxSprintSpeed, "owner=" + ownerA + " speed=" + F(rigSprint));
         var animator = player.GetComponentInChildren<Animator>();
         float cadence = animator.GetFloat("RunPlay");
+        var movementFx = player.GetComponent<RigTraversalVfx>();
+        var cameraFx = player.GetComponent<TacticalCharacterFx>();
+        Check("Sprint uses light motion blur and peripheral zoom",
+            cameraFx.CurrentMotionBlur <= .2f && movementFx.ZoomIntensity > 0f && movementFx.ZoomIntensity < .015f,
+            "blur=" + F(cameraFx.CurrentMotionBlur) + " zoom=" + F(movementFx.ZoomIntensity));
         Check("Rig sprint animation rate", cadence >= 0.9f && cadence <= 1.2f, F(cadence));
         int shots = combat.ShotSequence;
         press(true, true, false, false, true);
         yield return 0.22f;
+        Check("Firing clears sprint trail and zoom and caps blur",
+            movementFx.MotionTrailStrength == 0f && movementFx.ZoomIntensity == 0f && cameraFx.CurrentMotionBlur <= .05f,
+            "blur=" + F(cameraFx.CurrentMotionBlur) + " trail=" + F(movementFx.MotionTrailStrength) + " zoom=" + F(movementFx.ZoomIntensity));
         Check("Hip fire keeps sprint", combat.ShotSequence > shots && motor.OwnedByRig && rig.PlanarSpeed > 0.95f * rig.MaxSprintSpeed,
             "shots=" + (combat.ShotSequence - shots) + " speed=" + F(rig.PlanarSpeed));
         press(true, true, false, true, false);
@@ -980,6 +997,8 @@ public static class RigVerification
         victim.TakeDamage(30f, null, point, Vector3.forward);
         yield return 0.05f;
         Shot("heavy_damage");
+        var damageFx = player.GetComponent<RigTraversalVfx>();
+        Check("Taking damage briefly reverses peripheral zoom", damageFx.ZoomIntensity < 0f, F(damageFx.ZoomIntensity));
         Check("Damage has no screen-wide impact frame",
             !Array.Exists(cam.GetComponentsInChildren<ParticleSystem>(), ps => ps.name == "Impact Frame" && ps.particleCount > 0),
             "localized impact only");
@@ -988,5 +1007,7 @@ public static class RigVerification
         victim.TakeDamage(30f, null, point, Vector3.forward, Vector3.back);
         Check("Heavy bullet impact is not duplicated",
             BallisticVfxPool.GetAssetStoreImpactSpawns(ImpactVfxCategory.Combatant) == hits + 2, "damage=" + F(victim.LastDamage));
+        yield return .3f;
+        Check("Damage zoom fades", damageFx.ZoomIntensity == 0f, F(damageFx.ZoomIntensity));
     }
 }

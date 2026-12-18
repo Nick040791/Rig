@@ -1,5 +1,5 @@
 [PASS] Streaming ready (all 9 cells resident, player activated): near=3 distant=6
-[PASS] Player spawned after streaming: (45.00, 0.02, 45.00)
+[PASS] Player spawned after streaming: (21.22, 23.85, 92.96)
 [PASS] Linear horizon fog: start=300 end=1000
 [PASS] Camera far clip just past fog end: far=1150
 [PASS] Active URP asset has GPU Resident Drawer: InstancedDrawing
@@ -19,19 +19,25 @@
 [PASS] No DestructiblePart anywhere under a building: 
 [PASS] Windows exist but are a minority: paneRows=11 panes=122 buildings=78 (<=30% of buildings)
 [PASS] A bullet breaks a window pane: live 14 -> 13
-[PASS] Civilians spawned in Near cells: count=38
+[PASS] Civilians spawned in Near cells (staggered reveal finished): count=157 pending=0
 [PASS] Civilians use humanoid animators with valid avatars: 
 [PASS] Civilians have a Combatant + hit capsule: 
-[PASS] A civilian walks: moved=0.29 m in 60 frames
-[PASS] Civilian is a plausible adult height (1.5-2.1 m): skinned bounds height=1.97
-[PASS] Bullet damages a civilian (Combatant path): hp 60 -> 0
+[PASS] Every civilian renders with ONE shared single-submesh material: material=Civilian_Palette
+[PASS] A civilian walks: moved=2.71 m in 60 frames
+[PASS] Civilian is a plausible adult height (1.5-2.1 m): skinned bounds height=1.89
+[PASS] Bullet damages a civilian (Combatant path): hp 60 -> 30
+[PASS] A hit splatters blood decals on nearby surfaces: decals 0 -> 1
+[PASS] Nearby civilians panic when one is hit: panicking=3
 [PASS] Killed civilian falls over: 
+[PASS] Melee launches a civilian through the air: peak=3.3 m up, travelled 17.3 m (free run 40 m)
+[PASS] Launched civilian lands and lies down: state=Down
+[PASS] Launch sprays blood: decals 3 -> 24
 [PASS] Tier-1 prop chunk has per-structure group: Crate_000
 [PASS] Prop chunk breaks and sheds debris: live 8 -> 7
-[PASS] Ground-view SRP-Batcher SetPass calls < 200: drawCalls=553 setPass=95 tris=11070 shadowCasters=36
-[PASS] Glide-altitude SRP-Batcher SetPass calls < 200: drawCalls=764 setPass=89 tris=15744 shadowCasters=10
+[PASS] Ground-view SRP-Batcher SetPass calls < 200: drawCalls=518 setPass=68 tris=51978 shadowCasters=36
+[PASS] Glide-altitude SRP-Batcher SetPass calls < 200: drawCalls=675 setPass=72 tris=14304 shadowCasters=10
 [INFO] graphics API = Vulkan; GPU Resident Drawer capable = True
-[INFO] glide altitude GRD off: drawCalls=3699 setPass=88 tris=90360 shadowCasters=4
-[INFO] glide altitude GRD on : drawCalls=701 setPass=58 tris=2308 shadowCasters=4
-[PASS] GPU Resident Drawer reduces draw calls: on=701 off=3699
-== 33 passed, 0 failed ==
+[INFO] glide altitude GRD off: drawCalls=3626 setPass=85 tris=89254 shadowCasters=4
+[INFO] glide altitude GRD on : drawCalls=702 setPass=70 tris=14036 shadowCasters=4
+[PASS] GPU Resident Drawer reduces draw calls: on=702 off=3626
+== 39 passed, 0 failed ==

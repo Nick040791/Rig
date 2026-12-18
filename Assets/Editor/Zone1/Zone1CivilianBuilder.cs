@@ -21,6 +21,11 @@ public static class Zone1CivilianBuilder
     /// The pack characters are ~2.6 m tall at import scale (Rigify rig); scale to a 1.8 m adult.
     public const float Scale = 0.69f;
 
+    public const string MergedDir = Dir + "/Merged";
+    public const string PalettePath = MergedDir + "/Civilian_Palette.png";
+    public const string PaletteMatPath = MergedDir + "/Civilian_Palette.mat";
+    public static string MergedMeshPath(string model) => MergedDir + "/" + model + "_Merged.asset";
+
     public static string PrefabPath(string model) => Dir + "/Civilian_" + model + ".prefab";
 
     /// Every asset the Near cells depend on. Registered as shared Addressables entries so the pack meshes, materials and
@@ -32,12 +37,14 @@ public static class Zone1CivilianBuilder
             yield return PrefabPath(m);
             yield return PackPrefabs + "/" + m + ".prefab";
             yield return PackModels + "/" + m + ".fbx";
+            yield return MergedMeshPath(m);
         }
         yield return ControllerPath;
+        yield return PaletteMatPath;
+        yield return PalettePath;
         yield return ClipDir + "Stand--Idle.anim.fbx";
         yield return ClipDir + "Locomotion--Walk_N.anim.fbx";
         yield return ClipDir + "Locomotion--Run_N.anim.fbx";
-        foreach (var f in Directory.GetFiles("Assets/Floreswa/Materials", "*.mat")) yield return f.Replace('\\', '/');
     }
 
     [MenuItem("Tools/Nicholas/Zone 1/6 Build Civilians")]
@@ -55,10 +62,15 @@ public static class Zone1CivilianBuilder
             bool dirty = false;
             if (mi.animationType != ModelImporterAnimationType.Human) { mi.animationType = ModelImporterAnimationType.Human; dirty = true; }
             if (mi.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel) { mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; dirty = true; }
-            if (mi.isReadable) { mi.isReadable = false; dirty = true; }
+            if (!mi.isReadable) { mi.isReadable = true; dirty = true; }   // needed once to bake the merged palette mesh
             if (mi.importAnimation) { mi.importAnimation = false; dirty = true; }
             if (dirty) mi.SaveAndReimport();
         }
+
+        // 1b. One merged mesh per model: its 11 colour materials are baked into a shared palette texture, so every civilian is a
+        // single submesh with ONE shared material (1 draw per civilian instead of 11) and all nine variants batch together.
+        var palette = BakePalette(out var mergedMeshes);
+        if (palette == null) return "palette bake failed";
 
         // 2. Controller
         var idle = LoadClip("Stand--Idle.anim.fbx", "Idle");
@@ -97,6 +109,8 @@ public static class Zone1CivilianBuilder
 
             foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
+                smr.sharedMesh = mergedMeshes[m];
+                smr.sharedMaterials = new[] { palette };
                 smr.updateWhenOffscreen = false;
                 smr.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
                 smr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
@@ -108,7 +122,7 @@ public static class Zone1CivilianBuilder
             var rb = go.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
 
             var cb = go.AddComponent<Combatant>();
-            cb.displayName = "CIVILIAN"; cb.maxHealth = 60f; cb.health = 60f; cb.isPlayer = false;
+            cb.displayName = "CIVILIAN"; cb.maxHealth = 60f; cb.health = 60f; cb.isPlayer = false; cb.tintOnDamage = false; cb.splatterBlood = true;
 
             var agent = go.AddComponent<CivilianAgent>();
             agent.animator = anim;
@@ -122,6 +136,77 @@ public static class Zone1CivilianBuilder
         string msg = $"Zone1 civilians: {ok}/{Models.Length} prefabs. " + string.Join("; ", report);
         Debug.Log("[Zone1] " + msg);
         return msg;
+    }
+
+    const int Cols = 12, CellPx = 4;
+
+    static Material BakePalette(out Dictionary<string, Mesh> merged)
+    {
+        merged = new Dictionary<string, Mesh>();
+        Zone1KitBuilder.EnsureFolder(MergedDir);
+        int W = Cols * CellPx, H = Models.Length * CellPx;
+        var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+        var px = new Color32[W * H];
+        for (int i = 0; i < px.Length; i++) px[i] = new Color32(128, 128, 128, 255);
+        var meshes = new List<(string m, Mesh mesh, Material[] mats, int row)>();
+        for (int row = 0; row < Models.Length; row++)
+        {
+            string m = Models[row];
+            var src = AssetDatabase.LoadAssetAtPath<GameObject>(PackPrefabs + "/" + m + ".prefab");
+            var smr = src != null ? src.GetComponentInChildren<SkinnedMeshRenderer>(true) : null;
+            if (smr == null || smr.sharedMesh == null) return null;
+            var mats = smr.sharedMaterials;
+            for (int c = 0; c < mats.Length && c < Cols; c++)
+            {
+                Color col = mats[c] != null ? (mats[c].HasProperty("_BaseColor") ? mats[c].GetColor("_BaseColor") : mats[c].color) : Color.magenta;
+                for (int y = 0; y < CellPx; y++) for (int x = 0; x < CellPx; x++) px[(row * CellPx + y) * W + c * CellPx + x] = col;
+            }
+            meshes.Add((m, smr.sharedMesh, mats, row));
+        }
+        tex.SetPixels32(px); tex.Apply();
+        File.WriteAllBytes(PalettePath, tex.EncodeToPNG());
+        Object.DestroyImmediate(tex);
+        AssetDatabase.ImportAsset(PalettePath, ImportAssetOptions.ForceUpdate);
+        var ti = (TextureImporter)AssetImporter.GetAtPath(PalettePath);
+        ti.sRGBTexture = true; ti.mipmapEnabled = false; ti.filterMode = FilterMode.Point; ti.wrapMode = TextureWrapMode.Clamp;
+        ti.textureCompression = TextureImporterCompression.Uncompressed; ti.maxTextureSize = 64;
+        ti.SaveAndReimport();
+        var palTex = AssetDatabase.LoadAssetAtPath<Texture2D>(PalettePath);
+
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(PaletteMatPath);
+        if (mat == null) { mat = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(mat, PaletteMatPath); }
+        mat.SetTexture("_BaseMap", palTex); mat.SetColor("_BaseColor", Color.white);
+        mat.SetFloat("_Smoothness", 0.18f); mat.SetFloat("_Metallic", 0f);
+        EditorUtility.SetDirty(mat);
+
+        foreach (var (m, src, mats, row) in meshes)
+        {
+            var V = new List<Vector3>(); var N = new List<Vector3>(); var UV = new List<Vector2>(); var BW = new List<BoneWeight>(); var T = new List<int>();
+            var sv = src.vertices; var sn = src.normals; var sw = src.boneWeights;
+            for (int sub = 0; sub < src.subMeshCount; sub++)
+            {
+                var remap = new Dictionary<int, int>();
+                var uv = new Vector2((Mathf.Min(sub, Cols - 1) * CellPx + CellPx * 0.5f) / W, (row * CellPx + CellPx * 0.5f) / H);
+                foreach (int idx in src.GetTriangles(sub))
+                {
+                    if (!remap.TryGetValue(idx, out int ni))
+                    {
+                        ni = V.Count; remap[idx] = ni;
+                        V.Add(sv[idx]); N.Add(sn[idx]); UV.Add(uv); BW.Add(sw[idx]);
+                    }
+                    T.Add(ni);
+                }
+            }
+            var mesh = new Mesh { name = m + "_Merged" };
+            mesh.SetVertices(V); mesh.SetNormals(N); mesh.SetUVs(0, UV); mesh.boneWeights = BW.ToArray(); mesh.bindposes = src.bindposes;
+            mesh.SetTriangles(T, 0); mesh.bounds = src.bounds;
+            string mp = MergedMeshPath(m);
+            AssetDatabase.DeleteAsset(mp);
+            AssetDatabase.CreateAsset(mesh, mp);
+            merged[m] = AssetDatabase.LoadAssetAtPath<Mesh>(mp);
+        }
+        AssetDatabase.SaveAssets();
+        return mat;
     }
 
     static AnimationClip LoadClip(string file, string clipName) =>

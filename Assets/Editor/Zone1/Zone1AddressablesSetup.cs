@@ -36,10 +36,12 @@ public static class Zone1AddressablesSetup
         for (int cy = 0; cy < 3; cy++) for (int cx = 0; cx < 3; cx++) settings.AddLabel("zone1-cell-" + cx + "-" + cy);
 
         int n = 0;
+        var wanted = new System.Collections.Generic.HashSet<string>();
         void Entry(string path, string address, params string[] labels)
         {
             string guid = AssetDatabase.AssetPathToGUID(path);
             if (string.IsNullOrEmpty(guid)) { Debug.LogWarning("[Zone1] missing asset for addressable: " + path); return; }
+            wanted.Add(guid);
             var e = settings.CreateOrMoveEntry(guid, group, false, false);
             e.address = address;
             foreach (var l in labels) e.SetLabel(l, true, true, false);
@@ -64,6 +66,10 @@ public static class Zone1AddressablesSetup
         Entry(Zone1KitBuilder.FbxPath, "Zone1/Shared/Zone1Kit", "zone1-shared");
         foreach (var cp in Zone1CivilianBuilder.SharedAssets())
             Entry(cp, "Zone1/Shared/Civilians/" + Path.GetFileName(cp), "zone1-shared");
+
+        // drop entries this setup no longer asks for (e.g. unmerged civilian pack materials)
+        foreach (var e in group.entries.ToList())
+            if (!wanted.Contains(e.guid)) settings.RemoveAssetEntry(e.guid, false);
 
         // WorldData is the entry scene: Build Settings only (plus TestArena, untouched).
         var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);

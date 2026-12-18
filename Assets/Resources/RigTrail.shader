@@ -63,7 +63,7 @@ Shader "Rig/Body Motion Trail"
                 float2 start = input.slope * depth - input.center.xy;
                 float jitter = InterleavedGradientNoise(input.positionCS.xy, 0);
                 half4 sum = 0;
-                const int taps = 14;
+                const int taps = 8;
                 [unroll]
                 for (int i = 0; i < taps; i++)
                 {

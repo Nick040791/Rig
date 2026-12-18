@@ -132,6 +132,7 @@ public class BallisticVfxPool : MonoBehaviour
         public LineRenderer lr;
         public Vector3[] path;
         public float[] cumDist;
+        public int pointCount;
         public float totalDist;
         public float headDist;
         public float speed;
@@ -396,7 +397,7 @@ public class BallisticVfxPool : MonoBehaviour
                 });
             lr.colorGradient = grad;
             lr.enabled = false;
-            tracerPool[i] = new TracerEntry { lr = lr, active = false };
+            tracerPool[i] = new TracerEntry { lr = lr, path = new Vector3[12], cumDist = new float[12] };
         }
 
         // 5. Spinning brass shell pool (on Ignore Raycast layer so ejected shells never hit camera/aim/bullet casts!)
@@ -800,8 +801,8 @@ public class BallisticVfxPool : MonoBehaviour
                 float d1 = Mathf.Clamp(tr.headDist, 0f, tr.totalDist);
                 if (d1 - d0 < 0.05f) d0 = Mathf.Max(0f, d1 - 0.15f);
 
-                Vector3 p0 = SamplePolyline(tr.path, tr.cumDist, d0);
-                Vector3 p1 = SamplePolyline(tr.path, tr.cumDist, d1);
+                Vector3 p0 = SamplePolyline(tr.path, tr.cumDist, tr.pointCount, d0);
+                Vector3 p1 = SamplePolyline(tr.path, tr.cumDist, tr.pointCount, d1);
                 tr.lr.positionCount = 2;
                 tr.lr.SetPosition(0, p0);
                 tr.lr.SetPosition(1, p1);
@@ -921,37 +922,43 @@ public class BallisticVfxPool : MonoBehaviour
     public static void SpawnTracer(Vector3 muzzlePos, BallisticShotResult shot)
     {
         var pool = Ensure();
-        var pts = new List<Vector3>(6) { muzzlePos };
+        // Each pooled tracer owns its points so pellets can reuse their hit records immediately.
+        var tr = pool.tracerPool[pool.tracerCursor];
+        int capacity = 2 + 2 * (shot.records?.Count ?? 0);
+        if (capacity > tr.path.Length)
+        {
+            tr.path = new Vector3[capacity];
+            tr.cumDist = new float[capacity];
+        }
+        var pts = tr.path;
+        int count = 1;
+        pts[0] = muzzlePos;
         if (shot.records != null)
         {
-            for (int i = 0; i < shot.records.Count; i++)
+            foreach (var rec in shot.records)
             {
-                var rec = shot.records[i];
-                if (Vector3.Distance(pts[pts.Count - 1], rec.entryPoint) > 0.05f)
-                    pts.Add(rec.entryPoint);
+                if (Vector3.Distance(pts[count - 1], rec.entryPoint) > 0.05f)
+                    pts[count++] = rec.entryPoint;
                 if (rec.penetrated && Vector3.Distance(rec.entryPoint, rec.exitPoint) > 0.02f)
-                    pts.Add(rec.exitPoint);
+                    pts[count++] = rec.exitPoint;
             }
         }
-        if (Vector3.Distance(pts[pts.Count - 1], shot.endPoint) > 0.05f)
-            pts.Add(shot.endPoint);
-
-        if (pts.Count < 2) return;
-
-        float[] cum = new float[pts.Count];
+        if (Vector3.Distance(pts[count - 1], shot.endPoint) > 0.05f)
+            pts[count++] = shot.endPoint;
         float total = 0f;
-        for (int i = 1; i < pts.Count; i++)
+        for (int i = 1; i < count; i++)
         {
             total += Vector3.Distance(pts[i - 1], pts[i]);
-            cum[i] = total;
+            tr.cumDist[i] = total;
         }
-        if (total < 0.25f) return;
-
-        var tr = pool.tracerPool[pool.tracerCursor];
+        if (total < .25f)
+        {
+            // An active entry at the wrap point has already had its path overwritten.
+            if (tr.active) { tr.active = false; tr.lr.enabled = false; pool.tracerPool[pool.tracerCursor] = tr; }
+            return;
+        }
         pool.tracerCursor = (pool.tracerCursor + 1) % pool.tracerPool.Length;
-
-        tr.path = pts.ToArray();
-        tr.cumDist = cum;
+        tr.pointCount = count;
         tr.totalDist = total;
         tr.tailLen = Mathf.Clamp(total * 0.42f, 1.4f, 6.2f);
         tr.headDist = Mathf.Min(tr.tailLen * 0.65f, total);
@@ -965,7 +972,7 @@ public class BallisticVfxPool : MonoBehaviour
         tr.lr.endWidth = penetrated ? 0.028f : 0.022f;
         tr.lr.positionCount = 2;
         tr.lr.SetPosition(0, pts[0]);
-        tr.lr.SetPosition(1, SamplePolyline(tr.path, tr.cumDist, tr.headDist));
+        tr.lr.SetPosition(1, SamplePolyline(tr.path, tr.cumDist, tr.pointCount, tr.headDist));
         tr.lr.enabled = true;
 
         pool.tracerPool[ (pool.tracerCursor + pool.tracerPool.Length - 1) % pool.tracerPool.Length ] = tr;
@@ -1631,11 +1638,11 @@ public class BallisticVfxPool : MonoBehaviour
         TotalVfxEmitted++;
     }
 
-    static Vector3 SamplePolyline(Vector3[] pts, float[] cumDist, float dist)
+    static Vector3 SamplePolyline(Vector3[] pts, float[] cumDist, int count, float dist)
     {
-        if (pts == null || pts.Length == 0) return Vector3.zero;
-        if (pts.Length == 1 || dist <= 0f) return pts[0];
-        for (int i = 1; i < pts.Length; i++)
+        if (pts == null || count == 0) return Vector3.zero;
+        if (count == 1 || dist <= 0f) return pts[0];
+        for (int i = 1; i < count; i++)
         {
             if (dist <= cumDist[i])
             {
@@ -1644,7 +1651,7 @@ public class BallisticVfxPool : MonoBehaviour
                 return Vector3.Lerp(pts[i - 1], pts[i], t);
             }
         }
-        return pts[pts.Length - 1];
+        return pts[count - 1];
     }
 
     // =========================================================================

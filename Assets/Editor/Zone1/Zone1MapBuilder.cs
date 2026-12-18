@@ -182,31 +182,33 @@ public static class Zone1MapBuilder
         }
     }
 
-    public const int CiviliansPerCellMax = 12;
-    public const float RouteOffset = Zone1Grid.BlockSize * 0.5f + 2.5f;
+    public const int CiviliansPerCellMax = 44;
 
-    /// Ambient pedestrians (Low Poly Character Pack): each walks a rectangular loop in the street around its block.
-    /// Near cells only: DistantCellBuilder strips the "Civilians" root. Budget is CiviliansPerCellMax per cell.
+    /// Ambient pedestrians (Low Poly Character Pack, one shared palette material): each walks a rectangular loop in the street
+    /// around its block at its own lane offset, or loiters near the buildings. Near cells only (DistantCellBuilder strips the
+    /// "Civilians" root). Saved inactive; CivilianCrowd reveals them a couple per frame when the cell streams in.
     static void PlaceCivilians(Transform cellRoot, int cx, int cy, CellStats stats)
     {
         var prefabs = Zone1CivilianBuilder.Models.Select(m => Load<GameObject>(Zone1CivilianBuilder.PrefabPath(m))).Where(g => g != null).ToArray();
         if (prefabs.Length == 0) return;
         var parent = new GameObject("Civilians").transform; parent.SetParent(cellRoot, false);
+        parent.gameObject.AddComponent<CivilianCrowd>();
         var rng = new System.Random(cx * 15485863 + cy * 32452843 + 99);
         for (int by = 0; by < 3; by++)
             for (int bx = 0; bx < 3; bx++)
             {
-                double r = rng.NextDouble();
-                int n = r < 0.2 ? 0 : (r < 0.8 ? 1 : 2);
                 var bc = Zone1Grid.BlockCenter(cx, cy, bx, by);
-                float o = RouteOffset;
-                var route = new[]
-                {
-                    new Vector3(bc.x - o, 0f, bc.z - o), new Vector3(bc.x - o, 0f, bc.z + o),
-                    new Vector3(bc.x + o, 0f, bc.z + o), new Vector3(bc.x + o, 0f, bc.z - o),
-                };
+                int n = 3 + rng.Next(4);                       // 3-6 per block
                 for (int k = 0; k < n && stats.civilians < CiviliansPerCellMax; k++)
                 {
+                    bool loiter = rng.NextDouble() < 0.25;
+                    // lane offset from the block edge: loiterers hug the buildings, walkers use the whole street
+                    float o = Zone1Grid.BlockSize * 0.5f + (loiter ? 1.3f + (float)rng.NextDouble() * 1.5f : 1.8f + (float)rng.NextDouble() * 6.5f);
+                    var route = new[]
+                    {
+                        new Vector3(bc.x - o, 0f, bc.z - o), new Vector3(bc.x - o, 0f, bc.z + o),
+                        new Vector3(bc.x + o, 0f, bc.z + o), new Vector3(bc.x + o, 0f, bc.z - o),
+                    };
                     var prefab = prefabs[rng.Next(prefabs.Length)];
                     int edge = rng.Next(4); float t = (float)rng.NextDouble();
                     int dir = rng.Next(2) == 0 ? 1 : -1;
@@ -214,11 +216,15 @@ public static class Zone1MapBuilder
                     var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
                     go.name = $"Civilian_{bx}_{by}_{k}";
                     var ag = go.GetComponent<CivilianAgent>();
-                    ag.route = route; ag.routeDir = dir;
+                    ag.route = route; ag.routeDir = dir; ag.loiter = loiter;
+                    ag.walkSpeed = 1.05f + (float)rng.NextDouble() * 0.75f;
                     ag.routeIndex = dir > 0 ? (edge + 1) % 4 : edge;
                     var tgt = route[ag.routeIndex];
                     go.transform.position = pos;
-                    go.transform.rotation = Quaternion.LookRotation(new Vector3(tgt.x - pos.x, 0f, tgt.z - pos.z).normalized + Vector3.forward * 0.0001f, Vector3.up);
+                    go.transform.rotation = loiter
+                        ? Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f)
+                        : Quaternion.LookRotation(new Vector3(tgt.x - pos.x, 0f, tgt.z - pos.z).normalized + Vector3.forward * 0.0001f, Vector3.up);
+                    go.SetActive(false);
                     stats.civilians++;
                 }
             }

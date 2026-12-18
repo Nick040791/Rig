@@ -13,8 +13,7 @@ public static class VerifyLowPolyLoadout
     const string EvidenceRoot = "Screenshots/lowpoly_loadout";
     static readonly string[] PackWeapons =
     {
-        "AK74", "Bennelli_M4", "Flash", "M107", "M1911", "M2_50cal",
-        "M249", "M4_8", "RGD-5", "RPG7", "Smoke", "Uzi"
+        "AR_W", "Pistol_R", "AR_X", "ShotGun_P", "Launcher_G", "Frag", "Smoke", "Flash"
     };
 
     static bool driveInput;
@@ -65,10 +64,10 @@ public static class VerifyLowPolyLoadout
             await Task.Delay(700);
             await WaitFrames(4);
 
-            Check("Exact inventory size", PlayerCombat.Loadout.Length == 13, "13 entries = P90 + 12 pack weapons");
+            Check("Exact inventory size", PlayerCombat.Loadout.Length == PackWeapons.Length, "Five firearms and three throwables");
             foreach (string name in PackWeapons)
                 Check("Pack entry present: " + name, PlayerCombat.Loadout.Count(w => w.name == name) == 1, "one distinct usable entry");
-            Check("All weapons initially available", Enumerable.Range(0, PlayerCombat.Loadout.Length).All(combat.IsAvailable), "all 13 selectable");
+            Check("All weapons initially available", Enumerable.Range(0, PlayerCombat.Loadout.Length).All(combat.IsAvailable), "all eight selectable");
             Check("Attachments excluded", new[] { "ANPEQ15", "ELCAN", "SR_Scope_00", "TAN_LR_Scope_01" }.All(n => PlayerCombat.Loadout.All(w => w.name != n)), "four attachment prefabs are not loadout slots");
 
             for (int i = 0; i < PlayerCombat.Loadout.Length; i++)
@@ -83,9 +82,9 @@ public static class VerifyLowPolyLoadout
             Check("Forward cycle 01", combat.Index == 1 && firstCycleValid, firstCycleDetail);
             combat.SetAvailable(1, false);
             await Cycle(combat, 1);
-            Check("Availability skips forward", combat.Index == 2, "M1911 unavailable: index 0 -> Uzi index 2");
+            Check("Availability skips forward", combat.Index == 2, "Pistol_R unavailable: index 0 -> AR_X index 2");
             await Cycle(combat, -1);
-            Check("Availability skips backward", combat.Index == 0, "Uzi index 2 -> P90 index 0");
+            Check("Availability skips backward", combat.Index == 0, "AR_X index 2 -> AR_W index 0");
             combat.SetAvailable(1, true);
             await Task.Delay(320);
             for (int i = 1; i < PlayerCombat.Loadout.Length; i++) combat.SetAvailable(i, false);
@@ -210,11 +209,8 @@ public static class VerifyLowPolyLoadout
                 $"projectiles={projectileBefore}->{PlayerCombatProjectile.TotalLaunched} muzzleFlash={flashBefore}->{BallisticVfxPool.TotalMuzzleFlashes}");
         }
 
-        if (spec.name == "RPG7")
-        {
-            var loadedRocket = combat.HeldTransform.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Rocket");
-            Check("RPG loaded round hides after firing", loadedRocket != null && !loadedRocket.gameObject.activeSelf, "launcher tube is empty until reload/equip");
-        }
+        if (spec.kind == PlayerWeaponKind.Rocket)
+            Check("Launcher round", Resources.Load<GameObject>(spec.projectileModel) != null, spec.projectileModel);
         DriveMouse(0);
         await Task.Delay(120);
     }
@@ -239,11 +235,11 @@ public static class VerifyLowPolyLoadout
         float forwardDot = Vector3.Dot(combat.muzzle.forward, canon * Vector3.forward);
         var animator = combat.GetComponentsInChildren<Animator>(true).FirstOrDefault(a => a.runtimeAnimatorController != null);
         int weaponParam = animator != null ? animator.GetInteger("Weapon") : -1;
-        bool m2GunOnly = spec.name != "M2_50cal" || (held.childCount == 2 && held.GetChild(0).name == "Gun");
+        bool bakedModel = spec.model.StartsWith("Weapons/Bravo/") && expectedMeshes == 1;
         bool ok = combat.HeldName == spec.name && held.name == "HeldWeapon_" + spec.name && activeRoots == 1 &&
             prefab != null && expectedMeshes == actualMeshes && meshesValid && muzzleError < 0.002f && forwardDot > 0.999f &&
-            weaponParam == spec.AnimationIndex && m2GunOnly;
-        detail = $"index={combat.Index} name={combat.HeldName} roots={activeRoots} meshes={actualMeshes}/{expectedMeshes} muzzleError={muzzleError:F4} fwdDot={forwardDot:F3} anim={weaponParam}/{spec.AnimationIndex} m2GunOnly={m2GunOnly}";
+            weaponParam == spec.AnimationIndex && bakedModel;
+        detail = $"index={combat.Index} name={combat.HeldName} roots={activeRoots} meshes={actualMeshes}/{expectedMeshes} muzzleError={muzzleError:F4} fwdDot={forwardDot:F3} anim={weaponParam}/{spec.AnimationIndex} bakedModel={bakedModel}";
         return ok;
     }
 

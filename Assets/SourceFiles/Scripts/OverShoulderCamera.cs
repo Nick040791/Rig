@@ -10,6 +10,8 @@ using UnityEngine.InputSystem;
 [DefaultExecutionOrder(-25)]
 public class OverShoulderCamera : MonoBehaviour
 {
+    readonly PhysicsHitBuffer casts = new();
+
     public Transform target;
     public float distance = 1.72f;
     public float height = 1.60f;
@@ -388,7 +390,7 @@ public class OverShoulderCamera : MonoBehaviour
             if (firstPersonWallFadeStart > 0.001f && characterAnim != null)
             {
                 Vector3 camFwd = transform.forward;
-                var wallHits = Physics.SphereCastAll(desiredEye, 0.05f, camFwd, firstPersonWallFadeStart, ~0, QueryTriggerInteraction.Ignore);
+                var wallHits = casts.Sphere(desiredEye, 0.05f, camFwd, firstPersonWallFadeStart, ~0);
                 float nearestWall = firstPersonWallFadeStart;
                 bool wallHit = false;
                 foreach (var h in wallHits)
@@ -534,13 +536,12 @@ public class OverShoulderCamera : MonoBehaviour
             {
                 Vector3 dirToCam = toCam / camDist;
                 float checkLen = camDist - bodyToCameraCheckStart;
-                var bodyHits = Physics.SphereCastAll(
+                var bodyHits = casts.Sphere(
                     chestOrigin + dirToCam * bodyToCameraCheckStart,
                     0.12f,
                     dirToCam,
                     checkLen,
-                    ~0,
-                    QueryTriggerInteraction.Ignore);
+                    ~0);
                 float closestBody = checkLen;
                 bool bodyHitAny = false;
                 foreach (var h in bodyHits)
@@ -584,7 +585,7 @@ public class OverShoulderCamera : MonoBehaviour
         if (dist < 0.001f) return to;
         Vector3 dir = delta / dist;
 
-        var hits = Physics.SphereCastAll(from, radius, dir, dist, ~0, QueryTriggerInteraction.Ignore);
+        var hits = casts.Sphere(from, radius, dir, dist, ~0);
         float closest = dist;
         bool hitAny = false;
         foreach (var h in hits)
@@ -619,18 +620,18 @@ public class OverShoulderCamera : MonoBehaviour
         Vector3 rayStart = camOrigin + dir * startOffset;
         float minTotalDist = startOffset + minForwardFromPlayer;
 
-        var hits = Physics.RaycastAll(rayStart, dir, Mathf.Max(1f, maxRange - startOffset), mask, QueryTriggerInteraction.Ignore);
-        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        var hits = casts.Ray(rayStart, dir, Mathf.Max(1f, maxRange - startOffset), mask);
+        float nearest = float.PositiveInfinity;
         foreach (var h in hits)
         {
             if (h.collider == null || h.collider.isTrigger) continue;
             if (h.collider.gameObject.layer == 2) continue; // Ignore Raycast (brass shells, debris)
             if (target != null && h.collider.transform.IsChildOf(target)) continue;
             if (h.collider.GetComponentInParent<BallisticVfxPool>() != null) continue;
-            if (!clampClose) return h.point;
-            float totalDist = startOffset + h.distance;
-            return totalDist < minTotalDist ? camOrigin + dir * minTotalDist : h.point;
+            nearest = Mathf.Min(nearest, h.distance);
         }
-        return camOrigin + dir * maxRange;
+        if (float.IsPositiveInfinity(nearest)) return camOrigin + dir * maxRange;
+        float totalDist = startOffset + nearest;
+        return camOrigin + dir * (clampClose ? Mathf.Max(minTotalDist, totalDist) : totalDist);
     }
 }

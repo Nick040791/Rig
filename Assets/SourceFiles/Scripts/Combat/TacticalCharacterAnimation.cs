@@ -10,6 +10,8 @@ using UnityEngine;
 [DefaultExecutionOrder(10)]
 public class TacticalCharacterAnimation : MonoBehaviour
 {
+    readonly PhysicsHitBuffer casts = new();
+
     public static readonly Quaternion HandMountFix = Quaternion.LookRotation(Vector3.up, Vector3.right);
     public static readonly Quaternion LeftHandFromCanonical = Quaternion.LookRotation(Vector3.left, Vector3.forward);
 
@@ -1174,9 +1176,9 @@ public class TacticalCharacterAnimation : MonoBehaviour
     /// Clamps a hand target so it cannot penetrate the cover wall.
     /// Raycasts from origin toward the wall; if the target lies beyond the first hit,
     /// pulls it back to just in front of the surface.
-    static Vector3 ClampHandToCoverWall(Vector3 target, Vector3 origin, Vector3 wallDir, float margin)
+    Vector3 ClampHandToCoverWall(Vector3 target, Vector3 origin, Vector3 wallDir, float margin)
     {
-        var hits = Physics.RaycastAll(origin, wallDir, 0.6f, ~0, QueryTriggerInteraction.Ignore);
+        var hits = casts.Ray(origin, wallDir, 0.6f, ~0);
         float nearest = float.MaxValue;
         foreach (var h in hits)
         {
@@ -1362,7 +1364,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         }
 
         Vector3 rayOrigin = new Vector3(targetPos.x, root.position.y + 0.65f, targetPos.z);
-        var hits = Physics.RaycastAll(rayOrigin, Vector3.down, 1.15f, ~0, QueryTriggerInteraction.Ignore);
+        var hits = casts.Ray(rayOrigin, Vector3.down, 1.15f, ~0);
         float bestDist = float.MaxValue;
         RaycastHit groundHit = default;
         bool found = false;

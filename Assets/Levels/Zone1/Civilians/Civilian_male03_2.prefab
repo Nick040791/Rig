@@ -115,6 +115,8 @@ MonoBehaviour:
   visualDamageThreshold: 25
   damageTintColor: {r: 1, g: 0.2, b: 0.2, a: 1}
   damageTintStrength: 0.4
+  tintOnDamage: 0
+  splatterBlood: 1
   match: {fileID: 0}
   spawnPos: {x: 0, y: 0, z: 0}
 --- !u!114 &92536839665206463
@@ -129,16 +131,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 47d60000dadbbe545bf4f51d035e16ad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CivilianAgent
-  animator: {fileID: 8586836209064752981}
+  animator: {fileID: 8883836835030076903}
   hitCapsule: {fileID: 1479491813251837752}
   walkSpeed: 1.4
   runSpeed: 4.2
   turnSpeed: 240
   pauseSeconds: {x: 2, y: 6}
   pauseChance: 0.25
+  loiter: 0
   panicRadius: 30
   panicSeconds: 7
-  corpseSeconds: 12
+  corpseSeconds: 14
+  animFullDistance: 38
+  renderDistance: 120
+  shadowDistance: 38
+  animLowRateHz: 12
   route: []
   routeIndex: 0
   routeDir: 1
@@ -155,13 +162,25 @@ PrefabInstance:
       value: male03_2
       objectReference: {fileID: 0}
     - target: {fileID: 1035688661848284075, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 839b27faa14906aa3b4f79e6bb25b794, type: 2}
+    - target: {fileID: 1035688661848284075, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
       propertyPath: m_MotionVectors
       value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1035688661848284075, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
+      propertyPath: m_Materials.Array.size
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1035688661848284075, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
       propertyPath: m_ReflectionProbeUsage
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 1035688661848284075, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: de668a5a59be0865a881683cb0c185d7, type: 2}
     - target: {fileID: 7846960608096263535, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.69
@@ -220,14 +239,14 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 5127665253469060, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 8586836209064752981}
+      addedObject: {fileID: 8883836835030076903}
   m_SourcePrefab: {fileID: 100100000, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
 --- !u!1 &1592540126082389489 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 5127665253469060, guid: 04dadcfb8f3a78347aff46020e1aae74, type: 3}
   m_PrefabInstance: {fileID: 1588611074541198965}
   m_PrefabAsset: {fileID: 0}
---- !u!95 &8586836209064752981
+--- !u!95 &8883836835030076903
 Animator:
   serializedVersion: 7
   m_ObjectHideFlags: 0
