@@ -342,6 +342,7 @@ public class PlayerCombat : MonoBehaviour
 
     void Awake()
     {
+        Melee.Load();
         // Safety cleanup: if an older prefab/scene attached a Light directly to Player root, remove it!
         var strayRootLight = GetComponent<Light>();
         if (strayRootLight != null) Destroy(strayRootLight);
@@ -728,6 +729,7 @@ public class PlayerCombat : MonoBehaviour
 
         if (!IsArmed)
         {
+            Melee.Advance();
             if (holstered && (firePressed || heavyStrike)) Melee.Begin(heavyStrike);
             return;
         }

@@ -196,6 +196,7 @@ public static class RigVerification
     /// Render `c` to a PNG. Camera motion blur is zeroed for the capture only so the stills are readable.
     static void Shot(string name, Camera c = null)
     {
+        if (Environment.GetEnvironmentVariable("RIG_VERIFY_NO_STILLS") == "1") return;
         if (c == null) c = cam;
         if (c == null) return;
         Directory.CreateDirectory(OutDir);
@@ -827,6 +828,9 @@ public static class RigVerification
             target.health = target.maxHealth = 1000f;
             return target;
         }
+        // Read specific strike frames even when a still takes longer to render than the wind-up.
+        float priorCaptureDelta = Time.captureDeltaTime;
+        Time.captureFramerate = 60;
         var near = Target(0f, 1.7f);
         var far = Target(3.6f, 3.6f);
         var hidden = Target(-3f, 2.1f);
@@ -838,20 +842,35 @@ public static class RigVerification
         yield return 0.1f;
         press(false, false, false, false, true);
         yield return 0.12f;
+        var pelvis = animator.GetBoneTransform(HumanBodyBones.Hips);
+        var wrist = animator.GetBoneTransform(HumanBodyBones.RightHand);
+        var leftWrist = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+        var rearHeel = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+        float loadZ = player.transform.InverseTransformPoint(pelvis.position).z;
+        float heelY = rearHeel.position.y;
         bool windup = near.health == 1000f && combat.Melee.Active;
         press(false, false, false, false, false);
         yield return 0.12f;
         ExternalShotAt("unarmed_punch", player.transform.position, new Vector3(2.3f, 1.23f, 1.1f), 1.1f, 50f);
+        float drive = player.transform.InverseTransformPoint(pelvis.position).z - loadZ;
+        float pivot = rearHeel.position.y - heelY;
+        Check("Cross drives the hips forward and pivots off the rear foot", drive > .08f && pivot > .02f,
+            "forward=" + F(drive) + " heel rise=" + F(pivot));
         float damage = 1000f - near.health;
         Check("Punch makes one contact after wind-up", windup && damage > 120f && damage <= 240f && far.health == 1000f,
             "damage=" + F(damage));
         yield return 0.32f;
         press(false, false, false, true, false);
         yield return 0.23f;
+        float overhead = Mathf.Min(wrist.position.y, leftWrist.position.y) - player.transform.position.y;
+        float highHip = pelvis.position.y;
         ExternalShotAt("slam_windup", player.transform.position, new Vector3(2.3f, 1.55f, 1.2f), 1.1f, 58f);
         press(false, false, false, false, false);
         yield return 0.19f;
         ExternalShotAt("slam_contact", player.transform.position, new Vector3(2.3f, 1.55f, 1.2f), 1.1f, 58f);
+        float low = Mathf.Max(wrist.position.y, leftWrist.position.y) - player.transform.position.y;
+        Check("Overhead slam drops hips and both wrists to contact", overhead > 1.75f && low < .32f && highHip - pelvis.position.y > .32f,
+            "hands=" + F(overhead) + " to " + F(low) + " hip drop=" + F(highHip - pelvis.position.y));
         float heavyHit = 1000f - near.health - damage;
         Check("Slam has radial falloff and hits each target once", heavyHit > damage && heavyHit <= 420f
             && far.health < 1000f && 1000f - far.health < heavyHit, "near=" + F(heavyHit) + " far=" + F(1000f - far.health));
@@ -875,13 +894,22 @@ public static class RigVerification
         yield return 0.12f;
         Check("LB starts a punch", combat.Melee.Active && !combat.Melee.Heavy, combat.HeldName);
         InputSystem.QueueStateEvent(pad, new GamepadState());
-        yield return 0.45f;
+        yield return 0.20f;
+        InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.LeftShoulder));
+        yield return 0.08f;
+        InputSystem.QueueStateEvent(pad, new GamepadState());
+        yield return 0.31f;
+        Check("Buffered second punch plays a left hook", combat.Melee.Active && !combat.Melee.Right && !combat.Melee.Heavy
+            && player.transform.InverseTransformPoint(leftWrist.position).z > .35f, "clip=" + combat.Melee.Clip?.name);
+        ExternalShotAt("unarmed_hook", player.transform.position, new Vector3(-2.3f, 1.23f, 1.1f), 1.1f, 50f);
+        yield return 0.4f;
         InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.West));
         yield return 0.12f;
         Check("West button starts a slam", combat.Melee.Active && combat.Melee.Heavy, combat.HeldName);
         InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.Select));
         yield return 0.2f;
         Check("Gamepad Select redraws", combat.IsArmed && combat.Ammo == savedAmmo, combat.HeldName);
+        Time.captureDeltaTime = priorCaptureDelta;
         InputSystem.RemoveDevice(pad);
         press(false, false, false, false, true);
         yield return 0.2f;
@@ -903,7 +931,6 @@ public static class RigVerification
         InputSystem.QueueStateEvent(kb, new KeyboardState(Key.Digit2));
         yield return 0.8f;
         var arm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
-        var wrist = animator.GetBoneTransform(HumanBodyBones.RightHand);
         float forward = Vector3.Dot(wrist.position - arm.position, player.transform.forward);
         Check("One-handed hip pose holds wrist out in front", combat.Current.oneHanded && forward > 0.32f, "reach=" + F(forward));
         ExternalShotAt("pistol_ready", player.transform.position, new Vector3(2f, 1.34f, 0.9f), 1.12f, 52f);

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55d5f2521c3a35a329d60c3ef4f255e4, type: 3}
+  m_Name: Unarmed
+  m_EditorClassIdentifier: Assembly-CSharp::RigStrikeSet
+  cross:
+    clip: {fileID: 7400000, guid: 7137d8f2987b9ed779e40be32538d6d8, type: 2}
+    impact: {fileID: 8300000, guid: 03f25ec4d6a3e7748a5cd5f28641f9a9, type: 3}
+    contactFrame: 12
+    radius: 4
+    power: 240
+  hook:
+    clip: {fileID: 7400000, guid: c3106ecfeadb1c7b9b7a9c398957a550, type: 2}
+    impact: {fileID: 8300000, guid: 4a6b3b6b6e9095a4fbd21d33eda7ff1d, type: 3}
+    contactFrame: 13
+    radius: 4
+    power: 240
+  slam:
+    clip: {fileID: 7400000, guid: 559129653bd4b2e109d9d4b2f81ba670, type: 2}
+    impact: {fileID: 8300000, guid: 633ef7ed447959c4b9b34971d144ab6f, type: 3}
+    contactFrame: 23
+    radius: 7
+    power: 420

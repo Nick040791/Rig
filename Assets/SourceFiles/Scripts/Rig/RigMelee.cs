@@ -4,36 +4,67 @@ using UnityEngine;
 // PlayerCombat owns the input and advances contact after the animated fists have moved.
 public sealed class RigMelee
 {
-    public const float Contact = 0.46f;
-    public bool Heavy { get; private set; }
-    public bool Right { get; private set; }
-    public float Phase => Mathf.Clamp01((Time.time - started) / (Heavy ? 0.82f : 0.46f));
-    public bool Active => Phase < 1f;
-    float started = -10f;
+    const float GuardDuration = .36f;
+    const float BlendIn = .08f;
+    RigStrikeSet moves;
+    RigStrikeSet.Strike current;
+    public bool Heavy => current != null && current == moves.slam;
+    public bool Right => current != null && current == moves.cross;
+    public AnimationClip Clip => current?.clip;
+    float Elapsed => Time.time - started;
+    public bool Active => current != null && (pending || Elapsed < Clip.length);
+    // Always present the exact impact frame once, even when a slow frame straddles it.
+    public float SampleTime => pending ? Mathf.Min(Elapsed, current.ContactTime) : Mathf.Min(Elapsed, Clip.length);
+    public float GuardWeight => current == null ? 0f : Mathf.SmoothStep(0, 1, (Time.time - entered) / BlendIn)
+        * (1 - Mathf.SmoothStep(0, 1, (Elapsed - Clip.length - GuardDuration) / .32f));
+    float started, entered;
     bool pending;
+    bool? followUp;
     readonly HashSet<Combatant> victims = new();
     readonly HashSet<IDestructible> parts = new();
     readonly HashSet<Rigidbody> bodies = new();
     readonly RaycastHit[] obstacles = new RaycastHit[24];
 
+    public void Load()
+    {
+        moves = Resources.Load<RigStrikeSet>("Fighting/Unarmed");
+        if (!moves) Debug.LogError("Missing strike set. Bake Nicholas strikes from Tools/Rig.");
+    }
+
     public void Begin(bool heavy)
     {
-        if (Active) return;
-        Right = !Right;
-        Heavy = heavy;
+        if (!moves) return;
+        if (Active)
+        {
+            // One buffered press in recovery. Every clip starts and ends in the same guard.
+            if (Elapsed >= current.ContactTime - .05f && Clip.length - Elapsed <= .36f) followUp = heavy;
+            return;
+        }
+        bool hook = Right && Elapsed < Clip.length + GuardDuration;
+        var next = heavy ? moves.slam : (hook ? moves.hook : moves.cross);
+        if (next?.clip == null) return;
+        entered = Time.time - BlendIn * GuardWeight;
+        current = next;
         started = Time.time;
         pending = true;
+        followUp = null;
+    }
+
+    public void Advance()
+    {
+        if (!Active && followUp.HasValue) Begin(followUp.Value);
     }
 
     public void Cancel()
     {
+        current = null;
+        followUp = null;
         pending = false;
-        started = -10f;
     }
 
     public void Resolve(PlayerCombat player, TacticalCharacterAnimation pose)
     {
-        if (!pending || Phase < Contact) return;
+        if (!pending || Elapsed < current.ContactTime) return;
         pending = false;
         var root = player.transform;
         var owner = player.GetComponent<Combatant>();
@@ -46,8 +77,8 @@ public sealed class RigMelee
             && !wall.transform.IsChildOf(root))
             fist = wall.point + wall.normal * 0.05f;
 
-        float radius = Heavy ? 7f : 4f;
-        float power = Heavy ? 420f : 240f;
+        float radius = current.radius;
+        float power = current.power;
         root.GetComponent<RigTraversalVfx>()?.StrikeWave(fist, Heavy);
         victims.Clear();
         parts.Clear();
@@ -86,6 +117,16 @@ public sealed class RigMelee
                 part.TakeDamage(damage, point, dir);
             if (body != null && !body.isKinematic && bodies.Add(body))
                 body.AddExplosionForce(power * 0.8f, fist, radius, 0.6f, ForceMode.Impulse);
+        }
+
+        bool groundedSlam = Heavy && player.TryGetComponent<PlayerMotor>(out var motor) && motor.Grounded;
+        if (groundedSlam && Physics.Raycast(fist + Vector3.up * .25f, Vector3.down, out var floor, 1.1f,
+            player.hitMask, QueryTriggerInteraction.Ignore) && !floor.transform.IsChildOf(root))
+            BallisticVfxPool.SpawnLandingImpact(floor.point, floor.normal, BallisticSurface.InferMaterial(floor.collider), 34f);
+        if (groundedSlam || victims.Count + parts.Count + bodies.Count > 0)
+        {
+            if (current.impact) player.GetComponent<AudioSource>().PlayOneShot(current.impact, .85f);
+            Camera.main?.GetComponent<OverShoulderCamera>()?.AddShake(Heavy ? .34f : .17f);
         }
     }
 }

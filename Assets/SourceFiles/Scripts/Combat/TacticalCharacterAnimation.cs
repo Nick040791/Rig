@@ -825,13 +825,12 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (!firstPerson && motor != null && motor.OwnedByRig) ApplyTraversalPose();
         else firingPose = chargePose = launchPose = dashPose = glidePose = vaultPose = landingCompression = sprintPose = 0f;
 
-        if (combat != null && !combat.IsArmed) ApplyUnarmedStrike(combat.Melee);
-
         // 2. Always sanitize any extreme clip shoulder rotations (even during reload/hit/bot idle!)
         SanitizeClavicles(1f);
 
         // 3. Grounded foot & ankle IK (keeps feet planted during crouch, lean hip-shift, cover & slopes)
         ApplyGroundedFootIK();
+        if (combat != null && !combat.IsArmed) ApplyUnarmedStrike(combat.Melee);
 
         // 4. Place camera on this exact frame
         if (motor != null)
@@ -1449,53 +1448,71 @@ public class TacticalCharacterAnimation : MonoBehaviour
             if (rightHand == null || leftHand == null) return transform.position + Vector3.up * 1.3f + transform.forward * 0.65f;
             Vector3 wrist = combat.Melee.Heavy ? (leftHand.position + rightHand.position) * 0.5f
                 : combat.Melee.Right ? rightHand.position : leftHand.position;
-            return wrist + transform.forward * 0.085f;
+            Vector3 axis = combat.Melee.Heavy ? Vector3.down : transform.forward;
+            return wrist + axis * 0.085f;
         }
     }
 
+    Transform[] strikeBones;
+    Transform[] clipBones;
+    GameObject clipRoot;
+    float plantedWeight;
+
     void ApplyUnarmedStrike(RigMelee strike)
     {
-        if (!strike.Active || rightUpper == null || leftUpper == null || leftHand == null || rightHand == null) return;
-        Transform root = motor != null ? motor.transform : transform;
-        float t = strike.Phase;
-        float wind = Mathf.SmoothStep(0f, 1f, t / 0.28f);
-        float extend = Mathf.SmoothStep(0f, 1f, (t - 0.28f) / (RigMelee.Contact - 0.28f));
-        float recover = Mathf.SmoothStep(0f, 1f, (t - 0.53f) / 0.47f);
-        float weight = Mathf.SmoothStep(0f, 1f, t / 0.2f) * (1f - recover);
-        float side = strike.Right ? 1f : -1f;
-        float twist = strike.Heavy ? 0f : side * (21f * wind - 53f * extend);
-        float pitch = strike.Heavy ? -18f * wind + 54f * extend : 9f * extend;
-        if (spine != null) spine.rotation = Quaternion.AngleAxis(twist * weight, Vector3.up)
-            * Quaternion.AngleAxis(pitch * weight, root.right) * spine.rotation;
-        if (strike.Heavy && hips != null) hips.position -= Vector3.up * (0.14f * extend * weight);
-
-        Vector3 center = (leftUpper.position + rightUpper.position) * 0.5f;
-        void Fist(bool right)
+        float weight = strike.GuardWeight;
+        if (weight <= 0f || hips == null || motor == null) return;
+        if (strikeBones == null)
         {
-            float sign = right ? 1f : -1f;
-            bool striking = strike.Heavy || right == strike.Right;
-            Vector3 guard = new Vector3(sign * 0.18f, 0.04f, 0.27f);
-            Vector3 chamber = strike.Heavy ? new Vector3(sign * 0.1f, 0.48f, 0.17f)
-                : new Vector3(sign * 0.28f, -0.11f, 0.17f);
-            Vector3 finish = strike.Heavy ? new Vector3(sign * 0.09f, -0.43f, 0.42f)
-                : new Vector3(sign * 0.045f, 0.015f, 0.74f);
-            Vector3 offset = striking ? Vector3.Lerp(Vector3.Lerp(guard, chamber, wind), finish, extend) : guard;
-            Vector3 target = center + root.rotation * offset;
-            Vector3 pole = root.rotation * new Vector3(sign * 0.65f, -1f, -0.35f);
-            Quaternion grip = root.rotation * Quaternion.Euler(strike.Heavy ? Mathf.Lerp(-65f, 38f, extend)
-                : (striking ? Mathf.Lerp(-45f, 0f, extend) : -48f), -sign * 9f, sign * 58f);
-            if (right)
-                SolveArmTwistSafe(rightUpper, rightLower, rightLowerTwist, rightHand, rightUpperDorsalLocal,
-                    rightLowerDorsalLocal, rightHandDorsalLocal, target, grip * Quaternion.Inverse(activeHandMountFix), pole, weight);
-            else
-                SolveArmTwistSafe(leftUpper, leftLower, leftLowerTwist, leftHand, leftUpperDorsalLocal,
-                    leftLowerDorsalLocal, leftHandDorsalLocal, target, grip * activeLeftHandFromCanonical, pole, weight);
-            var fingers = right ? rightFingers : leftFingers;
-            for (int i = 0; i < 5; i++)
-                PoseFinger(fingers, i, i == 0 ? 38f : 78f, i == 0 ? 30f : 89f, i == 0 ? 22f : 62f, 0f, weight);
+            strikeBones = new[] {
+                hips, leftUpperLeg, leftLowerLeg, leftFoot, leftToes, rightUpperLeg, rightLowerLeg, rightFoot, rightToes,
+                spine, chest, upperChest, neck, head, leftShoulder, leftUpper, leftLower, leftHand,
+                rightShoulder, rightUpper, rightLower, rightHand
+            };
+            // Sample generic transform curves outside the humanoid Animator.
+            // This hierarchy contains only the animated bones, no duplicate mesh.
+            clipRoot = new GameObject("Strike sampler");
+            clipRoot.transform.SetParent(motor.transform, false);
+            var samples = new Dictionary<Transform, Transform> { [anim.transform] = clipRoot.transform };
+            Transform Copy(Transform bone)
+            {
+                if (!bone) return null;
+                if (samples.TryGetValue(bone, out var cached)) return cached;
+                var node = new GameObject(bone.name).transform;
+                node.SetParent(Copy(bone.parent), false);
+                node.localPosition = bone.localPosition;
+                node.localRotation = bone.localRotation;
+                samples.Add(bone, node);
+                return node;
+            }
+            clipBones = System.Array.ConvertAll(strikeBones, Copy);
         }
-        Fist(false);
-        Fist(true);
+
+        // Preserve traversal underneath the clip. Strides and flight keep their
+        // lower body, while a planted attack takes the full pelvis and footwork.
+        float planted = motor.Grounded && !motor.IsCrouching && !motor.InCover && !(rigLoc != null && rigLoc.Charging)
+            ? 1f - Mathf.InverseLerp(.4f, 3f, motor.PlanarSpeed) : 0f;
+        plantedWeight = Mathf.MoveTowards(plantedWeight, planted, Time.deltaTime * 16f);
+        strike.Clip.SampleAnimation(clipRoot, strike.SampleTime);
+        hips.localPosition = Vector3.Lerp(hips.localPosition, clipBones[0].localPosition, weight * plantedWeight);
+        for (int i = 0; i < strikeBones.Length; ++i)
+        {
+            var bone = strikeBones[i];
+            if (!bone) continue;
+            var rotation = clipBones[i].localRotation;
+            // Keep the authored shoulder turn when the run cycle owns the pelvis.
+            if (bone == spine)
+                rotation = Quaternion.Inverse(hips.localRotation) * clipBones[0].localRotation * rotation;
+            const int lowerBodyBoneCount = 9; // pelvis, then thigh through toes on each side
+            float mask = i < lowerBodyBoneCount ? plantedWeight : 1f;
+            bone.localRotation = Quaternion.Slerp(bone.localRotation, rotation, weight * mask);
+        }
+
+        for (int i = 0; i < 5; i++)
+        {
+            PoseFinger(leftFingers, i, i == 0 ? 38f : 78f, i == 0 ? 30f : 89f, i == 0 ? 22f : 62f, 0f, weight);
+            PoseFinger(rightFingers, i, i == 0 ? 38f : 78f, i == 0 ? 30f : 89f, i == 0 ? 22f : 62f, 0f, weight);
+        }
     }
 
     void SolveWeaponAndArms(bool firstPerson, Camera cam)
