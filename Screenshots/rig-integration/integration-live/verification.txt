@@ -1,5 +1,5 @@
-Rig verification (Milestone 1 regression + Milestone 2 combat)  2026-12-18T18:53:15
-checks passed=282 failed=0  console errors=0 warnings=0
+Rig verification (Milestone 1 regression + Milestone 2 combat)  2026-12-19T12:57:59
+checks passed=293 failed=0  console errors=0 warnings=0
 
 Unity 6000.6.12f1  fixedDeltaTime=0.016667
 [PASS] 60 Hz fixed timestep: Time.fixedDeltaTime=0.016667
@@ -10,18 +10,18 @@ MaxSprintSpeed=18.50 m/s (41.38 mph)  jogSpeed=6.00  maxJumpHeight(x1)=28.00 m  
 
 == S0 reactive physical animation (surge, bank, brake, settle) ==
 [PASS] Sprint start pitches torso forward into acceleration: lean=(0.00, 3.88)
-Game view Screenshots/integration-live/reactive_cut_right.png state=Sprint frame=208
-[PASS] Body banks into right cut: lean=(15.55, -1.28) chestOffset=(0.143, 0.361, 0.120)
-Game view Screenshots/integration-live/reactive_brake.png state=Jog frame=218
+Game view Screenshots/full2/reactive_cut_right.png state=Sprint frame=209
+[PASS] Body banks into right cut: lean=(15.55, -1.28) chestOffset=(0.143, 0.361, 0.119)
+Game view Screenshots/full2/reactive_brake.png state=Jog frame=219
 [PASS] Hard stop shifts weight back on right brake: lean=(13.33, -6.79)
 [PASS] Weight transfer settles cleanly after right stop: lean=(0.00, 0.01)
-Game view Screenshots/integration-live/reactive_cut_left.png state=Sprint frame=356
+Game view Screenshots/full2/reactive_cut_left.png state=Sprint frame=357
 [PASS] Body banks into left cut: lean=(-15.54, -1.28) chestOffset=(-0.104, 0.374, 0.130)
 [PASS] Hard stop shifts weight back on left brake: lean=(-13.33, -6.79)
 [PASS] Weight transfer settles cleanly after left stop: lean=(0.00, 0.01)
 
 == S1 top speed + auto-vault ==
-Game view Screenshots/integration-live/vault_midair.png state=AutoVault frame=753
+Game view Screenshots/full2/vault_midair.png state=AutoVault frame=754
 states: Jog>Sprint Sprint>AutoVault AutoVault>Sprint Sprint>AutoVault AutoVault>Sprint Sprint>AutoVault AutoVault>Sprint
 top speed 18.50 m/s = 41.38 mph; speed after 1 s 18.50 m/s
 [PASS] Sprint top speed > 40 mph: 41.38 mph (18.50 m/s)
@@ -29,32 +29,32 @@ top speed 18.50 m/s = 41.38 mph; speed after 1 s 18.50 m/s
 [PASS] Vault 1 keeps speed: before 18.50 after 18.50 m/s
 [PASS] Vault 2 keeps speed: before 18.50 after 18.50 m/s
 [PASS] Vault 3 keeps speed: before 18.50 after 18.50 m/s
-[PASS] Reached course past vault row: z=105.02
+[PASS] Reached course past vault row: z=105.22
 
 == S2 charged jump ==
 [PASS] Higher manual release at 0.20 charge: charge=0.24 hip drop=0.03 m height=4.35 m
 [PASS] Higher manual release at 0.50 charge: charge=0.53 hip drop=0.18 m height=11.43 m
 [PASS] Higher manual release at 0.80 charge: charge=0.83 hip drop=0.35 m height=21.40 m
-diag[S2 before place x1.00] owner=Rig intent=False state=Fall grounded=True speed=0.00 pos=(100.00, 0.45, -30.00) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=35.09
-diag[S2 after place x1.00] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=35.89
+diag[S2 before place x1.00] owner=Rig intent=False state=Fall grounded=True speed=0.00 pos=(100.00, 0.75, -30.00) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=35.04
+diag[S2 after place x1.00] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=35.84
 [PASS] Jump wind-up progressively lowers hips: hip Y 0.89 > 0.72 > 0.52
-Game view Screenshots/integration-live/charge_windup.png state=ChargedJump frame=1534
+Game view Screenshots/full2/charge_windup.png state=ChargedJump frame=1537
 [PASS] Charge light follows the backpack: holster_back height above hips=0.55
-Game view Screenshots/integration-live/shockwave_super_jump_launch_followcam.png state=ChargedJump frame=1545
-Game view Screenshots/integration-live/super_jump_apex.png state=Fall frame=1613
+Game view Screenshots/full2/shockwave_super_jump_launch_followcam.png state=ChargedJump frame=1548
+Game view Screenshots/full2/super_jump_apex.png state=Fall frame=1616
 [PASS] Follow camera keeps full jump in frame: viewport Y 0.31 to 0.63
 [PASS] Free fall from jump apex takes under one second: 28.00 m in 0.78 s
-diag[S2 after landing x1.00] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=39.09
-Game view Screenshots/integration-live/heavy_landing_followcam.png state=Jog frame=1666
+diag[S2 after landing x1.00] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=39.04
+Game view Screenshots/full2/heavy_landing_followcam.png state=Jog frame=1669
 jump multiplier x1.00: charge time 1.12 s (max 1.10), launch charge 1.00, planned 28.00 m, measured peak 28.00 m = 8.00 stories, landing impact 70.53 m/s heavy=True
 [PASS] Charged jump auto-releases at max charge (button held): charge=1.00 after 1.12 s
 [PASS] Base max jump height sensible (8 stories): 28.00 m = 8.00 stories
 [PASS] Heavy landing detected: impact 70.53 m/s
-diag[S2 before place x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=39.69
-diag[S2 after place x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=40.49
+diag[S2 before place x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=39.64
+diag[S2 after place x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=40.44
 [PASS] Follow camera keeps full jump in frame: viewport Y 0.31 to 0.63
-[PASS] Free fall from jump apex takes under one second: 35.00 m in 0.90 s
-diag[S2 after landing x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=43.94
+[PASS] Free fall from jump apex takes under one second: 35.00 m in 0.88 s
+diag[S2 after landing x1.25] owner=Rig intent=False state=Jog grounded=True speed=0.00 pos=(100.00, 0.02, -15.60) alive=True cc.enabled=True rig.enabled=True timeScale=1 crouch=False cover=False aiming=False sinceShot=43.89
 jump multiplier x1.25: charge time 1.12 s (max 1.10), launch charge 1.00, planned 35.00 m, measured peak 35.00 m = 10.00 stories, landing impact 79.81 m/s heavy=True
 [PASS] Charged jump auto-releases at max charge (button held): charge=1.00 after 1.12 s
 [PASS] Max-upgrade (jump x1.25) reaches ~10 stories: 35.00 m = 10.00 stories
@@ -65,11 +65,11 @@ jump multiplier x1.25: charge time 1.12 s (max 1.10), launch charge 1.00, planne
 [PASS] Sprint -> ChargedJump keeps horizontal velocity: sprint 18.50 m/s, min during charge 12.23, at launch 12.07
 [PASS] Glide starts at apex with RT held: state=Glide
 glide sink -6.20 m/s (target -6.20)
-Game view Screenshots/integration-live/air_dash_launch.png state=AirDash frame=2306
+Game view Screenshots/full2/air_dash_launch.png state=AirDash frame=2309
 [PASS] Air dash enables translucent body trail: strength=0.75
 [PASS] Dash briefly blurs the body in the trail pass: strength=0.56
 [PASS] Air dash boosts motion blur: 0.52
-Game view Screenshots/integration-live/air_dash_followcam.png state=AirDash frame=2334
+Game view Screenshots/full2/air_dash_followcam.png state=AirDash frame=2337
 [PASS] Easy Zoom Blur shader compiles: Rig/Traversal Zoom
 [PASS] Dash emits translucent Mirza refraction: alpha=0.68
 [PASS] Body blur clears after air dash: Glide
@@ -99,32 +99,32 @@ jog speed before 6.00; at touch-down 18.50 / +50 ms 16.70 (MaxSprintSpeed 18.50)
 [PASS] Landing after snap dash = MaxSprintSpeed: 18.50 / 16.70 vs 18.50
 
 == S5 sprint into tower face: wall run ==
-Game view Screenshots/integration-live/wall_run.png state=WallRun frame=3458
-states: Jog>Sprint@55.88 Sprint>WallRun@58.30 WallRun>Fall@59.92 Fall>Glide@60.23
-wall-run entry speed 18.55 m/s, peak y 30.50 m, wall-run duration 1.62 s, final y 30.34
-[PASS] Sprint -> WallRun on the tower: Jog>Sprint@55.88 Sprint>WallRun@58.30 WallRun>Fall@59.92 Fall>Glide@60.23
+Game view Screenshots/full2/wall_run.png state=WallRun frame=3462
+states: Jog>Sprint@55.83 Sprint>WallRun@58.25 WallRun>Fall@59.87 Fall>Glide@60.18
+wall-run entry speed 18.55 m/s, peak y 30.50 m, wall-run duration 1.62 s, final y 30.35
+[PASS] Sprint -> WallRun on the tower: Jog>Sprint@55.83 Sprint>WallRun@58.25 WallRun>Fall@59.87 Fall>Glide@60.18
 [PASS] Wall run preserves sprint speed: 18.55 of 18.50 m/s
-[PASS] Wall run tops out onto the roof: maxY=30.50 final y=30.34
-Game view Screenshots/integration-live/side_wall_run.png state=WallRun frame=3729
+[PASS] Wall run tops out onto the roof: maxY=30.50 final y=30.35
+Game view Screenshots/full2/side_wall_run.png state=WallRun frame=3733
 [PASS] Horizontal wall run stays airborne along Course_SideWall: travel=12.38 m rise=0.01 m
 
 == S6 jog into tower face: wall climb ==
-Game view Screenshots/integration-live/wall_climb.png state=WallClimb frame=4040
+Game view Screenshots/full2/wall_climb.png state=WallClimb frame=4045
    climb exit: climb: mantle at y=28.65 y=28.65
 states: Jog>WallClimb WallClimb>Fall
-climb rate ~4.24 m/s (target 4.20), peak y 30.32
+climb rate ~4.25 m/s (target 4.20), peak y 30.32
 [PASS] Jog into tall wall -> WallClimb: Jog>WallClimb WallClimb>Fall
-[PASS] Wall climb is slower than wall run: 4.24 m/s
+[PASS] Wall climb is slower than wall run: 4.25 m/s
 [PASS] Wall climb mantles onto the roof: final y=30.32
 
 == S7 glide across the gap, then free-fall heavy landing ==
 [PASS] Sustained glide lights the backpack and leaves a translucent trail: light=0.58 trail=0.32
 [PASS] Glide sustains mild peripheral zoom: 0.02
-Game view Screenshots/integration-live/glide_over_gap.png state=Glide frame=4633
+Game view Screenshots/full2/glide_over_gap.png state=Glide frame=4637
 states: Jog>Sprint Sprint>Fall Fall>Glide Glide>Sprint
-glide began at z=173.10 y=29.25; landed at z=240.58 y=4.02 (deck z 235..275, top y 4)
-[PASS] Glide crosses the 65 m gap onto the landing deck: land z=240.58 y=4.02 glide distance 67.49 m
-Game view Screenshots/integration-live/heavy_landing_from_roof.png state=Jog frame=5027
+glide began at z=172.98 y=29.31; landed at z=240.49 y=4.02 (deck z 235..275, top y 4)
+[PASS] Glide crosses the 65 m gap onto the landing deck: land z=240.49 y=4.02 glide distance 67.50 m
+Game view Screenshots/full2/heavy_landing_from_roof.png state=Jog frame=5030
 free-fall landing impact 73.50 m/s heavy=True landing shockwaves +1
 [PASS] Hard landing also spawns a surface impact: impacts=1
 [PASS] 30 m fall is a heavy landing with shockwave: impact 73.50 m/s
@@ -169,24 +169,38 @@ f) tactical walk speed 2.35 m/s (PlayerMotor walkSpeed 2.35)
 [PASS] Jump leaves cover without launching: Tactical
 
 == S9 Jump, touchdown and damage effects ==
-Game view Screenshots/integration-live/tap_jump.png state=ChargedJump frame=6453
-Game view Screenshots/integration-live/light_landing.png state=Jog frame=6479
+Game view Screenshots/full2/tap_jump.png state=ChargedJump frame=6455
+Game view Screenshots/full2/light_landing.png state=Jog frame=6481
 [PASS] Tap jump fires one launch shockwave: launches=1
 [PASS] Light touchdown emits one impact without a heavy shockwave: impacts=1
-Game view Screenshots/integration-live/heavy_damage.png state=Jog frame=6519
+Game view Screenshots/full2/heavy_damage.png state=Jog frame=6521
 [PASS] Taking damage briefly reverses peripheral zoom: -0.04
 [PASS] Damage has no screen-wide impact frame: localized impact only
 [PASS] Heavy non-bullet damage emits one combatant impact: damage=30.00
 [PASS] Heavy bullet impact is not duplicated: damage=30.00
 [PASS] Damage zoom fades: 0.00
+[PASS] Player has increased durability (>= 400 max HP): maxHealth=500.00
+[PASS] Massive explosion sends the player flying without killing them: alive=True hp=1.00 grounded=False flew=7.18m y=2.64
+[PASS] Player survives landing after explosive launch: hp=1.00
+
+== S10 large object pickup, overhead carry and throw animation ==
+[PASS] Heavy object animation set baked and loadable: pickup=0.60s carry=1.00s throw=0.65s
+[PASS] TryGrab starts pickup phase and stows weapon: phase=PickingUp armed=False
+[PASS] Pickup animation drops into a deep squat at grab contact: standHipsY=0.81 squatHipsY=0.53
+Game view Screenshots/full2/heavy_carry_followcam.png state=Jog frame=6688
+[PASS] Pickup completes into overhead carry with hands raised above head: phase=Holding handsY=2.06 headY=1.65 carY=2.63
+[PASS] Running while carrying keeps both hands raised overhead: speed=10.40 handsY=2.07 headY=1.67
+[PASS] Toggle while holding starts throw windup before release: phase=Throwing mode=Held
+[PASS] Throw releases object at release frame with high velocity: mode=Thrown speed=37.97
+[PASS] Throw finishes cleanly back to Idle and restores weapon: phase=Idle armed=True
 [PASS] Rig fall absorption defaults on: setting=True
 [PASS] Fall damage ForceRig immunity=True: damage=0.00
-[PASS] Fall damage ForceTactical immunity=True: damage=32.73
-[PASS] Fall damage ForceRig immunity=False: damage=98.38
-Game view Screenshots/integration-live/mirza_reference.png state=Jog frame=6808
+[PASS] Fall damage ForceTactical immunity=True: damage=32.02
+[PASS] Fall damage ForceRig immunity=False: damage=95.52
+Game view Screenshots/full2/mirza_reference.png state=Jog frame=7084
 [PASS] Mirza game camera burst: secondary
-Game view Screenshots/integration-live/mirza_expanding.png state=Jog frame=6820
-Game view Screenshots/integration-live/mirza_peak.png state=Jog frame=6826
+Game view Screenshots/full2/mirza_expanding.png state=Jog frame=7096
+Game view Screenshots/full2/mirza_peak.png state=Jog frame=7102
 
 ================ MILESTONE 2 combat ================
 [PASS] Player carries RigCombat, shield and lock-on: hub=True
@@ -213,7 +227,7 @@ run: top 18.50 m/s, t90 0.72 s, mean accel 23.23 m/s^2
 jump apex 28.00 m (planned 28.00 m)
 [PASS] F10 unlocks every upgrade: mask=All
 [PASS] Live rig reads upgraded values: top 27.75 m/s, dashes 3, max jump 35.00 m
-Game view Screenshots/integration-live/m2_upgrades_all_on.png state=Jog frame=7456
+Game view Screenshots/full2/m2_upgrades_all_on.png state=Jog frame=7730
 run: top 27.75 m/s, t90 0.28 s, mean accel 88.15 m/s^2
 jump apex 35.00 m (planned 35.00 m)
 measured top speed 18.50 -> 27.75 m/s (1.50x, expected 1.50x); time to 90% of top speed 0.72 -> 0.28 s; mean acceleration to 90% 23.23 -> 88.15 m/s^2 (3.79x); full-charge apex 28.00 -> 35.00 m (1.25x, expected 1.25x)
@@ -237,7 +251,7 @@ state 0.36 s after each press: Glide,Glide,Glide,Glide
 == M2M WeaponModeState transitions ==
 [PASS] Mode starts as InfantryFirearm with the Firearm Override layer on: InfantryFirearm override=1.00
 [PASS] Firearm mode: aim enables LT / L2 lock-on: held=True target=LOCK DUMMY
-Game view Screenshots/integration-live/m2_hud_firearm_lock_on.png state=Jog frame=8832
+Game view Screenshots/full2/m2_hud_firearm_lock_on.png state=Jog frame=9104
 [PASS] X / Square (LMB) is Fire in firearm mode: shots +3
 [PASS] B drops to DualRigMelee, override layer off: DualRigMelee override=0.00
 [PASS] Melee mode: lock-on disabled: held=False
@@ -255,7 +269,7 @@ Game view Screenshots/integration-live/m2_hud_firearm_lock_on.png state=Jog fram
 [PASS] Weapon drops to DualRigMelee when ammunition reaches zero: DualRigMelee reason=ammo depleted
 [PASS] Test arena has the AR_X pickup prop: (93.50, 0.00, -16.00)
 [PASS] Prompt targets the pickup: AR_X
-Game view Screenshots/integration-live/m2_pickup_prompt.png state=Jog frame=9647
+Game view Screenshots/full2/m2_pickup_prompt.png state=Jog frame=9919
 [PASS] B picks the weapon up into InfantryFirearm: AR_X mode InfantryFirearm pickups 1
 [PASS] Mouse wheel still switches weapons after a B pickup: AR_X -> ShotGun_P -> AR_X
 [PASS] Test arena has the M32 grenade launcher pickup prop: (93.50, 0.00, -20.80)
@@ -269,10 +283,10 @@ mode log: InfantryFirearm>DualRigMelee (B / Circle) | DualRigMelee>InfantryFirea
 
 == M2S dual-slot melee ==
 [PASS] Slots default to Kinetic Blades (X) and Pneumatic Hammer (Y): Kinetic Blades / Pneumatic Hammer
-Game view Screenshots/integration-live/m2_hud_melee_mode.png state=Jog frame=10249
+Game view Screenshots/full2/m2_hud_melee_mode.png state=Jog frame=10521
 [PASS] Slot X tap = light attack: heavy=False module=Kinetic Blades
 [PASS] Light strike lands at base power: power 240.00 damage 215.54
-Game view Screenshots/integration-live/m2_slot_charge.png state=Jog frame=10392
+Game view Screenshots/full2/m2_slot_charge.png state=Jog frame=10664
 [PASS] Slot X hold = charged heavy (charge rises while held): charge at 0.55 s 0.44, released at 0.69 heavy=True
 [PASS] Heavy strike power follows module x charge: power 531.00 (expected 531.00), damage 473.72 vs light 215.54
 [PASS] Slot Y tap = light hammer slam: module=Pneumatic Hammer slam clip=True
@@ -280,7 +294,7 @@ Game view Screenshots/integration-live/m2_slot_charge.png state=Jog frame=10392
 [PASS] Charged slam outhits the light slam: power 420.00 -> 704.81, damage 362.43 -> 652.94
 [PASS] CombatForce +10% on melee damage and reach: power 264.00 (base 240), radius 4.40 (base 4.00)
 [PASS] Tab opens the Power Wheel: open=True
-Game view Screenshots/integration-live/m2_power_wheel.png state=Jog frame=10898
+Game view Screenshots/full2/m2_power_wheel.png state=Jog frame=11170
 [PASS] Wheel assigns the hovered module to X (and swaps Y): Pneumatic Hammer / Kinetic Blades
 [PASS] Wheel assigns the stub tether module to Y: Pneumatic Hammer / Grapple Tether (stub)
 [PASS] Wheel clicks do not attack: melee +0
@@ -291,14 +305,14 @@ Game view Screenshots/integration-live/m2_power_wheel.png state=Jog frame=10898
 == M2H Kinetic Shield ==
 [PASS] Control: an unshielded frontal hit does damage: lost 25.00
 [PASS] Shield locks movement in place (stick + sprint held): was 11.60 m/s, moved 0.00 m over 1 s, speed 0.00, melee blocked=True
-Game view Screenshots/integration-live/m2_shield_raised.png state=Jog frame=11276
-[PASS] Releasing the shield restores movement: moved 2.81 m in 0.5 s
-[PASS] Control: an unshielded rocket hurts: lost 407.00, detonated at (100.00, 1.17, -27.80)
-Game view Screenshots/integration-live/m2_shield_deflect.png state=Jog frame=11525
+Game view Screenshots/full2/m2_shield_raised.png state=Jog frame=11548
+[PASS] Releasing the shield restores movement: moved 2.74 m in 0.5 s
+[PASS] Control: an unshielded rocket hurts: lost 120.00, detonated at (100.00, 1.17, -27.80)
+Game view Screenshots/full2/m2_shield_deflect.png state=Jog frame=11797
 [PASS] Shield deflects the rocket back at its shooter: deflected=True owner=player True heading dot 1.00, player lost 0.00, shooter lost 395.42
 [PASS] Shield base: hit at 0.12 s is parried, counter damage 40.00: window 0.30 s, counter dealt 40.00, player lost 0.00
 [PASS] Shield base: hit at 0.38 s is only a block (window 0.30 s): parry=False counter 0.00 player lost 0.00
-Game view Screenshots/integration-live/m2_shield_parry.png state=Jog frame=11713
+Game view Screenshots/full2/m2_shield_parry.png state=Jog frame=11985
 [PASS] Shield + Shields Up: hit at 0.10 s is parried, counter damage 50.00: window 0.45 s, counter dealt 50.00, player lost 0.00
 [PASS] Shield + Shields Up: hit at 0.38 s is still a parry (+50% window): parry=True counter 50.00 player lost 0.00
 [PASS] Shield does not cover the back: lost 25.00
@@ -307,15 +321,15 @@ Game view Screenshots/integration-live/m2_shield_parry.png state=Jog frame=11713
 [PASS] rocket: locked on and tracking target velocity (lead off): estimated (6.00, 0.00, 0.00) vs actual (6.00, 0.00, 0.00)
 rocket lead=False: fired=True planned flight 1.33 s, planned intercept (85.60, 1.40, 14.00), closest approach 7.16 m, detonation error -1.00 m, target damage 0.00
 [PASS] rocket: locked on and tracking target velocity (lead on): estimated (6.00, 0.00, 0.00) vs actual (6.00, 0.00, 0.00)
-Game view Screenshots/integration-live/m2_lock_on_lead.png state=Jog frame=12242
+Game view Screenshots/full2/m2_lock_on_lead.png state=Jog frame=12514
 rocket lead=True: fired=True planned flight 1.27 s, planned intercept (93.24, 1.40, 14.00), closest approach 0.80 m, detonation error 0.31 m, target damage 395.24
 [PASS] rocket: automatic lead lands within 1.5 m of a moving target: closest approach with lead 0.80 m, detonation error 0.31 m
 [PASS] rocket: without lead the same shot misses: closest approach without lead 7.16 m (target moved ~7.64 m during flight)
 lead error summary [rocket]: aimed at current position -> miss 7.16 m; with automatic lead -> miss 0.80 m
 [PASS] grenade: locked on and tracking target velocity (lead off): estimated (3.00, 0.00, 0.00) vs actual (3.00, 0.00, 0.00)
-grenade lead=False: fired=True planned flight 1.28 s, planned intercept (92.75, 1.40, -16.50), closest approach 3.12 m, detonation error 13.61 m, target damage 0.00
+grenade lead=False: fired=True planned flight 1.29 s, planned intercept (92.75, 1.40, -16.50), closest approach 3.12 m, detonation error 13.61 m, target damage 0.00
 [PASS] grenade: locked on and tracking target velocity (lead on): estimated (3.00, 0.00, 0.00) vs actual (3.00, 0.00, 0.00)
-Game view Screenshots/integration-live/m2_lock_on_lead.png state=Jog frame=12794
+Game view Screenshots/full2/m2_lock_on_lead.png state=Jog frame=13066
 grenade lead=True: fired=True planned flight 1.13 s, planned intercept (96.16, 1.40, -16.50), closest approach 0.35 m, detonation error 104.62 m, target damage 0.00
 [PASS] grenade: automatic lead lands within 1.5 m of a moving target: closest approach with lead 0.35 m (grenades bounce and fuse, so only the closest approach is meaningful)
 [PASS] grenade: without lead the same shot misses: closest approach without lead 3.12 m (target moved ~3.40 m during flight)
@@ -323,7 +337,7 @@ lead error summary [grenade]: aimed at current position -> miss 3.12 m; with aut
 [PASS] grenade launcher: locked on and tracking target velocity (lead off): estimated (6.00, 0.00, 0.00) vs actual (6.00, 0.00, 0.00)
 grenade launcher lead=False: fired=True planned flight 0.59 s, planned intercept (85.60, 1.40, 14.00), closest approach 3.42 m, detonation error 267.01 m, target damage 0.00
 [PASS] grenade launcher: locked on and tracking target velocity (lead on): estimated (6.00, 0.00, 0.00) vs actual (6.00, 0.00, 0.00)
-Game view Screenshots/integration-live/m2_lock_on_lead.png state=Jog frame=13512
+Game view Screenshots/full2/m2_lock_on_lead.png state=Jog frame=13784
 grenade launcher lead=True: fired=True planned flight 0.58 s, planned intercept (89.07, 1.40, 14.00), closest approach 0.92 m, detonation error 0.32 m, target damage 190.75
 [PASS] grenade launcher: automatic lead lands within 1.5 m of a moving target: closest approach with lead 0.92 m (grenades bounce and fuse, so only the closest approach is meaningful)
 [PASS] grenade launcher: without lead the same shot misses: closest approach without lead 3.42 m (target moved ~3.47 m during flight)
@@ -332,17 +346,17 @@ lead error summary [grenade launcher]: aimed at current position -> miss 3.42 m;
 == M2T turret / vehicle strip ==
 [PASS] Test arena has the four vehicle weapon props: 7 interactables
 [PASS] Prompt targets APC TOW: APC TOW
-Game view Screenshots/integration-live/m2_strip_progress_base.png state=Jog frame=13766
+Game view Screenshots/full2/m2_strip_progress_base.png state=Jog frame=14038
 [PASS] Strip APC TOW at base speed takes 3.00 s: planned 3.00 s, measured 3.02 s, moved 0.00 m while stripping
 [PASS] Stripped weapon becomes the HeavyTurret weapon: APC TOW ammo 1 + 3
-Game view Screenshots/integration-live/m2_heavy_turret_apc_tow.png state=Jog frame=13949
+Game view Screenshots/full2/m2_heavy_turret_apc_tow.png state=Fall frame=14221
 [PASS] APC TOW fires on X / Square: shots +1, projectiles +1
 [PASS] B drops the stripped weapon back to DualRigMelee: DualRigMelee reason=B / Circle
 [PASS] Prompt targets Tank Gatling: Tank Gatling
-Game view Screenshots/integration-live/m2_strip_progress_upgraded.png state=Jog frame=14130
+Game view Screenshots/full2/m2_strip_progress_upgraded.png state=Jog frame=14402
 [PASS] Strip Tank Gatling with Submission Specialist takes 1.71 s: planned 1.71 s, measured 1.72 s, moved 0.00 m while stripping
 [PASS] Stripped weapon becomes the HeavyTurret weapon: Tank Gatling ammo 200 + 0
-Game view Screenshots/integration-live/m2_heavy_turret_tank_gatling.png state=Jog frame=14236
+Game view Screenshots/full2/m2_heavy_turret_tank_gatling.png state=Jog frame=14508
 [PASS] Tank Gatling fires on X / Square: shots +17, projectiles +0
 Tank Gatling rate: 1854.55 RPM measured over 0.55 s (spec value 1818.18)
 [PASS] HeavyTurret reverts to DualRigMelee at 0 ammo: DualRigMelee reason=ammo depleted
@@ -354,11 +368,11 @@ strip timing: base 3.02 s, Submission Specialist 1.72 s (ratio 1.76x, expected 1
 == M2R recoil backflip ==
 [PASS] Animator has the RecoilFlip / RecoilBackflip parameters: controller parameters
 [PASS] Control: without firing the jump keeps its forward momentum: planar 12.07 -> 12.07 m/s
-Game view Screenshots/integration-live/m2_recoil_backflip.png state=RecoilFlip frame=15337
+Game view Screenshots/full2/m2_recoil_backflip.png state=RecoilFlip frame=15609
 [PASS] Heavy launcher fired airborne triggers the recoil backflip: flips +1, states RecoilFlip
 [PASS] Recoil cancels forward momentum: planar 12.07 -> 3.20 m/s, along heading -3.20 m/s
-[PASS] Recoil forces a landing (no dash or glide): landed after 0.54 s from 11.37 m, states RecoilFlip
-[PASS] Fallback pose flips the body backwards: max hip rotation 360.00 deg, flip duration 0.50 s
+[PASS] Recoil forces a landing (no dash or glide): landed after 0.52 s from 11.11 m, states RecoilFlip
+[PASS] Fallback pose flips the body backwards: max hip rotation 360.00 deg, flip duration 0.49 s
 recoil backflip: planar speed 0.12 s after the shot 3.20 m/s (control without firing 12.07 m/s)
 [PASS] Grounded launcher fire does not flip: flips +0
 [PASS] Airborne rifle fire does not flip: flips +0
@@ -368,22 +382,22 @@ recoil backflip: planar speed 0.12 s after the shot 3.20 m/s (control without fi
 [PASS] Dodge window is 0.25 s base and 25% wider with Predictive Threat LiDAR: base 0.25 s, upgraded 0.31 s
 [PASS] A hit 0.28 s away is outside the base window and inside the widened one: base False, upgraded True
 [PASS] A retracted telegraph is no longer dodgeable: before True, after False
-Game view Screenshots/integration-live/m2_dodge_roll.png state=Dodge frame=16100
+Game view Screenshots/full2/m2_dodge_roll.png state=Dodge frame=16370
 [PASS] Press inside the window starts a dodge and not a jump: state at press+0.1s Jog, dodges +1, states Dodge,Jog
 [PASS] Dodge grants invulnerability through the impact: invulnerable at press True, at the impact True, hit absorbed +1, health lost 0.00
 [PASS] Timed dodge ends behind the attacker, facing its back: behind by 1.60 m at (100.00, 0.00, -18.40), facing the attacker (dot 0.99) at the end of the dodge
 [PASS] The shot aimed at the original spot misses: hitCombatant=False, health lost 0.00
 [PASS] Counter opening is marked on the attacker: ready=True
 [PASS] Dodge fallback pose rolls the body: max roll 360.00 deg
-Game view Screenshots/integration-live/m2_dodge_counter.png state=Jog frame=16142
+Game view Screenshots/full2/m2_dodge_counter.png state=Jog frame=16412
 [PASS] Late dodge: invulnerability absorbs the hit: dodges +1, hits avoided +1, health lost 0.00
 [PASS] Press well before the window is an ordinary jump: state Fall, dodges +0
 [PASS] Press after the impact is not a dodge and the hit lands: dodges +0, health lost 80.00
 [PASS] Dodge keeps horizontal momentum: sprint 18.50 m/s, min during dodge 18.50, after 18.50 (41.38 mph)
 [PASS] Dodge works in mid-air and the Rig still lands: dodges +1, landed True state Fall
-[PASS] Bot telegraphs its shot on a Rig player and the shot lands after the telegraph: telegraph -> hit 0.43 s, health lost 99.00 (telegraphTime 0.42)
+[PASS] Bot telegraphs its shot on a Rig player and the shot lands after the telegraph: telegraph -> hit 0.43 s, health lost 105.00 (telegraphTime 0.42)
 [PASS] A timed dodge beats the bot's telegraphed shot: dodges +1, health lost 0.00, player 1.60 m from the bot
-Game view Screenshots/integration-live/m2_dodge_vs_bot.png state=Jog frame=17025
+Game view Screenshots/full2/m2_dodge_vs_bot.png state=Jog frame=17295
 [PASS] A bot disabled mid-telegraph retracts it and fires no stale shot on return: threat live True, retracted on disable True, health lost 0.00, new announcements 0
 
 == M3 Animator layers: Base Locomotion / Dual-Slot Rig Melee / Firearm Override ==
@@ -397,10 +411,10 @@ controller layers: 0:Base Locomotion | 1:Firearm Override | 2:Hit Reactions
 [PASS] Runtime layer lookup resolves the three layers by name: base=0 firearm=1 hit=2 of 3
 [PASS] DualRigMelee: Firearm Override weight is 0: mode DualRigMelee weight 0.00
 [PASS] InfantryFirearm: Firearm Override weight is 1.0: mode InfantryFirearm weight 1.00 parameter 1.00
-Game view Screenshots/integration-live/m3_firearm_override_on.png state=Jog frame=17296
+Game view Screenshots/full2/m3_firearm_override_on.png state=Jog frame=17567
 [PASS] HeavyTurret: Firearm Override weight is 1.0: mode HeavyTurret weight 1.00
 [PASS] Back to DualRigMelee: weight returns to 0: mode DualRigMelee weight 0.00
-Game view Screenshots/integration-live/m3_firearm_override_off.png state=Jog frame=17392
+Game view Screenshots/full2/m3_firearm_override_off.png state=Jog frame=17663
 [PASS] The layer weight ramps (no single-frame pop): 30 ms after the draw the weight is 0.27
 [PASS] Humanoid avatar is valid: ExoOperator_ProductionAvatar human=True
 [PASS] Root motion is off (clips are root-motion optional, the controller owns the position): applyRootMotion=False
@@ -428,17 +442,17 @@ graphics device: OpenGLCore / AMD Ryzen 7 7700X 8-Core Processor (radeonsi, raph
 [PASS] [audit] Textures use runtime compression: ok
 [PASS] [audit] Shader Variant Loading Settings are explicit (chunk size and chunk count set): size 16 MB, count 8 (Tools/Rig/Apply Render Budget Settings sets 16 MB / 8)
 GPU Resident Drawer active at runtime: False (OpenGL Core: the drawer needs Vulkan or D3D, so it is silently off)
-render stats at idle (OpenGLCore, GPU Resident Drawer off): drawCalls 441, setPassCalls 76, triangles 394104, vertices 447730
-Game view Screenshots/integration-live/m4_explosion_stress_peak.png state=Jog frame=17527
+render stats at idle (OpenGLCore, GPU Resident Drawer off): drawCalls 432, setPassCalls 75, triangles 393524, vertices 447074
+Game view Screenshots/full2/m4_explosion_stress_peak.png state=Jog frame=17797
 stress: 72 fuel-drum blasts, HQ explosions spawned 72 (recycled 72, pool slots 6), shockwaves spawned 216 (recycled 216, pool slots 24)
-peak live particles 3368 over 76 systems, peak debris 96, frame ms avg 31.32 worst 117.58 (Editor, OpenGLCore; informational)
-VFX texture memory 12.69 MB; GameObjects 1625 -> 1633; managed heap delta -0.45 MB
+peak live particles 3360 over 76 systems, peak debris 96, frame ms avg 27.60 worst 96.31 (Editor, OpenGLCore; informational)
+VFX texture memory 12.69 MB; GameObjects 1626 -> 1634; managed heap delta 1.75 MB
 [PASS] HQ Explosions and shockwaves ran from fixed ring pools (slots never grew): HQ slots 6 (cap 6), shockwave slots 24 (cap 24)
 [PASS] More blasts than slots were absorbed by recycling the oldest slot: HQ 72 spawns / 72 recycles, shockwave 216 / 216
-[PASS] Live particles stayed under the budget at the burst peak: 3368 <= 6000
+[PASS] Live particles stayed under the budget at the burst peak: 3360 <= 6000
 [PASS] Debris stayed under its cap: 96 <= 96
 [PASS] VFX texture memory is under budget: 12.69 MB <= 48 MB
-[PASS] No VFX objects leaked (scene object count settled near its start): 1625 -> 1633
-VFX telemetry: launchShockwaves=21 landingShockwaves=15 dashShockwaves=9 skippedMissingPrefab=0 totalAssetStoreShockwavesSpawned=393
-[PASS] Expected shockwave hooks fired through TestArenaVfxLibrary: launch=21 land=15 dash=9 missing=0
+[PASS] No VFX objects leaked (scene object count settled near its start): 1626 -> 1634
+VFX telemetry: launchShockwaves=21 landingShockwaves=17 dashShockwaves=9 skippedMissingPrefab=0 totalAssetStoreShockwavesSpawned=401
+[PASS] Expected shockwave hooks fired through TestArenaVfxLibrary: launch=21 land=17 dash=9 missing=0
 [PASS] No console errors during play: 0 errors/exceptions

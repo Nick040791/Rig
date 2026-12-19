@@ -1,6 +1,6 @@
 # Rig spec status (`rig-unity6-blender-spec.md`)
 
-Branch `rig/milestones-integration` (Milestones 1 and 2, `zone1-base-map`, and the work below). Unity 6000.6.12f1, URP 17.6.
+Branch `rig/milestones-integration` (Milestones 1 and 2, `zone1-base-map` including its traffic, military, soldiers, helicopters and heavy-lift work, and the work below). Unity 6000.6.12f1, URP 17.6.
 This file maps every row of the spec to what exists, the evidence for it, and where the implementation deviates from the spec.
 Nothing here is claimed without a check that was run; the "Not done" section lists what was skipped.
 
@@ -8,11 +8,11 @@ Nothing here is claimed without a check that was run; the "Not done" section lis
 
 | Run | Command / entry | Result |
 |---|---|---|
-| Full live regression (S0-S9 traversal, M2 combat, M2D dodge, M3 animator, M4 render), final committed tree | `RIG_VERIFY_GAME_VIEW=1 Unity -projectPath <copy> -force-glcore -executeMethod RigVerification.RunBatch` | **282 passed, 0 failed, 0 console errors.** `Screenshots/rig-integration/integration-live/verification.txt`. (The first full run had 279 / 1: the M4 shader audit flagged the Low Poly pack's Standard-shader `Gun_MAT`, which no prefab renders; the audit now follows prefab renderer materials instead of FBX remap dependencies.) |
-| M2D dodge + M2R recoil + M4 render on Vulkan (GPU Resident Drawer is silently off under OpenGL Core) | `RIG_VERIFY_ONLY=M2D,M2R,M4 ... -force-vulkan` | **57 passed, 0 failed**, GPU Resident Drawer active, SRP Batcher audit passed over 21 scenes (TestArena, WorldData, MapData, 18 Zone 1 cells). `Screenshots/rig-integration/vulkan-m2d-m2r-m4/`, `Screenshots/rig-m4/render_audit.txt` |
-| Zone 1 asset audit (`AgentScripts/VerifyZone1.cs` `AuditAssets`) | batch | **22 / 22** |
-| Zone 1 play checks (`RunAll`) on the merged tree, Vulkan | `VerifyZone1.RunAll` | **42 passed, 0 failed** (streaming, civilians, destruction, draw calls). `Screenshots/rig-integration/zone1/` |
-| Render audit, edit mode | `Unity -batchmode -nographics -executeMethod RigRenderAudit.RunBatch` | 15 passed, 0 failed, **2 skipped**: the two SRP Batcher gates need a graphics device, are reported as `[SKIP]` (never as a pass), and run in the live scenario above |
+| Full live regression (S0-S10 traversal incl. heavy-object lift, M2 combat, M2D dodge, M3 animator, M4 render), **merged tree** (milestones + `zone1-base-map` e3a897b) | `RIG_VERIFY_GAME_VIEW=1 Unity -projectPath <copy> -force-glcore -executeMethod RigVerification.RunBatch` | **293 passed, 0 failed, 0 console errors, 0 warnings.** `Screenshots/rig-integration/integration-live/verification.txt`. (The pre-merge tree passed 282 / 0; the extra 11 checks are the Zone 1 heavy-object scenario S10. A first run of the merged tree showed 7 failures and 60 `clipRoot` exceptions; its log shows a script recompile and domain reload forced in the middle of play, which is consistent with runtime-created state (the sampler object, the HUD texture) being lost. A clean re-run after a fresh compile did not reproduce it, and S0-S8 / S8 / S9+S10 all passed in isolation as well.) |
+| M2D dodge + M2R recoil + M4 render on Vulkan (GPU Resident Drawer is silently off under OpenGL Core) | `RIG_VERIFY_ONLY=M2D,M2R,M4 ... -force-vulkan` | **57 passed, 0 failed** (re-run on the merged tree), GPU Resident Drawer active, SRP Batcher audit passed over 21 scenes (TestArena, WorldData, MapData, 18 Zone 1 cells). `Screenshots/rig-integration/vulkan-m2d-m2r-m4/`, `Screenshots/rig-m4/render_audit.txt` |
+| Zone 1 asset audit (`AgentScripts/VerifyZone1.cs` `AuditAssets`), merged tree | batch | **22 / 22**. `Screenshots/rig-integration/zone1-merged/audit.txt` |
+| Zone 1 play checks (`RunAll`) on the merged tree, Vulkan | `VerifyZone1.RunAll` | **42 passed, 0 failed** (streaming, civilians, destruction, draw calls; glide altitude 3,647 draw calls with the drawer off, 732 on). `Screenshots/rig-integration/zone1-merged/play.txt` |
+| Render audit, edit mode | `Unity -batchmode -nographics -executeMethod RigRenderAudit.RunBatch` | 15 passed, 0 failed, **2 skipped** (merged tree): the two SRP Batcher gates need a graphics device, are reported as `[SKIP]` (never as a pass), and run in the live scenario above |
 | Blender armature audit | `blender -b --factory-startup --python ArtSource/Blender/audit_rig_armature.py -- <out> --fbx Assets/Characters/NicholasTactical/Nicholas_Tactical_Production.fbx` | 13 pass, 0 fail, 1 warn (`Screenshots/rig-m3/blender_armature_audit.txt`) |
 
 The harness needs a real display (`DISPLAY=:0`, no `-batchmode`). The project has `runInBackground: 0`, which throttles an unfocused
@@ -108,7 +108,7 @@ ports (`TestArena/URP PSX Lit`, `TestArena/URP HQ Explosion Flipbook`) are, and 
 | Row | Result |
 |---|---|
 | 1. 60 Hz lock | pass |
-| 2. Locomotion state machine | pass (S0-S9 plus handover, impacts and fall damage: 114 checks before the combat section) |
+| 2. Locomotion state machine | pass (S0-S10 plus handover, impacts, heavy-object lift and fall damage, all in the 293-check regression) |
 | 3. MSPRigUpgradeProfile | pass, every spec multiplier measured live |
 | 4. Dual-mode weapon override | pass: `WeaponModeState`, X/Y slots, `B` override, lock-on lead, airborne recoil backflip |
 | 5. 3-layer Animator + Blender rig | **partial**: Base Locomotion and Firearm Override are real layers with the upper-body mask; Dual-Slot Rig Melee is code-driven; no authored Blender traversal clips (see Section 3) |
@@ -127,4 +127,5 @@ ports (`TestArena/URP PSX Lit`, `TestArena/URP HQ Explosion Flipbook`) are, and 
   melee telegraph, and area damage cannot be dodged (it is only absorbed by i-frames if it lands mid-dodge).
 - A counter opening (`CounterReady`) is exposed but no combat code consumes it for bonus damage yet.
 - Frame times in the M4 scenario are informational (Editor, not a build); only particle, pool, texture-memory and object-count budgets gate.
-- The `zone1-base-map` worktree carries uncommitted vehicle, helicopter, heavy-lift and asset-pack work; that is not part of this branch.
+- `zone1-base-map` is merged up to e3a897b. Conflicts in `Combatant`, `PlayerCombat`, `TacticalCharacterAnimation` and `RigVerification` were resolved keeping both sides (shield / invulnerability and Zone 1 explosion damage, holster toggle and `SetExternalHolster`, unarmed strike and heavy-object animation).
+- The GPU Resident Drawer only runs on Vulkan or D3D; the GL Core regression cannot exercise it, which is why the Vulkan rows exist.

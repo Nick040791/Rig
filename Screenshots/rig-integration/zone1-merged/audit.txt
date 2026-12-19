@@ -1,0 +1,23 @@
+[PASS] FBX Read/Write disabled: isReadable=False
+[PASS] FBX no generated colliders: addCollider=False
+[PASS] Kit meshes not readable: meshes=26
+[PASS] SRP Batcher on: 
+[PASS] GPU Resident Drawer = Instanced Drawing: mode=1
+[PASS] GPU Occlusion in cameras: 
+[PASS] BatchRendererGroup variants = KeepAll: KeepAll
+[PASS] Forward+ renderer: 
+[PASS] Static batching off (Standalone): 
+[PASS] Addressables group Zone1_BaseMap: 84 entries
+[PASS] Group compression Uncompressed: Uncompressed
+[PASS] Group local build/load paths: Local.BuildPath / Local.LoadPath
+[PASS] Entries: MapData + 18 cells + materials + kit FBX + civilian prefabs: entries=84 materials=22
+[PASS] Only WorldData (+TestArena) in Build Settings: Assets/Scenes/TestArena.unity, Assets/Levels/Zone1/Scenes/WorldData.unity
+[PASS] No BatchingStatic on Zone 1 prefabs: count=0
+[PASS] Buildings are solid (no breakable parts): buildings=12 breakable=0
+[PASS] Window row prefabs (glass only): rows=4
+[PASS] Legacy chunk-ring prefabs removed: 
+[PASS] Facade/ground materials carry Diffuse+Normal+MetSmoothAO: textured=13 missing=0
+[PASS] Upper mesh has 2 submeshes (facade + roof/trim) and 2 materials: 
+[PASS] Texture import: normal map, mipmaps, Read/Write off: 
+[PASS] Roof colliders match visible roof height: mismatched=0
+== 22 passed, 0 failed ==
