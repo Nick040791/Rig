@@ -162,7 +162,10 @@ public class BotBrain : MonoBehaviour
 
     void OnDisable()
     {
-        if (tracer != null) tracer.enabled = false;   // a dead bot must not leave a tracer hanging in the air
+        // A dead or disabled bot must not leave a tracer in the air, a dodgeable threat in the registry, or a stale locked shot
+        // that fires the moment it respawns.
+        CancelTelegraph();
+        if (tracer != null) tracer.enabled = false;
     }
 
     void SetAnimSpeed(float s)
@@ -262,10 +265,16 @@ public class BotBrain : MonoBehaviour
     void CancelTelegraph()
     {
         if (pendingShotAt < 0f) return;
+        // pendingShotAt is the impact time the threat was announced with: take the announcement back so a jump press is not
+        // turned into a dodge against a hit that is never coming.
+        if (pendingTarget != null) RigThreat.Retract(me, pendingTarget, pendingShotAt);
         pendingShotAt = -1f;
         pendingTarget = null;
-        tracer.material.color = TracerColor;
-        tracer.enabled = false;
+        if (tracer != null)
+        {
+            tracer.material.color = TracerColor;
+            tracer.enabled = false;
+        }
     }
 
     Vector3 MuzzlePosition()

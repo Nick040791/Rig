@@ -11,7 +11,8 @@ using UnityEngine.Rendering;
 
 /// Milestone 4 render budget audit (spec section 5.2 and the Antigravity checklist row 6). Edit mode, no scene needed:
 ///   Unity -batchmode -nographics -quit -projectPath . -executeMethod RigRenderAudit.RunBatch
-/// Writes Screenshots/rig-m4/render_audit.txt and exits non-zero when a gate fails. Tools/Rig/Run Render Audit prints it.
+/// Writes Screenshots/rig-m4/render_audit.txt and exits non-zero when a gate fails. The SRP Batcher gates need a graphics device:
+/// under -nographics they are reported as [SKIP] (not a pass); RIG_VERIFY_ONLY=M4 runs them in the live scenario. Tools/Rig/Run Render Audit prints it.
 ///
 /// Gates: Forward+, SRP Batcher, GPU Resident Drawer (Instanced Drawing), GPU Occlusion, Render Graph (no compatibility mode),
 /// BatchRendererGroup Variants = Keep All, static batching off; every shader a TestArena or Zone 1 scene material uses is
@@ -24,12 +25,21 @@ public static class RigRenderAudit
     const string PcRpAsset = "Assets/SourceFiles/Settings/PC_RPAsset.asset";
     const string PcRenderer = "Assets/SourceFiles/Settings/PC_Renderer.asset";
 
-    static readonly string[] AuditedScenes =
+    const string CellsDir = "Assets/Levels/Zone1/Scenes/Cells";
+
+    static readonly string[] BaseScenes =
     {
         "Assets/Scenes/TestArena.unity",
         "Assets/Levels/Zone1/Scenes/WorldData.unity",
         "Assets/Levels/Zone1/Scenes/MapData.unity",
     };
+
+    /// The Zone 1 cell scenes are only reachable through the Addressables group (WorldData does not reference them), so they
+    /// are listed explicitly.
+    static IEnumerable<string> AuditedScenes =>
+        BaseScenes.Concat(Directory.Exists(CellsDir) ? Directory.GetFiles(CellsDir, "*.unity").Select(p => p.Replace('\\', '/')).OrderBy(p => p) : Enumerable.Empty<string>());
+
+    static string SceneLabel(string scene) => scene.StartsWith(CellsDir) ? "Zone1 cells" : Path.GetFileName(scene);
 
     /// Roots whose assets we author (asset-store packs are audited for information only).
     static readonly string[] OwnedRoots = { "Assets/Levels", "Assets/Characters", "Assets/Models", "Assets/VFX/TestArena" };
@@ -44,12 +54,14 @@ public static class RigRenderAudit
             || n.Contains("impact frame") || n.Contains("rigtrail") || n.Contains("rigzoom") || n.Contains("decal");
     }
 
-    public struct Row { public string name; public bool pass; public string detail; }
+    /// `skipped` rows could not run in this session (no graphics device): reported as [SKIP], never as a pass.
+    public struct Row { public string name; public bool pass; public bool skipped; public string detail; }
     static readonly List<Row> rows = new List<Row>();
     public static IReadOnlyList<Row> LastRows => rows;
     static readonly StringBuilder info = new StringBuilder();
 
     static void Check(string name, bool pass, string detail) => rows.Add(new Row { name = name, pass = pass, detail = detail });
+    static void Skip(string name, string reason) => rows.Add(new Row { name = name, pass = false, skipped = true, detail = reason });
     static void Info(string s) => info.AppendLine(s);
 
     /// Shader Variant Loading Settings (spec 5.2 item 4): variants are loaded in 16 MB chunks and at most 8 stay decompressed, so the
@@ -84,7 +96,7 @@ public static class RigRenderAudit
     public static void RunBatch()
     {
         int code = 1;
-        try { Run(); code = rows.All(r => r.pass) ? 0 : 1; }
+        try { Run(); code = rows.All(r => r.pass || r.skipped) ? 0 : 1; }
         catch (Exception e) { Debug.LogError("[RigRenderAudit] " + e); code = 3; }
         EditorApplication.Exit(code);
     }
@@ -92,16 +104,16 @@ public static class RigRenderAudit
     static void Write()
     {
         var sb = new StringBuilder();
-        int failed = rows.Count(r => !r.pass);
+        int failed = rows.Count(r => !r.pass && !r.skipped), skipped = rows.Count(r => r.skipped), passed = rows.Count(r => r.pass);
         sb.AppendLine("Rig render budget audit (Milestone 4)  " + DateTime.Now.ToString("s"));
-        sb.AppendLine("checks passed=" + (rows.Count - failed) + " failed=" + failed);
+        sb.AppendLine("checks passed=" + passed + " failed=" + failed + " skipped=" + skipped);
         sb.AppendLine();
-        foreach (var r in rows) sb.AppendLine((r.pass ? "[PASS] " : "[FAIL] ") + r.name + (string.IsNullOrEmpty(r.detail) ? "" : ": " + r.detail));
+        foreach (var r in rows) sb.AppendLine((r.skipped ? "[SKIP] " : r.pass ? "[PASS] " : "[FAIL] ") + r.name + (string.IsNullOrEmpty(r.detail) ? "" : ": " + r.detail));
         sb.AppendLine();
         sb.Append(info);
         Directory.CreateDirectory(Path.GetDirectoryName(ReportPath));
         File.WriteAllText(ReportPath, sb.ToString());
-        Debug.Log("[RigRenderAudit] passed=" + (rows.Count - failed) + " failed=" + failed + " -> " + ReportPath);
+        Debug.Log("[RigRenderAudit] passed=" + passed + " failed=" + failed + " skipped=" + skipped + " -> " + ReportPath);
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -225,11 +237,12 @@ public static class RigRenderAudit
             {
                 if (mat == null || mat.shader == null) continue;
                 if (!used.TryGetValue(mat.shader, out var set)) used[mat.shader] = set = new HashSet<string>();
-                set.Add(Path.GetFileName(scene));
-                if (mat.shader.name == "Standard") standardUsers.Add(AssetDatabase.GetAssetPath(mat) + " <" + Path.GetFileName(scene) + ">");
+                set.Add(SceneLabel(scene));
+                if (mat.shader.name == "Standard") standardUsers.Add(AssetDatabase.GetAssetPath(mat) + " <" + SceneLabel(scene) + ">");
             }
         }
-        Info("\nShaders used by materials in the audited scenes (" + used.Count + "):");
+        Info("\nScenes audited: " + AuditedScenes.Count(File.Exists) + " (" + AuditedScenes.Count(sc => File.Exists(sc) && sc.StartsWith(CellsDir)) + " Zone 1 cell scenes)");
+        Info("Shaders used by materials in the audited scenes (" + used.Count + "):");
         var bad = new List<string>();
         var exemptNotes = new List<string>();
         foreach (var kv in used.OrderBy(k => k.Key.name))
@@ -245,7 +258,7 @@ public static class RigRenderAudit
             Info("  " + shader.name.PadRight(56) + tag + "  <" + string.Join(",", kv.Value) + ">");
         }
         if (!CanQueryBatcher)
-            Info("SKIPPED: SRP Batcher compatibility needs a graphics device. Run this audit from the live verification (RigVerification M4) or an Editor with graphics.");
+            Skip("Every non-exempt scene shader is SRP Batcher compatible", "needs a graphics device: run the live verification (RIG_VERIFY_ONLY=M4) or an Editor with graphics");
         else
             Check("Every non-exempt scene shader is SRP Batcher compatible", bad.Count == 0, bad.Count == 0 ? used.Count + " shaders (" + exemptNotes.Count + " exempt)" : string.Join("; ", bad));
         Check("No scene material uses the built-in Standard shader (it renders magenta under URP)", standardUsers.Count == 0,
@@ -271,6 +284,8 @@ public static class RigRenderAudit
         var projectBad = psxBad.Except(kit).ToList();
         if (CanQueryBatcher)
             Check("Project URP shaders (URP_PSXLit and friends) are SRP Batcher compatible", projectBad.Count == 0, projectBad.Count == 0 ? "ok" : string.Join(", ", projectBad));
+        else
+            Skip("Project URP shaders (URP_PSXLit and friends) are SRP Batcher compatible", "needs a graphics device");
         if (kit.Count > 0) Info("Built-in-pipeline PSX Kit CG shaders, unused under URP and not batcher compatible: " + string.Join(", ", kit));
     }
 
@@ -289,7 +304,10 @@ public static class RigRenderAudit
             string path = AssetDatabase.GUIDToAssetPath(guid);
             if (AssetImporter.GetAtPath(path) is not ModelImporter mi) continue;
             models++;
-            bool skinned = mi.animationType != ModelImporterAnimationType.None || mi.importAnimation;
+            // Judge by what the model contains, not by importer defaults: a plain prop FBX imports as Generic with animation on.
+            var root = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            bool skinned = root != null && root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length > 0
+                || AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().Any(c => !c.name.StartsWith("__preview__"));
             if (!skinned && mi.isReadable) meshReadable.Add(path);
             if (mi.importAnimation && mi.animationCompression == ModelImporterAnimationCompression.Off) noAnimCompression.Add(path);
         }

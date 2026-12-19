@@ -88,6 +88,16 @@ public static class RigThreat
         }
     }
 
+    /// The attacker abandoned the attack (lost sight, died, switched target): it can no longer be dodged and no hit is coming.
+    public static void Retract(Combatant attacker, Combatant victim, float impactTime)
+    {
+        for (int i = threats.Count - 1; i >= 0; i--)
+        {
+            var t = threats[i];
+            if (t.attacker == attacker && t.victim == victim && Mathf.Approximately(t.impactTime, impactTime)) threats.RemoveAt(i);
+        }
+    }
+
     public static void Clear() => threats.Clear();
 
     static void Prune()

@@ -905,7 +905,7 @@ public class RigLocomotion : MonoBehaviour
     public bool TryRecoilBackflip(Vector3 aimDirection)
     {
         if (cc == null || !cc.enabled || owner != LocomotionProfile.Rig) return false;
-        if (grounded || state == RigState.RecoilFlip || state == RigState.WallRun || state == RigState.WallClimb) return false;
+        if (grounded || state == RigState.RecoilFlip || state == RigState.Dodge || state == RigState.WallRun || state == RigState.WallClimb) return false;
         float height = HeightAboveGround();
         if (height < tuning.recoilMinHeight) return false;
         float fall = Mathf.Sqrt(2f * Mathf.Min(height, 60f) / Mathf.Max(1f, -tuning.gravity * tuning.recoilGravityScale));
@@ -1034,6 +1034,15 @@ public class RigLocomotion : MonoBehaviour
         if (grounded && vel.y <= 0f) vel.y = -3.5f;
         else vel.y = Mathf.Max(tuning.terminalFallSpeed, vel.y + tuning.gravity * dt);
         MoveCharacter(vel * dt);
+        if (grounded && !wasGrounded)
+        {
+            // Touched down mid-dodge (OnTouchDown is skipped because Dodge is not an airborne state): keep the landing effects
+            // and the air-dash reset.
+            float impact = Mathf.Max(0f, -lastVy);
+            dashesUsed = 0;
+            if (impact > 3.8f) characterAnim?.Land(impact);
+            NotifyLanding(impact);
+        }
         if (t < tuning.dodgeDuration) return;
 
         if (grounded)

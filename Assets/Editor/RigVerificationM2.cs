@@ -992,8 +992,12 @@ public static partial class RigVerification
         Drive(0f, false, true);
         yield return Until(() => !rig.Grounded && rig.VerticalVelocity > 4f, 3f);
         Drive(0f, false, false);
+        bool m32Equipped = combat.Mode == WeaponModeState.InfantryFirearm && combat.Current != null && combat.Current.name == "M32 MGL";
+        bool m32Airborne = !rig.Grounded;
+        int m32Launched = PlayerCombatProjectile.TotalLaunched;
         Mouse(true, false); yield return 0.2f; Mouse(false, false);
-        Check("Airborne grenade launcher fire does not flip", rig.RecoilFlips == f0, "flips +" + (rig.RecoilFlips - f0));
+        Check("Airborne grenade launcher fire does not flip", m32Equipped && m32Airborne && PlayerCombatProjectile.TotalLaunched > m32Launched && rig.RecoilFlips == f0,
+            "equipped=" + m32Equipped + ", airborne at the shot=" + m32Airborne + ", grenades +" + (PlayerCombatProjectile.TotalLaunched - m32Launched) + ", flips +" + (rig.RecoilFlips - f0));
         yield return Until(() => rig.Grounded, 12f);
         Drive(0f, false, false);
         combat.DropToMelee("M2R done");
@@ -1034,6 +1038,13 @@ public static partial class RigVerification
         bool wideHit = RigThreat.TryGetImminent(pc, wide, out _);
         Check("A hit 0.28 s away is outside the base window and inside the widened one", !baseHit && wideHit, "base " + baseHit + ", upgraded " + wideHit);
         RigThreat.Clear();
+        RigThreat.Announce(attacker, pc, 0.2f);
+        float cancelledImpact = Time.time + 0.2f;
+        bool beforeRetract = RigThreat.TryGetImminent(pc, wide, out _);
+        RigThreat.Retract(attacker, pc, cancelledImpact);
+        bool afterRetract = RigThreat.TryGetImminent(pc, wide, out _);
+        Check("A retracted telegraph is no longer dodgeable", beforeRetract && !afterRetract && RigThreat.NextImpactIn(pc) < 0f, "before " + beforeRetract + ", after " + afterRetract);
+        RigThreat.Clear();
 
         // ---- 1) timed dodge ahead of a telegraphed hit ----
         int dodges = rig.Dodges, launches = rig.LaunchCount;
@@ -1048,8 +1059,17 @@ public static partial class RigVerification
         bool inDodge = rig.State == RigState.Dodge;
         float pressRemaining = 0.25f - (tPress - 0.1f - tAnnounce);
         bool invuln = pc.Invulnerable;
+        float impactAt = tAnnounce + 0.25f;
+        bool impactSent = false, invulnAtImpact = false;
+        int avoidedAtImpact = pc.HitsAvoided;
         for (float t = 0f; t < 0.7f; t += Time.deltaTime)
         {
+            if (!impactSent && Time.time >= impactAt)
+            {
+                impactSent = true;
+                invulnAtImpact = pc.Invulnerable;
+                pc.TakeDamage(60f, attacker, Vector3.zero, Vector3.back);   // an area hit that ignores aim: only the i-frames can stop it
+            }
             seen.Add(rig.State);
             rollMax = Mathf.Max(rollMax, charAnim.RecoilFlipAngle + charAnim.DodgeRollAngle);
             if (rig.State == RigState.Dodge && rig.DodgeProgress > 0.85f)
@@ -1067,7 +1087,8 @@ public static partial class RigVerification
         float behind = -Vector3.Dot(rel, attacker.transform.forward);
         Check("Press inside the window starts a dodge and not a jump", inDodge && seen.Contains(RigState.Dodge) && rig.Dodges == dodges + 1 && rig.LaunchCount == launches && !seen.Contains(RigState.ChargedJump),
             "state at press+0.1s " + rig.State + ", dodges +" + (rig.Dodges - dodges) + ", states " + string.Join(",", seen));
-        Check("Dodge grants invulnerability through the impact", invuln && pc.health >= hp - 0.01f, "invulnerable " + invuln + ", health lost " + F(hp - pc.health));
+        Check("Dodge grants invulnerability through the impact", invuln && impactSent && invulnAtImpact && pc.HitsAvoided == avoidedAtImpact + 1 && pc.health >= hp - 0.01f,
+            "invulnerable at press " + invuln + ", at the impact " + invulnAtImpact + ", hit absorbed +" + (pc.HitsAvoided - avoidedAtImpact) + ", health lost " + F(hp - pc.health));
         Check("Timed dodge ends behind the attacker, facing its back", rig.LastDodgeCounter && behind > 1.0f && rel.y < 1f && faceDot > 0.5f,
             "behind by " + F(behind) + " m at " + player.transform.position + ", facing the attacker (dot " + F(faceDot) + ") at the end of the dodge");
         Check("The shot aimed at the original spot misses", !miss.hitCombatant && pc.health >= hp - 0.01f, "hitCombatant=" + miss.hitCombatant + ", health lost " + F(hp - pc.health));
@@ -1208,6 +1229,25 @@ public static partial class RigVerification
         Check("A timed dodge beats the bot's telegraphed shot", rig.Dodges == dodges + 1 && pc.health >= hp - 0.01f,
             "dodges +" + (rig.Dodges - dodges) + ", health lost " + F(hp - pc.health) + ", player " + F(relBot.magnitude) + " m from the bot");
         Shot("m2_dodge_vs_bot");
+
+        // a bot that is disabled (killed) mid-telegraph takes its announcement back and does not fire a stale shot when it returns
+        yield return 0.6f;
+        RigThreat.Clear();
+        Place(start, 0f);
+        yield return 0.6f;
+        hp = pc.health; announced = RigThreat.Announced;
+        bt.GetField("nextShotAt", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(bot, 0f);
+        yield return Until(() => RigThreat.Announced > announced, 3f);
+        bool liveThreat = RigThreat.NextImpactIn(pc) >= 0f;
+        bot.enabled = false;
+        bool retracted = RigThreat.NextImpactIn(pc) < 0f;
+        int announcedAfter = RigThreat.Announced;
+        yield return 0.7f;                                        // well past the old impact time
+        bt.GetField("nextShotAt", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(bot, Time.time + 1000f);
+        bot.enabled = true;                                       // the respawn
+        yield return 0.5f;
+        Check("A bot disabled mid-telegraph retracts it and fires no stale shot on return", liveThreat && retracted && pc.health >= hp - 0.01f && RigThreat.Announced == announcedAfter,
+            "threat live " + liveThreat + ", retracted on disable " + retracted + ", health lost " + F(hp - pc.health) + ", new announcements " + (RigThreat.Announced - announcedAfter));
         UnityEngine.Object.Destroy(botCombatant.gameObject);
         RigThreat.Clear();
         Drive(0f, false, false);

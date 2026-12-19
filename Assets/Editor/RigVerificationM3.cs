@@ -114,7 +114,11 @@ public static partial class RigVerification
         Log("\n== M4 render pipeline audit and explosion stress ==");
         Log("graphics device: " + SystemInfo.graphicsDeviceType + " / " + SystemInfo.graphicsDeviceName);
         RigRenderAudit.Run();
-        foreach (var r in RigRenderAudit.LastRows) Check("[audit] " + r.name, r.pass, r.detail);
+        foreach (var r in RigRenderAudit.LastRows)
+        {
+            if (r.skipped) Log("[SKIP] [audit] " + r.name + ": " + r.detail);   // not a pass and not a failure
+            else Check("[audit] " + r.name, r.pass, r.detail);
+        }
         yield return 0.2f;
 
         bool grd = GpuResidentDrawerActive();
