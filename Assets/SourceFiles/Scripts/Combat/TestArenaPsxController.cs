@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -45,6 +46,36 @@ public class TestArenaPsxController : MonoBehaviour
     static readonly int GridSizeId = Shader.PropertyToID("_PSX_GridSize");
     static readonly int WarpFactorId = Shader.PropertyToID("_PSX_TextureWarpingFactor");
 
+    float toastUntil = -10f;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void EnsureInPlayMode()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        EnsureControllerForActiveScene();
+    }
+
+    static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => EnsureControllerForActiveScene();
+
+    static void EnsureControllerForActiveScene()
+    {
+        if (Object.FindAnyObjectByType<TestArenaPsxController>() != null) return;
+        var vols = Object.FindObjectsByType<Volume>(FindObjectsInactive.Exclude);
+        for (int i = 0; i < vols.Length; i++)
+        {
+            var v = vols[i];
+            if (v != null && v.isGlobal && v.sharedProfile != null && v.sharedProfile.TryGet<PSXPostProcessVolume>(out _))
+            {
+                var go = new GameObject("PSXController");
+                var ctrl = go.AddComponent<TestArenaPsxController>();
+                ctrl.targetVolume = v;
+                ctrl.ApplySettings();
+                return;
+            }
+        }
+    }
+
     void OnEnable()
     {
         ApplySettings();
@@ -74,7 +105,20 @@ public class TestArenaPsxController : MonoBehaviour
         {
             activePreset = (PsxPreset)(((int)activePreset + 1) % 3);
             ApplyPreset(activePreset);
+            toastUntil = Time.unscaledTime + 1.6f;
         }
+    }
+
+    void OnGUI()
+    {
+        if (!Application.isPlaying || Time.unscaledTime > toastUntil) return;
+        string label = activePreset == PsxPreset.TacticalPsx ? "PSX: Tactical PSX"
+                     : activePreset == PsxPreset.ClassicPs1  ? "PSX: Classic PS1"
+                                                             : "PSX: Off";
+        var style = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.UpperRight, fontStyle = FontStyle.Bold };
+        var r = new Rect(Screen.width - 240f, 20f, 220f, 30f);
+        style.normal.textColor = Color.black; GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), label, style);
+        style.normal.textColor = Color.white; GUI.Label(r, label, style);
     }
 
     public void ApplyPreset(PsxPreset preset)
@@ -142,8 +186,10 @@ public class TestArenaPsxController : MonoBehaviour
             }
         }
 
-        if (targetVolume != null && targetVolume.sharedProfile != null &&
-            targetVolume.sharedProfile.TryGet<PSXPostProcessVolume>(out var psxVol))
+        var activeProfile = targetVolume != null
+            ? (Application.isPlaying ? targetVolume.profile : targetVolume.sharedProfile)
+            : null;
+        if (activeProfile != null && activeProfile.TryGet<PSXPostProcessVolume>(out var psxVol))
         {
             psxVol.intensity.Override(psxMasterIntensity);
             psxVol.colorDepth.Override(colorDepth);

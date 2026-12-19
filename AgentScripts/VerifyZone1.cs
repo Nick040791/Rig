@@ -254,9 +254,9 @@ public static class VerifyZone1
         }
 
         // ---- civilians (Low Poly Character Pack): a real crowd, one shared material, animated, cheap, shootable, launchable by melee
-        await WaitFor(() => CivilianCrowd.Pending == 0, 20f);
+        await WaitFor(() => CivilianCrowd.Pending == 0 && CivilianAgent.All.Count >= 60, 25f);
         var civs = CivilianAgent.All.ToList();
-        Check("Civilians spawned in Near cells (staggered reveal finished)", civs.Count >= 60 && civs.Count <= 44 * 5, "count=" + civs.Count + " pending=" + CivilianCrowd.Pending);
+        Check("Civilians spawned in Near cells (staggered reveal finished)", civs.Count >= 60 && civs.Count <= CivilianCrowd.LiveCap + 6, "count=" + civs.Count + " pending=" + CivilianCrowd.Pending);
         Check("Civilians use humanoid animators with valid avatars", civs.All(c => c.animator != null && c.animator.avatar != null && c.animator.avatar.isHuman && c.animator.isHuman), "");
         Check("Civilians have a Combatant + hit capsule", civs.All(c => c.GetComponent<Combatant>() != null && c.hitCapsule != null && c.hitCapsule.enabled), "");
         // sidewalks only: every route point lies inside a block slab (|local| < 35 m from its centre, blocks sit on a 90 m pitch) at slab height

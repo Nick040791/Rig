@@ -52,4 +52,19 @@ public static class CivilianPool
         if (!free.TryGetValue(a.sourcePrefab, out var stack)) free[a.sourcePrefab] = stack = new Stack<CivilianAgent>();
         if (!stack.Contains(a)) stack.Push(a);
     }
+
+    /// Destroys idle pooled civilians beyond `maxIdle` so the memory of a past crowd peak is given back.
+    public static void Trim(int maxIdle)
+    {
+        int idle = 0;
+        foreach (var st in free.Values) idle += st.Count;
+        if (idle <= maxIdle) return;
+        foreach (var st in free.Values)
+            while (idle > maxIdle && st.Count > 0)
+            {
+                var a = st.Pop();
+                if (a != null) Object.Destroy(a.gameObject);
+                idle--;
+            }
+    }
 }

@@ -55,6 +55,7 @@ public class PlayerMotor : MonoBehaviour
     CharacterController cc;
     RigLocomotion rig;
     PlayerCombat weapons;
+    CarGrabber grabber;
     TacticalCharacterAnimation characterAnim;
     OverShoulderCamera ots;
     Combatant combatant;
@@ -157,6 +158,7 @@ public class PlayerMotor : MonoBehaviour
         rig = GetComponent<RigLocomotion>();
         combatant = GetComponent<Combatant>();
         weapons = GetComponent<PlayerCombat>();
+        grabber = GetComponent<CarGrabber>();
         characterAnim = GetComponentInChildren<TacticalCharacterAnimation>(true);
         rootYaw = transform.eulerAngles.y;
         yawInitialized = true;
@@ -619,11 +621,17 @@ public class PlayerMotor : MonoBehaviour
         bool firstPerson = ots != null && ots.firstPerson;
         float prevRootYaw = rootYaw;
 
+        if (grabber == null) grabber = GetComponent<CarGrabber>();
         if (firstPerson)
         {
             rootYaw = AimYaw;
             rootYawVel = 0f;
             RootTurnSpeed = ots != null ? ots.YawVelocity : 0f;
+        }
+        else if (grabber != null && grabber.DrivesFacing && !InCover)
+        {
+            rootYaw = Mathf.SmoothDampAngle(rootYaw, grabber.FacingYaw, ref rootYawVel, 0.055f, maxRootTurnSpeed * 2f, dt);
+            RootTurnSpeed = Mathf.Clamp(Mathf.DeltaAngle(prevRootYaw, rootYaw) / dt, -maxRootTurnSpeed, maxRootTurnSpeed);
         }
         else if (weapons != null && weapons.Melee.Active && !InCover)
         {

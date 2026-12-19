@@ -10,6 +10,7 @@ public static class Zone1BuildAll
         Debug.Log("[Zone1] " + Zone1KitBuilder.BuildKit());
         BloodAssetBuilder.Run();
         Debug.Log("[Zone1] " + Zone1CivilianBuilder.Run());
+        Debug.Log("[Zone1] " + Zone1VehicleBuilder.Run());
         Zone1MapBuilder.BuildScenes();
         DistantCellBuilder.BuildAll();
         Zone1AddressablesSetup.Run();

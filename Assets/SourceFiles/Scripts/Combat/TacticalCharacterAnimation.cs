@@ -69,6 +69,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
     Animator anim;
     PlayerCombat combat;
     PlayerMotor motor;
+    CarGrabber grabber;
     OverShoulderCamera ots;
     FootstepReceiver footsteps;
     readonly HashSet<string> validParams = new HashSet<string>();
@@ -190,6 +191,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         anim = GetComponent<Animator>();
         combat = GetComponentInParent<PlayerCombat>();
         motor = GetComponentInParent<PlayerMotor>();
+        grabber = GetComponentInParent<CarGrabber>();
         footsteps = GetComponent<FootstepReceiver>();
         CacheAnimatorParameters();
         ResolveBones();
@@ -264,7 +266,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
             c.a = 1f - fadeWeight;
             mats[i].color = c;
         }
-        firstPersonArms.enabled = fadeWeight < 0.999f && !dead && (combat == null || combat.IsArmed || combat.Melee.Active);
+        firstPersonArms.enabled = fadeWeight < 0.999f && !dead && (combat == null || combat.IsArmed || combat.Melee.Active || (grabber != null && grabber.AnimActive));
     }
 
     void ResolveBones()
@@ -620,6 +622,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (anim == null) return;
         if (combat == null) combat = GetComponentInParent<PlayerCombat>();
         if (motor == null) motor = GetComponentInParent<PlayerMotor>();
+        if (grabber == null) grabber = GetComponentInParent<CarGrabber>();
         if (rigLoc == null) rigLoc = GetComponentInParent<RigLocomotion>();
         if (footsteps == null) footsteps = GetComponent<FootstepReceiver>();
 
@@ -849,7 +852,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
         EnsureFirstPersonArms();
         if (firstPersonArms != null)
-            firstPersonArms.enabled = firstPerson && !dead && (combat == null || combat.IsArmed || combat.Melee.Active);
+            firstPersonArms.enabled = firstPerson && !dead && (combat == null || combat.IsArmed || combat.Melee.Active || (grabber != null && grabber.AnimActive));
 
         if (dead)
         {
@@ -875,7 +878,8 @@ public class TacticalCharacterAnimation : MonoBehaviour
 
         // 3. Grounded foot & ankle IK (keeps feet planted during crouch, lean hip-shift, cover & slopes)
         ApplyGroundedFootIK();
-        if (combat != null && !combat.IsArmed) ApplyUnarmedStrike(combat.Melee);
+        if (grabber != null && grabber.AnimActive) ApplyHeavyObjectAnimation(grabber);
+        else if (combat != null && !combat.IsArmed) ApplyUnarmedStrike(combat.Melee);
         ApplyShieldPose();
 
         // 4. Place camera on this exact frame
@@ -1381,6 +1385,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         }
         float freedom = (1f - .82f * firingPose) * (1f - chargePose);
         if (motor.InCover || motor.IsCrouching || (combat != null && combat.Melee.Active)) freedom = 0f;
+        else if (grabber != null && grabber.AnimActive) freedom *= grabber.FullBodyLock ? 0f : 0.35f;
         Vector2 target = new Vector2(bank, pitch) * (traversalResponse * freedom);
         if (float.IsNaN(bodyLean.x) || float.IsNaN(leanVelocity.x)) { bodyLean = Vector2.zero; leanVelocity = Vector2.zero; }
         int substeps = stepDt > 0.015f ? 2 : 1;
@@ -1455,7 +1460,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (chest != null) chest.rotation = Quaternion.AngleAxis(lean * 0.38f - launchPose * 4f, right) * chest.rotation;
         if (neck != null) neck.rotation = Quaternion.AngleAxis(-lean * 0.55f, right) * neck.rotation;
 
-        if (combat == null || (!combat.IsArmed && !combat.Melee.Active))
+        if ((grabber == null || !grabber.AnimActive) && (combat == null || (!combat.IsArmed && !combat.Melee.Active)))
             ApplyUnarmedTraversalArms(root);
 
         // Lead knee punches up on takeoff and folds into a hurdle, then both legs
@@ -1707,60 +1712,101 @@ public class TacticalCharacterAnimation : MonoBehaviour
     GameObject clipRoot;
     float plantedWeight;
 
-    void ApplyUnarmedStrike(RigMelee strike)
+    void EnsureClipSampler()
     {
-        float weight = strike.GuardWeight;
-        if (weight <= 0f || hips == null || motor == null) return;
-        if (strikeBones == null)
+        if (strikeBones != null) return;
+        strikeBones = new[] {
+            hips, leftUpperLeg, leftLowerLeg, leftFoot, leftToes, rightUpperLeg, rightLowerLeg, rightFoot, rightToes,
+            spine, chest, upperChest, neck, head, leftShoulder, leftUpper, leftLower, leftHand,
+            rightShoulder, rightUpper, rightLower, rightHand
+        };
+        // Sample generic transform curves outside the humanoid Animator.
+        // This hierarchy contains only the animated bones, no duplicate mesh.
+        clipRoot = new GameObject("Clip sampler");
+        clipRoot.transform.SetParent(motor.transform, false);
+        var samples = new Dictionary<Transform, Transform> { [anim.transform] = clipRoot.transform };
+        Transform Copy(Transform bone)
         {
-            strikeBones = new[] {
-                hips, leftUpperLeg, leftLowerLeg, leftFoot, leftToes, rightUpperLeg, rightLowerLeg, rightFoot, rightToes,
-                spine, chest, upperChest, neck, head, leftShoulder, leftUpper, leftLower, leftHand,
-                rightShoulder, rightUpper, rightLower, rightHand
-            };
-            // Sample generic transform curves outside the humanoid Animator.
-            // This hierarchy contains only the animated bones, no duplicate mesh.
-            clipRoot = new GameObject("Strike sampler");
-            clipRoot.transform.SetParent(motor.transform, false);
-            var samples = new Dictionary<Transform, Transform> { [anim.transform] = clipRoot.transform };
-            Transform Copy(Transform bone)
-            {
-                if (!bone) return null;
-                if (samples.TryGetValue(bone, out var cached)) return cached;
-                var node = new GameObject(bone.name).transform;
-                node.SetParent(Copy(bone.parent), false);
-                node.localPosition = bone.localPosition;
-                node.localRotation = bone.localRotation;
-                samples.Add(bone, node);
-                return node;
-            }
-            clipBones = System.Array.ConvertAll(strikeBones, Copy);
+            if (!bone) return null;
+            if (samples.TryGetValue(bone, out var cached)) return cached;
+            var node = new GameObject(bone.name).transform;
+            node.SetParent(Copy(bone.parent), false);
+            node.localPosition = bone.localPosition;
+            node.localRotation = bone.localRotation;
+            samples.Add(bone, node);
+            return node;
         }
+        clipBones = System.Array.ConvertAll(strikeBones, Copy);
+    }
 
-        // Preserve traversal underneath the clip. Strides and flight keep their
-        // lower body, while a planted attack takes the full pelvis and footwork.
-        float planted = motor.Grounded && !motor.IsCrouching && !motor.InCover && !(rigLoc != null && rigLoc.Charging)
-            ? 1f - Mathf.InverseLerp(.4f, 3f, motor.PlanarSpeed) : 0f;
+    void ApplyBakedClip(AnimationClip clip, float sampleTime, float weight, float planted)
+    {
+        EnsureClipSampler();
         plantedWeight = Mathf.MoveTowards(plantedWeight, planted, Time.deltaTime * 16f);
-        strike.Clip.SampleAnimation(clipRoot, strike.SampleTime);
+        clip.SampleAnimation(clipRoot, sampleTime);
         hips.localPosition = Vector3.Lerp(hips.localPosition, clipBones[0].localPosition, weight * plantedWeight);
         for (int i = 0; i < strikeBones.Length; ++i)
         {
             var bone = strikeBones[i];
             if (!bone) continue;
             var rotation = clipBones[i].localRotation;
-            // Keep the authored shoulder turn when the run cycle owns the pelvis.
+            // Keep the authored shoulder/torso orientation when the run cycle owns the pelvis.
             if (bone == spine)
                 rotation = Quaternion.Inverse(hips.localRotation) * clipBones[0].localRotation * rotation;
             const int lowerBodyBoneCount = 9; // pelvis, then thigh through toes on each side
             float mask = i < lowerBodyBoneCount ? plantedWeight : 1f;
             bone.localRotation = Quaternion.Slerp(bone.localRotation, rotation, weight * mask);
         }
+    }
+
+    void ApplyUnarmedStrike(RigMelee strike)
+    {
+        float weight = strike.GuardWeight;
+        if (weight <= 0f || hips == null || motor == null || strike.Clip == null) return;
+
+        // Preserve traversal underneath the clip. Strides and flight keep their
+        // lower body, while a planted attack takes the full pelvis and footwork.
+        float planted = motor.Grounded && !motor.IsCrouching && !motor.InCover && !(rigLoc != null && rigLoc.Charging)
+            ? 1f - Mathf.InverseLerp(.4f, 3f, motor.PlanarSpeed) : 0f;
+        ApplyBakedClip(strike.Clip, strike.SampleTime, weight, planted);
 
         for (int i = 0; i < 5; i++)
         {
             PoseFinger(leftFingers, i, i == 0 ? 38f : 78f, i == 0 ? 30f : 89f, i == 0 ? 22f : 62f, 0f, weight);
             PoseFinger(rightFingers, i, i == 0 ? 38f : 78f, i == 0 ? 30f : 89f, i == 0 ? 22f : 62f, 0f, weight);
+        }
+    }
+
+    void ApplyHeavyObjectAnimation(CarGrabber grab)
+    {
+        float weight = grab.PoseWeight;
+        if (weight <= 0f || hips == null || motor == null || grab.CurrentClip == null) return;
+
+        // Full-body squat/heave/lunge when grounded and slow; running/jumping with a vehicle
+        // keeps locomotion legs underneath the overhead heavy carry.
+        bool grounded = motor.Grounded && !motor.IsCrouching && !motor.InCover && !(rigLoc != null && rigLoc.Charging);
+        float planted = grounded
+            ? (grab.FullBodyLock
+                ? 1f - Mathf.InverseLerp(0.8f, 4.5f, motor.PlanarSpeed)
+                : 1f - Mathf.InverseLerp(0.35f, 2.2f, motor.PlanarSpeed))
+            : 0f;
+        ApplyBakedClip(grab.CurrentClip, grab.SampleTime, weight, planted);
+
+        // Lock metacarpals and open hands into a wide load-bearing grip against the object underside.
+        for (int i = 0; i < metacarpalLocks.Count; i++)
+        {
+            var ml = metacarpalLocks[i];
+            if (ml.bone != null) ml.bone.localRotation = ml.restLocalRot;
+        }
+        float grip = grab.CurrentPhase == CarGrabber.Phase.PickingUp ? 1.1f : 0.60f;
+        for (int i = 0; i < 5; i++)
+        {
+            float splay = i == 0 ? -20f : (i - 2) * 6f;
+            float c0 = (i == 0 ? 14f : 16f) * grip;
+            float c1 = (i == 0 ? 14f : 24f) * grip;
+            float c2 = (i == 0 ? 10f : 18f) * grip;
+            PoseFinger(leftFingers, i, c0, c1, c2, -splay, weight);
+            PoseFinger(rightFingers, i, c0, c1, c2, splay, weight);
         }
     }
 

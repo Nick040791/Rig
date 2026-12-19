@@ -11,6 +11,12 @@ public class Combatant : MonoBehaviour
 
     public float maxHealth = 100f;
     public float health = 100f;
+    [Tooltip("Default max health applied to the player when a prefab/scene still carries the old 100 HP baseline.")]
+    public const float PlayerDefaultMaxHealth = 500f;
+    [Tooltip("Scale applied to explosive blast damage on the player (explosives launch the player instead of killing them).")]
+    [Range(0f, 1f)] public float playerExplosiveDamageScale = 0.45f;
+    [Tooltip("Maximum HP a single explosion can remove from the player.")]
+    public float playerMaxExplosiveHit = 120f;
 
     public int kills;
     public int deaths;
@@ -98,6 +104,11 @@ public class Combatant : MonoBehaviour
 
     void Awake()
     {
+        if (isPlayer && maxHealth <= 100f)
+        {
+            maxHealth = PlayerDefaultMaxHealth;
+            if (health <= 100f) health = maxHealth;
+        }
         // Cache the body skinned mesh renderer for damage tinting
         bodyRenderer = GetComponentInChildren<SkinnedMeshRenderer>(true);
         if (tintOnDamage && bodyRenderer != null && bodyRenderer.sharedMaterials.Length > 0)
@@ -131,9 +142,24 @@ public class Combatant : MonoBehaviour
     public void GrantInvulnerability(float seconds) => InvulnerableUntil = Mathf.Max(InvulnerableUntil, Time.time + seconds);
     public void ClearInvulnerability() => InvulnerableUntil = 0f;
 
+    public void TakeExplosiveDamage(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection)
+    {
+        if (isPlayer)
+        {
+            float scaled = Mathf.Min(amount * playerExplosiveDamageScale, playerMaxExplosiveHit);
+            TakeDamageInternal(scaled, from, hitPoint, hitDirection, null, nonLethal: true);
+            return;
+        }
+        TakeDamageInternal(amount, from, hitPoint, hitDirection, null, nonLethal: false);
+    }
+
     public void TakeDamage(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection, Vector3? bulletNormal)
+        => TakeDamageInternal(amount, from, hitPoint, hitDirection, bulletNormal, nonLethal: false);
+
+    void TakeDamageInternal(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection, Vector3? bulletNormal, bool nonLethal)
     {
         if (!Alive) return;
+        if (from != null && from.isPlayer && !isPlayer) ZoneAlert.Report(transform.position, 55f);
         if (Invulnerable) { HitsAvoided++; return; }
         if (!shieldResolved) { shieldResolved = true; shield = GetComponent<RigKineticShield>(); }
         if (shield != null && shield.TryAbsorb(amount, from, hitPoint, hitDirection)) return;
@@ -202,7 +228,10 @@ public class Combatant : MonoBehaviour
         // Apply visual damage tint based on accumulated zone damage
         ApplyVisualDamage();
 
-        health -= LastDamage;
+        if (nonLethal && isPlayer)
+            health = Mathf.Max(1f, health - LastDamage);
+        else
+            health -= LastDamage;
         if (health > 0f)
         {
             // Zone-specific hit reactions + physical bone-chain spring impulse
@@ -217,7 +246,7 @@ public class Combatant : MonoBehaviour
             if (isPlayer)
             {
                 var cam = Camera.main;
-                if (cam != null) cam.GetComponent<OverShoulderCamera>()?.AddShake(0.45f);
+                if (cam != null) cam.GetComponent<OverShoulderCamera>()?.AddShake(nonLethal ? 0.65f : 0.45f);
                 TacticalCharacterFx.NotifyPlayerDamage(LastDamage);
             }
             return;

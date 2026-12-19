@@ -390,7 +390,8 @@ public class PlayerCombat : MonoBehaviour
     // Keep the selected slot and its magazine intact while the hands are empty.
     public RigMelee Melee { get; } = new RigMelee();
     bool holstered;
-    public bool IsArmed => !holstered && held != null;
+    bool externalHolster;
+    public bool IsArmed => !holstered && !externalHolster && held != null;
     public string HeldName => IsArmed ? heldWeapon : "Unarmed";
     public Transform HeldTransform => IsArmed ? held.transform : null;
     public bool FlashlightOn => IsArmed && tacticalLightOn;
@@ -558,6 +559,26 @@ public class PlayerCombat : MonoBehaviour
             return true;
         }
         return false;
+    }
+
+    /// Temporarily stows the active weapon (e.g. while lifting/carrying a large object) without changing the player's holster toggle.
+    public void SetExternalHolster(bool locked)
+    {
+        if (externalHolster == locked) return;
+        externalHolster = locked;
+        if (locked)
+        {
+            Melee.Cancel();
+            CancelReload();
+            shotPending = false;
+            lastShotTime = -10f;
+            if (held != null) held.SetActive(false);
+        }
+        else if (held != null && !holstered)
+        {
+            held.SetActive(true);
+            characterAnim?.WeaponSwitched();
+        }
     }
 
     public void ToggleHolster() => ToggleHolster(holstered ? "B draw" : "holster");
@@ -884,7 +905,7 @@ public class PlayerCombat : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Alpha1)) switchTo = 0;
         if (Input.GetKeyDown(KeyCode.Alpha2)) switchTo = 1;
 #endif
-        if (GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver))
+        if (externalHolster || GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver))
         {
             Melee.Cancel();
             return;

@@ -112,13 +112,32 @@ public class DestructiblePart : MonoBehaviour, IDestructible
         blastDepth++;
         try
         {
-            const float blastRadius = 3.2f;
+            const float blastRadius = 4.5f;
             var cols = Physics.OverlapSphere(center, blastRadius, ~0, QueryTriggerInteraction.Ignore);
             var hitParts = new HashSet<DestructiblePart>();
             var hitBodies = new HashSet<Rigidbody>();
+            var hitCombatants = new HashSet<Combatant>();
             foreach (var c in cols)
             {
                 if (c == null || c.gameObject == gameObject) continue;
+                var combatant = c.GetComponentInParent<Combatant>();
+                if (combatant != null && hitCombatants.Add(combatant))
+                {
+                    Vector3 to = combatant.AimPoint.position - center;
+                    float dist = to.magnitude;
+                    float falloff = Mathf.Clamp01(1f - dist / blastRadius);
+                    Vector3 dir = dist > 0.01f ? to / dist : Vector3.up;
+                    if (combatant.Alive)
+                        combatant.TakeExplosiveDamage(90f * falloff, null, combatant.AimPoint.position, dir);
+                    var launch = combatant.GetComponent<ILaunchable>();
+                    if (launch != null)
+                    {
+                        Vector3 flat = new Vector3(dir.x, 0f, dir.z);
+                        flat = flat.sqrMagnitude > 0.01f ? flat.normalized : Random.insideUnitSphere.normalized;
+                        launch.Launch(flat * Mathf.Lerp(12f, 25f, falloff) + Vector3.up * Mathf.Lerp(8f, 14f, falloff));
+                    }
+                    continue;
+                }
                 var part = c.GetComponentInParent<DestructiblePart>();
                 if (part != null && part != this && !part.detached && hitParts.Add(part))
                 {
@@ -127,9 +146,12 @@ public class DestructiblePart : MonoBehaviour, IDestructible
                     {
                         Vector3 to = part.transform.position - center;
                         float dist = to.magnitude;
-                        float falloff = Mathf.Clamp01(1f - dist / blastRadius);
-                        Vector3 dir = dist > 0.01f ? to / dist : Vector3.up;
-                        part.TakeDamage(55f * falloff, SafeClosestPoint(c, center), dir);
+                        float falloff = Mathf.Clamp01(1f - dist / 3.2f);
+                        if (falloff > 0f)
+                        {
+                            Vector3 dir = dist > 0.01f ? to / dist : Vector3.up;
+                            part.TakeDamage(55f * falloff, SafeClosestPoint(c, center), dir);
+                        }
                     }
                 }
                 else if (c.attachedRigidbody != null && !c.attachedRigidbody.isKinematic && hitBodies.Add(c.attachedRigidbody))
