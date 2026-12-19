@@ -95,6 +95,8 @@ public class Combatant : MonoBehaviour
     {
         health = maxHealth;
         headDamageTaken = bodyDamageTaken = limbDamageTaken = 0f;
+        for (int i = 0; i < bloodDecals.Count; i++) if (bloodDecals[i] != null) Destroy(bloodDecals[i]);
+        bloodDecals.Clear();
         ApplyVisualDamage();
         GetComponent<TacticalPhysicalBody>()?.ResetFromRagdoll();
         transform.position = pos;
@@ -312,7 +314,8 @@ public class Combatant : MonoBehaviour
     /// The decal is parented to the character root so it stays with the body.
     void SpawnBloodDecal(Vector3 hitPoint, Vector3 hitDirection, HitZone zone)
     {
-        if (hitPoint.sqrMagnitude < 0.0001f) return;
+        // Never attach floating quad decals to the player character.
+        if (isPlayer || hitPoint.sqrMagnitude < 0.0001f) return;
 
         var decal = GameObject.CreatePrimitive(PrimitiveType.Quad);
         decal.name = "BloodDecal";
@@ -327,12 +330,14 @@ public class Combatant : MonoBehaviour
         decal.GetComponent<Renderer>().sharedMaterial = decalMat;
         decal.GetComponent<Collider>().enabled = false; // don't block movement/raycasts
 
-        // Parent to character root so the decal moves with the body
+        // Parent to character root so the decal moves with the body, and expire after 10 s
         decal.transform.SetParent(transform.root, true);
+        Destroy(decal, 10f);
 
+        bloodDecals.RemoveAll(d => d == null);
         bloodDecals.Add(decal);
         // Clean up old decals if we have too many
-        if (bloodDecals.Count > 20)
+        if (bloodDecals.Count > 12)
         {
             var old = bloodDecals[0];
             bloodDecals.RemoveAt(0);

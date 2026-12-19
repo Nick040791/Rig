@@ -120,8 +120,10 @@ public class BallisticVfxPool : MonoBehaviour
         public GameObject go;
         public MeshRenderer renderer;
         public MaterialPropertyBlock mpb;
+        public Color baseColor;
         public float expireAt;
     }
+    static readonly RaycastHit[] scorchHitBuf = new RaycastHit[16];
     DecalEntry[] decalPool;
     int decalCursor;
     Transform decalContainer;
@@ -823,6 +825,33 @@ public class BallisticVfxPool : MonoBehaviour
             }
         }
 
+        // Expire old decals cleanly (fade out over final 3 s and reparent back to the pool container)
+        if (decalPool != null)
+        {
+            for (int i = 0; i < decalPool.Length; i++)
+            {
+                var d = decalPool[i];
+                if (d.go == null || !d.go.activeSelf || d.expireAt <= 0f) continue;
+                float rem = d.expireAt - now;
+                if (rem <= 0f)
+                {
+                    d.go.SetActive(false);
+                    if (decalContainer != null && d.go.transform.parent != decalContainer)
+                        d.go.transform.SetParent(decalContainer, false);
+                    d.expireAt = -1f;
+                    decalPool[i] = d;
+                }
+                else if (rem < 3f && d.renderer != null && d.mpb != null)
+                {
+                    Color c = d.baseColor;
+                    c.a *= Mathf.Clamp01(rem / 3f);
+                    d.mpb.SetColor("_BaseColor", c);
+                    d.mpb.SetColor("_Color", c);
+                    d.renderer.SetPropertyBlock(d.mpb);
+                }
+            }
+        }
+
         // Deactivate finished pooled Asset Store impact, shockwave & HQ explosion instances
         TickRingPools(impactPrefabPools, now);
         TickRingPools(shockwavePrefabPools, now);
@@ -1054,9 +1083,34 @@ public class BallisticVfxPool : MonoBehaviour
     // =========================================================================
     // POOLED BULLET-HOLE & BLAST-SCORCH DECALS (64 RING BUFFER)
     // =========================================================================
+    static bool IsCharacterOrTransient(Transform t)
+    {
+        if (t == null) return false;
+        return t.GetComponentInParent<Combatant>() != null
+            || t.GetComponentInParent<CharacterController>() != null
+            || t.GetComponentInParent<PlayerCombatProjectile>() != null
+            || t.GetComponentInParent<VehicleBody>() != null
+            || t.GetComponentInParent<HelicopterAgent>() != null
+            || t.GetComponentInParent<Rigidbody>() != null;
+    }
+
+    static bool CanSafelyParentDecal(Transform t)
+    {
+        if (t == null || t.gameObject.isStatic) return false;
+        if (IsCharacterOrTransient(t)) return false;
+        if (t.GetComponentInParent<DestructiblePart>() == null) return false;
+        Vector3 s = t.lossyScale;
+        float ax = Mathf.Abs(s.x), ay = Mathf.Abs(s.y), az = Mathf.Abs(s.z);
+        float minS = Mathf.Min(ax, Mathf.Min(ay, az));
+        float maxS = Mathf.Max(ax, Mathf.Max(ay, az));
+        return minS > 0.05f && maxS / minS < 1.05f;
+    }
+
     public static void SpawnBulletDecal(Vector3 point, Vector3 normal, BallisticMaterialType mat, Transform hitTransform = null)
     {
         if (mat == BallisticMaterialType.Glass || mat == BallisticMaterialType.Sandbag) return;
+        if (hitTransform != null && (hitTransform.GetComponentInParent<Combatant>() != null || hitTransform.GetComponentInParent<CharacterController>() != null))
+            return;
         var pool = Ensure();
         Vector3 n = normal.sqrMagnitude > 0.0001f ? normal.normalized : Vector3.up;
 
@@ -1084,31 +1138,38 @@ public class BallisticVfxPool : MonoBehaviour
                 break;
         }
 
-        pool.PlaceDecal(point + n * 0.008f, n, sz, matBulletDecal, tint, hitTransform);
+        pool.PlaceDecal(point + n * 0.008f, n, sz, matBulletDecal, tint, hitTransform, 25f);
     }
 
     public static void SpawnScorchDecal(Vector3 center, float radius = 2.4f)
     {
         var pool = Ensure();
-        Vector3 pos = center;
+        Vector3 pos = new Vector3(center.x, 0.018f, center.z);
         Vector3 normal = Vector3.up;
-        Transform parent = null;
+        bool foundFloor = false;
 
-        if (Physics.Raycast(center + Vector3.up * 0.6f, Vector3.down, out var hit, 4.0f, ~0, QueryTriggerInteraction.Ignore))
+        int hitCount = Physics.RaycastNonAlloc(center + Vector3.up * 0.6f, Vector3.down, scorchHitBuf, 4.0f, ~0, QueryTriggerInteraction.Ignore);
+        float bestDist = float.MaxValue;
+        for (int i = 0; i < hitCount; i++)
         {
-            pos = hit.point + hit.normal * 0.012f;
-            normal = hit.normal;
-            parent = hit.collider != null && !hit.collider.gameObject.isStatic ? hit.collider.transform : null;
-        }
-        else
-        {
-            pos = new Vector3(center.x, 0.015f, center.z);
+            var h = scorchHitBuf[i];
+            if (h.collider == null || h.distance >= bestDist) continue;
+            if (h.normal.y < 0.75f) continue; // horizontal ground/sidewalk surfaces only
+            if (IsCharacterOrTransient(h.collider.transform)) continue;
+            if (h.collider.GetComponentInParent<DestructiblePart>() != null) continue;
+            bestDist = h.distance;
+            pos = h.point + h.normal * 0.015f;
+            normal = h.normal;
+            foundFloor = true;
         }
 
-        pool.PlaceDecal(pos, normal, radius * 2.0f, matScorchDecal, new Color(0.06f, 0.055f, 0.05f, 0.92f), parent);
+        if (!foundFloor && center.y > 3.5f) return;
+        // Always keep floor scorch decals in world space (decalContainer, uniform 1x1x1 scale)
+        // so non-uniformly scaled streamed slabs/roads can never shear them into diagonal streaks.
+        pool.PlaceDecal(pos, normal, radius * 2.0f, matScorchDecal, new Color(0.06f, 0.055f, 0.05f, 0.92f), null, 14f);
     }
 
-    void PlaceDecal(Vector3 pos, Vector3 normal, float size, Material mat, Color color, Transform hitParent)
+    void PlaceDecal(Vector3 pos, Vector3 normal, float size, Material mat, Color color, Transform hitParent, float lifetime = 25f)
     {
         if (decalPool == null || decalPool.Length == 0) return;
         int idx = decalCursor;
@@ -1128,25 +1189,30 @@ public class BallisticVfxPool : MonoBehaviour
             entry = new DecalEntry { go = go, renderer = mr, mpb = new MaterialPropertyBlock() };
         }
 
-        Transform targetParent = (hitParent != null && !hitParent.gameObject.isStatic) ? hitParent : decalContainer;
-        entry.go.transform.SetParent(targetParent, true);
+        Transform targetParent = CanSafelyParentDecal(hitParent) ? hitParent : decalContainer;
+        entry.go.transform.SetParent(targetParent, false);
         // Quad faces -Z in Unity primitive convention, so LookRotation(-normal) points its front face outward along +normal
         Quaternion rot = Quaternion.LookRotation(-normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up)
                          * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
         entry.go.transform.SetPositionAndRotation(pos, rot);
-        entry.go.transform.localScale = Vector3.one;
-        // Compensate non-uniform parent scale so decals stay circular
-        Vector3 lossy = entry.go.transform.lossyScale;
-        entry.go.transform.localScale = new Vector3(
-            size / Mathf.Max(0.01f, Mathf.Abs(lossy.x)),
-            size / Mathf.Max(0.01f, Mathf.Abs(lossy.y)),
-            1f);
+        if (targetParent == decalContainer)
+        {
+            entry.go.transform.localScale = new Vector3(size, size, 1f);
+        }
+        else
+        {
+            Vector3 ps = targetParent.lossyScale;
+            float inv = 1f / Mathf.Max(0.01f, Mathf.Abs(ps.x));
+            entry.go.transform.localScale = new Vector3(size * inv, size * inv, 1f);
+        }
 
         entry.renderer.sharedMaterial = mat;
+        entry.baseColor = color;
         entry.mpb.SetColor("_BaseColor", color);
+        entry.mpb.SetColor("_Color", color);
         entry.renderer.SetPropertyBlock(entry.mpb);
         entry.go.SetActive(true);
-        entry.expireAt = Time.time + 35f;
+        entry.expireAt = Time.time + lifetime;
         decalPool[idx] = entry;
         TotalDecalsSpawned++;
     }

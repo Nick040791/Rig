@@ -126,7 +126,10 @@ public sealed class BloodSplatter : MonoBehaviour
         for (int i = 0; i < n; i++)
         {
             var h = hitBuffer[i];
-            if (h.distance < bestD && h.collider.GetComponentInParent<Combatant>() == null) { best = h; bestD = h.distance; found = true; }
+            if (h.distance < bestD
+                && h.collider.GetComponentInParent<Combatant>() == null
+                && h.collider.GetComponentInParent<CharacterController>() == null)
+            { best = h; bestD = h.distance; found = true; }
         }
         return found;
     }
@@ -175,7 +178,7 @@ public sealed class BloodSplatter : MonoBehaviour
     {
         var s = Ensure();
         if (s == null) return;
-        if (Physics.Raycast(position + Vector3.up * 0.6f, Vector3.down, out var hit, 2.5f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+        if (FirstSurface(position + Vector3.up * 0.6f, Vector3.down, 2.5f, out var hit) && hit.normal.y > 0.35f)
             s.Place(hit.point, hit.normal, radius * 2f, grow: true);
     }
 

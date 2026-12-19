@@ -1153,6 +1153,10 @@ public static class RigVerification
         Vector3 blastPos = player.transform.position - player.transform.forward * 2.0f + Vector3.up * 0.5f;
         Vector3 startPos = player.transform.position;
         Blast.Explode(blastPos, 9f, 500f, null, null, 0f);
+        int stuckOnPlayer = 0;
+        foreach (var tr in player.GetComponentsInChildren<Transform>(true))
+            if (tr.name.Contains("Decal")) stuckOnPlayer++;
+        Check("Explosions never parent decals onto the player", stuckOnPlayer == 0, "decalsOnPlayer=" + stuckOnPlayer);
         yield return 0.25f;
         float distFlown = Vector3.Distance(player.transform.position, startPos);
         Check("Massive explosion sends the player flying without killing them",
