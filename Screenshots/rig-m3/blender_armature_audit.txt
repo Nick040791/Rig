@@ -1,0 +1,17 @@
+Nicholas armature audit (Assets/Characters/NicholasTactical/Nicholas_Tactical_Production.fbx)
+checks passed=13 failed=0 warnings=1
+
+[PASS] One armature in the file: 1 armature(s)
+[PASS] Humanoid body bones present: all 23
+[PASS] Finger chains present (5 fingers x 3 bones x 2 hands): 30 finger bones
+[PASS] Single root bone: root
+[PASS] Pelvis is a child of root: root
+[PASS] Armature object transform is identity (applied): loc=(0.0, 0.0, 0.0) rot=(-0.0, 0.0, 0.0) scale=(1.0, 1.0, 1.0)
+[PASS] Mesh 'Nicholas_Mesh' transform is identity (applied): loc=(0.0, 0.0, 0.0) rot=(0.0, -0.0, 0.0) scale=(1.0, 1.0, 1.0)
+[PASS] Mesh 'Nicholas_Mesh' is skinned to the armature: ARMATURE
+[PASS] Mesh 'Nicholas_Mesh' vertex groups all name real bones: 72 groups
+[PASS] Mesh 'Nicholas_Mesh' has at most 4 skin influences per vertex: 0 of 35234 vertices over
+[WARN] No action animates the root bone or the pelvis location (root-motion optional): 8 of 16 actions key the root / pelvis; harmless while Apply Root Motion is off
+[PASS] Metric units at scale 1.0: METRIC x1.0
+[PASS] Character stands about 1.7-2.0 m tall: 1.93 m
+[PASS] Info: scene fps 24 (Unity strike clips are baked at 60 fps by RigStrikeBaker); 88 bones, 16 action(s): CharacterRig|01_Tactical_Idle_Ready, CharacterRig|02_Tactical_Walk_Aim, CharacterRig|03_Tactical_Sprint_LowReady, CharacterRig|04_Crouch_Idle_Aim, CharacterRig|05_ADS_Fire_Recoil, CharacterRig|06_Tactical_Reload, CharacterRig|07_Cover_Peek_LR, CharacterRig|08_QA_Facial_ARKit, Key|01_Tactical_Idle_Ready, Key|02_Tactical_Walk_Aim, Key|03_Tactical_Sprint_LowReady, Key|04_Crouch_Idle_Aim, Key|05_ADS_Fire_Recoil, Key|06_Tactical_Reload, Key|07_Cover_Peek_LR, Key|08_QA_Facial_ARKit

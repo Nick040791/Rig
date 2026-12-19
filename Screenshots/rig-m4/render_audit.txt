@@ -1,0 +1,77 @@
+Rig render budget audit (Milestone 4)  2026-12-18T18:41:23
+checks passed=17 failed=0 skipped=0
+
+[PASS] PC URP asset and renderer exist: Assets/SourceFiles/Settings/PC_RPAsset.asset
+[PASS] Universal Renderer is Forward+: m_RenderingMode=2 (2 = Forward+)
+[PASS] SRP Batcher on: m_UseSRPBatcher=1
+[PASS] GPU Resident Drawer = Instanced Drawing: m_GPUResidentDrawerMode=1
+[PASS] GPU Occlusion Culling on: m_GPUResidentDrawerEnableOcclusionCullingInCameras=1
+[PASS] BatchRendererGroup Variants = Keep All: KeepAll
+[PASS] The default render pipeline is the PC asset: Assets/SourceFiles/Settings/PC_RPAsset.asset
+[PASS] Render Graph active (Compatibility Mode off): enableRenderCompatibilityMode=False (setting obsolete: Render Graph always on)
+[PASS] Static batching off for Standalone: m_StaticBatching=False
+[PASS] Every non-exempt scene shader is SRP Batcher compatible: 9 shaders (1 exempt)
+[PASS] No scene material uses the built-in Standard shader (it renders magenta under URP): ok
+[PASS] Project URP shaders (URP_PSXLit and friends) are SRP Batcher compatible: ok
+[PASS] Static meshes are not Read/Write enabled: 6 models checked
+[PASS] Animation compression is on for imported clips: ok
+[PASS] Textures are power-of-two (or NPOT-scaled): 72 textures checked
+[PASS] Textures use runtime compression: ok
+[PASS] Shader Variant Loading Settings are explicit (chunk size and chunk count set): size 16 MB, count 8 (Tools/Rig/Apply Render Budget Settings sets 16 MB / 8)
+
+PC_RPAsset  shadow distance=50 m, MSAA=1, HDR=1
+Linux player graphics APIs: Vulkan, OpenGLCore (GPU Resident Drawer needs Vulkan / D3D; with OpenGL Core it is silently off)
+
+Scenes audited: 21 (18 Zone 1 cell scenes)
+Shaders used by materials in the audited scenes (9):
+  /_Vefects_/SH_Vefects_Extra_Particles_URP               batcher OK  <TestArena.unity,WorldData.unity>
+  /_Vefects_/SH_Vefects_Zap_URP                           batcher OK  <TestArena.unity,WorldData.unity>
+  cts/SH_Vefects_VFX_Easy_Shockwave_Distortion_URP_URP    batcher OK  <TestArena.unity,WorldData.unity>
+  Mirza Beig/Distortion Shockwave Particle                batcher OK  <TestArena.unity,WorldData.unity>
+  Skybox/Cubemap                                          NOT batcher compatible: code 10 - Unknown compatibility code (_Exposure) (exempt: particle / post-process / special)  <TestArena.unity,WorldData.unity>
+  TestArena/URP HQ Explosion Flipbook                     batcher OK  <TestArena.unity,WorldData.unity>
+  TestArena/URP PSX Lit                                   batcher OK  <TestArena.unity>
+  Universal Render Pipeline/Lit                           batcher OK  <TestArena.unity,WorldData.unity,MapData.unity,Zone1 cells>
+  Vefects/SH_Vefects_VFX_Easy_Shockwave_URP               batcher OK  <TestArena.unity,WorldData.unity>
+
+PSX Shader Kit and TestArena VFX shaders (21):
+  Hidden/PSX-Dithering                                    n/a (full-screen / particle): code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/ImageEffects/PSX-Dithering.shader]
+  Hidden/PSX-Interlacing                                  n/a (full-screen / particle): code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/ImageEffects/PSX-Interlacing.shader]
+  Hidden/PSX-Pixelation                                   n/a (full-screen / particle): code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/ImageEffects/PSX-Pixelation.shader]
+  Hidden/PSX-PostProcess                                  n/a (full-screen / particle): code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/ImageEffects/PSX-PostProcess.shader]
+  Hidden/PSX-PostProcess-Accurate                         n/a (full-screen / particle): code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/ImageEffects/PSX-PostProcess-Accurate.shader]
+  PSX/Lite/Unlit                                          NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-Lite-Unlit.shader]
+  PSX/Lite/Unlit Cutout                                   NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-Lite-UnlitTransparentCutout.shader]
+  PSX/Lite/Unlit Transparent                              NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-Lite-UnlitTransparent.shader]
+  PSX/Lite/Vertex Lit                                     NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-Lite-VertexLit.shader]
+  PSX/Lite/Vertex Lit Cutout                              NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-Lite-VertexLitTransparentCutout.shader]
+  PSX/Lite/Vertex Lit Transparent                         NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-Lite-VertexLitTransparent.shader]
+  PSX/Unlit                                               NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-Unlit.shader]
+  PSX/Unlit Cutout                                        NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-UnlitTransparentCutout.shader]
+  PSX/Unlit Transparent                                   NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-Unlit Transparent.shader]
+  PSX/Unlit Transparent                                   NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-UnlitTransparent.shader]
+  PSX/Vertex Lit                                          NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-VertexLit.shader]
+  PSX/Vertex Lit Cutout                                   NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-VertexLitTransparentCutout.shader]
+  PSX/Vertex Lit Transparent                              NOT compatible: code 1 - Unknown compatibility code ()  [Assets/PSXShaderKit/Shaders/PSX-VertexLitTransparent.shader]
+  TestArena/URP HQ Explosion Flipbook                     batcher OK  [Assets/VFX/TestArena/Shaders/URP_HQExplosionFlipbook.shader]
+  TestArena/URP PSX Lit                                   batcher OK  [Assets/VFX/TestArena/Shaders/URP_PSXLit.shader]
+  TestArena/URP PSX PostProcess                           n/a (full-screen / particle): code 10 - Unknown compatibility code (_ScanlineStrength)  [Assets/VFX/TestArena/Shaders/URP_PSXPostProcess.shader]
+Built-in-pipeline PSX Kit CG shaders, unused under URP and not batcher compatible: PSX/Lite/Unlit, PSX/Lite/Unlit Cutout, PSX/Lite/Unlit Transparent, PSX/Lite/Vertex Lit, PSX/Lite/Vertex Lit Cutout, PSX/Lite/Vertex Lit Transparent, PSX/Unlit, PSX/Unlit Cutout, PSX/Unlit Transparent, PSX/Unlit Transparent, PSX/Vertex Lit, PSX/Vertex Lit Cutout, PSX/Vertex Lit Transparent
+
+Import discipline over project-owned roots (Assets/Levels, Assets/Characters, Assets/Models, Assets/VFX/TestArena): 6 models, 72 textures
+URP Global Settings Assets/SourceFiles/Settings/UniversalRenderPipelineGlobalSettings.asset strip-related properties:
+  m_ShaderStrippingSetting.m_StripRuntimeDebugShaders = True
+  m_URPShaderStrippingSetting.m_StripUnusedPostProcessingVariantsAndResources = True
+  m_URPShaderStrippingSetting.m_StripUnusedVariants = True
+  m_URPShaderStrippingSetting.m_StripScreenCoordOverrideVariants = True
+  m_URPShaderStrippingSetting.m_Strip2DUnusedVariants = False
+  m_StripDebugVariants = True
+  m_StripUnusedPostProcessingVariants = True
+  m_StripUnusedVariants = True
+  m_StripScreenCoordOverrideVariants = True
+  m_Settings.m_SettingsList.m_List.Array.data[0].m_StripUnusedPostProcessingVariantsAndResources = True
+  m_Settings.m_SettingsList.m_List.Array.data[0].m_StripUnusedVariants = True
+  m_Settings.m_SettingsList.m_List.Array.data[0].m_StripScreenCoordOverrideVariants = True
+  m_Settings.m_SettingsList.m_List.Array.data[0].m_Strip2DUnusedVariants = False
+  m_Settings.m_SettingsList.m_List.Array.data[16].m_StripRuntimeDebugShaders = True
+Shader Variant Loading Settings: default chunk size 16 MB, default chunk count 8; Linux override 16 MB / 8

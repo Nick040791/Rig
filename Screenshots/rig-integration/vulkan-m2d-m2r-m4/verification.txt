@@ -1,0 +1,83 @@
+Rig verification (Milestone 1 regression + Milestone 2 combat)  2026-12-18T18:41:25
+checks passed=57 failed=0  console errors=0 warnings=0
+
+Unity 6000.6.12f1  fixedDeltaTime=0.016667
+[PASS] 60 Hz fixed timestep: Time.fixedDeltaTime=0.016667
+[PASS] Player has RigLocomotion + RigTraversalVfx: rig=True
+[PASS] Traversal course present: RigTraversalCourse/RigCourseStart
+[PASS] Animator has Rig parameters: all 18
+MaxSprintSpeed=18.50 m/s (41.38 mph)  jogSpeed=6.00  maxJumpHeight(x1)=28.00 m  airDashes=2
+
+================ MILESTONE 2 combat ================
+[PASS] Player carries RigCombat, shield and lock-on: hub=True
+
+== M2R recoil backflip ==
+[PASS] Animator has the RecoilFlip / RecoilBackflip parameters: controller parameters
+[PASS] Control: without firing the jump keeps its forward momentum: planar 12.07 -> 12.07 m/s
+Game view Screenshots/q1/m2_recoil_backflip.png state=RecoilFlip frame=852
+[PASS] Heavy launcher fired airborne triggers the recoil backflip: flips +1, states RecoilFlip
+[PASS] Recoil cancels forward momentum: planar 12.07 -> 3.20 m/s, along heading -3.20 m/s
+[PASS] Recoil forces a landing (no dash or glide): landed after 0.52 s from 10.88 m, states RecoilFlip
+[PASS] Fallback pose flips the body backwards: max hip rotation 360.00 deg, flip duration 0.49 s
+recoil backflip: planar speed 0.12 s after the shot 3.20 m/s (control without firing 12.07 m/s)
+[PASS] Grounded launcher fire does not flip: flips +0
+[PASS] Airborne rifle fire does not flip: flips +0
+[PASS] Airborne grenade launcher fire does not flip: equipped=True, airborne at the shot=True, grenades +1, flips +0
+
+== M2D dodge ==
+[PASS] Dodge window is 0.25 s base and 25% wider with Predictive Threat LiDAR: base 0.25 s, upgraded 0.31 s
+[PASS] A hit 0.28 s away is outside the base window and inside the widened one: base False, upgraded True
+[PASS] A retracted telegraph is no longer dodgeable: before True, after False
+Game view Screenshots/q1/m2_dodge_roll.png state=Dodge frame=1614
+[PASS] Press inside the window starts a dodge and not a jump: state at press+0.1s Jog, dodges +1, states Dodge,Jog
+[PASS] Dodge grants invulnerability through the impact: invulnerable at press True, at the impact True, hit absorbed +1, health lost 0.00
+[PASS] Timed dodge ends behind the attacker, facing its back: behind by 1.60 m at (100.00, 0.00, -18.40), facing the attacker (dot 0.99) at the end of the dodge
+[PASS] The shot aimed at the original spot misses: hitCombatant=False, health lost 0.00
+[PASS] Counter opening is marked on the attacker: ready=True
+[PASS] Dodge fallback pose rolls the body: max roll 360.00 deg
+Game view Screenshots/q1/m2_dodge_counter.png state=Jog frame=1656
+[PASS] Late dodge: invulnerability absorbs the hit: dodges +1, hits avoided +1, health lost 0.00
+[PASS] Press well before the window is an ordinary jump: state Fall, dodges +0
+[PASS] Press after the impact is not a dodge and the hit lands: dodges +0, health lost 80.00
+[PASS] Dodge keeps horizontal momentum: sprint 18.50 m/s, min during dodge 18.50, after 18.50 (41.38 mph)
+[PASS] Dodge works in mid-air and the Rig still lands: dodges +1, landed True state Fall
+[PASS] Bot telegraphs its shot on a Rig player and the shot lands after the telegraph: telegraph -> hit 0.43 s, health lost 113.00 (telegraphTime 0.42)
+[PASS] A timed dodge beats the bot's telegraphed shot: dodges +1, health lost 0.00, player 1.60 m from the bot
+Game view Screenshots/q1/m2_dodge_vs_bot.png state=Jog frame=2539
+[PASS] A bot disabled mid-telegraph retracts it and fires no stale shot on return: threat live True, retracted on disable True, health lost 0.00, new announcements 0
+
+== M4 render pipeline audit and explosion stress ==
+graphics device: Vulkan / NVIDIA GeForce GTX 1070
+[PASS] [audit] PC URP asset and renderer exist: Assets/SourceFiles/Settings/PC_RPAsset.asset
+[PASS] [audit] Universal Renderer is Forward+: m_RenderingMode=2 (2 = Forward+)
+[PASS] [audit] SRP Batcher on: m_UseSRPBatcher=1
+[PASS] [audit] GPU Resident Drawer = Instanced Drawing: m_GPUResidentDrawerMode=1
+[PASS] [audit] GPU Occlusion Culling on: m_GPUResidentDrawerEnableOcclusionCullingInCameras=1
+[PASS] [audit] BatchRendererGroup Variants = Keep All: KeepAll
+[PASS] [audit] The default render pipeline is the PC asset: Assets/SourceFiles/Settings/PC_RPAsset.asset
+[PASS] [audit] Render Graph active (Compatibility Mode off): enableRenderCompatibilityMode=False (setting obsolete: Render Graph always on)
+[PASS] [audit] Static batching off for Standalone: m_StaticBatching=False
+[PASS] [audit] Every non-exempt scene shader is SRP Batcher compatible: 9 shaders (1 exempt)
+[PASS] [audit] No scene material uses the built-in Standard shader (it renders magenta under URP): ok
+[PASS] [audit] Project URP shaders (URP_PSXLit and friends) are SRP Batcher compatible: ok
+[PASS] [audit] Static meshes are not Read/Write enabled: 6 models checked
+[PASS] [audit] Animation compression is on for imported clips: ok
+[PASS] [audit] Textures are power-of-two (or NPOT-scaled): 72 textures checked
+[PASS] [audit] Textures use runtime compression: ok
+[PASS] [audit] Shader Variant Loading Settings are explicit (chunk size and chunk count set): size 16 MB, count 8 (Tools/Rig/Apply Render Budget Settings sets 16 MB / 8)
+GPU Resident Drawer active at runtime: True
+[PASS] GPU Resident Drawer is active on a Vulkan / D3D device: Vulkan
+render stats at idle (Vulkan, GPU Resident Drawer on): drawCalls 257, setPassCalls 69, triangles 306842, vertices 314712
+Game view Screenshots/q1/m4_explosion_stress_peak.png state=Jog frame=2793
+stress: 72 fuel-drum blasts, HQ explosions spawned 72 (recycled 69, pool slots 6), shockwaves spawned 216 (recycled 215, pool slots 24)
+peak live particles 3369 over 76 systems, peak debris 0, frame ms avg 3.40 worst 61.14 (Editor, Vulkan; informational)
+VFX texture memory 16.11 MB; GameObjects 1461 -> 1461; managed heap delta -0.52 MB
+[PASS] HQ Explosions and shockwaves ran from fixed ring pools (slots never grew): HQ slots 6 (cap 6), shockwave slots 24 (cap 24)
+[PASS] More blasts than slots were absorbed by recycling the oldest slot: HQ 72 spawns / 69 recycles, shockwave 216 / 215
+[PASS] Live particles stayed under the budget at the burst peak: 3369 <= 6000
+[PASS] Debris stayed under its cap: 0 <= 96
+[PASS] VFX texture memory is under budget: 16.11 MB <= 48 MB
+[PASS] No VFX objects leaked (scene object count settled near its start): 1461 -> 1461
+VFX telemetry: launchShockwaves=7 landingShockwaves=5 dashShockwaves=0 skippedMissingPrefab=0 totalAssetStoreShockwavesSpawned=247
+[PASS] Expected shockwave hooks fired through TestArenaVfxLibrary: launch=7 land=5 dash=0 missing=0
+[PASS] No console errors during play: 0 errors/exceptions
