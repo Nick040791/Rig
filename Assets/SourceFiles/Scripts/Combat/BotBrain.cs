@@ -30,6 +30,16 @@ public class BotBrain : MonoBehaviour
     Light muzzleFlash;
     float tracerOffAt;
 
+    // Attacks on a Rig player are telegraphed so the timed dodge (spec 2.1) has something to react to: the bot locks its
+    // aim, shows a faint laser and the shot lands telegraphTime later at the locked point.
+    [Tooltip("Seconds between the telegraph and the shot when the target is a Rig player.")]
+    public float telegraphTime = 0.42f;
+    float pendingShotAt = -1f;
+    Combatant pendingTarget;
+    Vector3 lockedAim;
+    static readonly Color TracerColor = new Color(1f, 0.75f, 0.35f, 0.9f);
+    static readonly Color TelegraphColor = new Color(1f, 0.25f, 0.2f, 0.35f);
+
     void Awake()
     {
         cc = GetComponent<CharacterController>();
@@ -48,7 +58,7 @@ public class BotBrain : MonoBehaviour
         tracer.positionCount = 2;
         tracer.startWidth = 0.014f;
         tracer.endWidth = 0.005f;
-        tracer.material = new Material(Shader.Find("Sprites/Default")) { color = new Color(1f, 0.75f, 0.35f, 0.9f) };
+        tracer.material = new Material(Shader.Find("Sprites/Default")) { color = TracerColor };
         tracer.enabled = false;
 
         var flashGo = new GameObject("BotMuzzleFlash");
@@ -88,7 +98,7 @@ public class BotBrain : MonoBehaviour
         if (tracer.enabled && Time.time > tracerOffAt) tracer.enabled = false;
         if (muzzleFlash != null && muzzleFlash.intensity > 0f)
             muzzleFlash.intensity = Mathf.Max(0f, muzzleFlash.intensity - Time.deltaTime * 50f);
-        if (me == null || !me.Alive) { SetAnimSpeed(0f); return; }
+        if (me == null || !me.Alive) { CancelTelegraph(); SetAnimSpeed(0f); return; }
 
         if (Time.time > nextTargetAt) { nextTargetAt = Time.time + 0.4f; PickTarget(); }
 
@@ -106,10 +116,11 @@ public class BotBrain : MonoBehaviour
             else if (dist < preferredRange * 0.55f) move = -Flat(target.transform.position - transform.position).normalized;
             else move = Vector3.Cross(Vector3.up, Flat(target.transform.position - transform.position).normalized) * 0.55f;
 
-            if (Time.time >= nextShotAt) Fire();
+            UpdateAttack(canSee);
         }
         else
         {
+            CancelTelegraph();
             if (Time.time > nextWanderAt) NextWander();
             var toGoal = Flat(wanderGoal - transform.position);
             if (toGoal.magnitude < 1.2f) NextWander();
@@ -219,13 +230,54 @@ public class BotBrain : MonoBehaviour
         target = bestC;
     }
 
-    void Fire()
+    void UpdateAttack(bool canSee)
+    {
+        if (pendingShotAt >= 0f)
+        {
+            if (target != pendingTarget || !canSee || pendingTarget == null || !pendingTarget.Alive) { CancelTelegraph(); return; }
+            var from = MuzzlePosition();
+            tracer.material.color = TelegraphColor;
+            tracer.SetPosition(0, from);
+            tracer.SetPosition(1, lockedAim);
+            tracer.enabled = true;
+            tracerOffAt = Time.time + 0.1f;
+            if (Time.time >= pendingShotAt)
+            {
+                CancelTelegraph();
+                Fire(lockedAim);
+            }
+            return;
+        }
+        if (Time.time < nextShotAt) return;
+        if (target != null && target.Alive && target.GetComponent<RigLocomotion>() != null)
+        {
+            pendingTarget = target;
+            lockedAim = target.AimPoint.position;
+            pendingShotAt = Time.time + telegraphTime;
+            RigThreat.Announce(me, target, telegraphTime);
+        }
+        else Fire(null);
+    }
+
+    void CancelTelegraph()
+    {
+        if (pendingShotAt < 0f) return;
+        pendingShotAt = -1f;
+        pendingTarget = null;
+        tracer.material.color = TracerColor;
+        tracer.enabled = false;
+    }
+
+    Vector3 MuzzlePosition()
+        => weaponMuzzle != null ? weaponMuzzle.position : transform.position + Vector3.up * 1.35f + transform.forward * 0.4f;
+
+    void Fire(Vector3? aimAt)
     {
         if (target == null || !target.Alive) return;
         nextShotAt = Time.time + fireInterval * Random.Range(0.85f, 1.25f);
 
-        var from = weaponMuzzle != null ? weaponMuzzle.position : transform.position + Vector3.up * 1.35f + transform.forward * 0.4f;
-        var to = target.AimPoint.position;
+        var from = MuzzlePosition();
+        var to = aimAt ?? target.AimPoint.position;
         Vector3 dirToTarget = (to - from).normalized;
         float spread = Mathf.Lerp(2.0f, 0.25f, accuracy);
         Vector3 dir = Quaternion.Euler(
@@ -243,6 +295,7 @@ public class BotBrain : MonoBehaviour
             muzzleFlash.transform.position = from;
             muzzleFlash.intensity = 5.0f;
         }
+        tracer.material.color = TracerColor;
         tracer.SetPosition(0, from);
         tracer.SetPosition(1, end);
         tracer.enabled = true;

@@ -23,7 +23,10 @@ public class PlayerCombat : MonoBehaviour
         /// Rounds carried beyond the magazine. -1 = default (3 spare magazines, 2 for projectiles).
         public int reserve = -1;
         public int ReserveAmmo => reserve >= 0 ? reserve : (kind == PlayerWeaponKind.Hitscan ? mag * 3 : mag * 2);
-        public bool heavyLauncher => kind == PlayerWeaponKind.Rocket;
+        /// Impact-detonating launcher with a flat trajectory that does not kick the shooter back (the M32 MGL, spec 2.2).
+        public bool grenadeLauncher;
+        /// Missile-class launcher: firing it airborne triggers the recoil backflip that cancels forward momentum (spec 2.2).
+        public bool heavyLauncher => kind == PlayerWeaponKind.Rocket && !grenadeLauncher;
         /// A loose infantry weapon picked up with B / Circle that is not part of the wheel loadout (InfantryFirearm mode).
         public bool infantryPickup;
         /// Rounds per minute implied by the fire interval (reporting only).
@@ -282,6 +285,34 @@ public class PlayerCombat : MonoBehaviour
             w.cameraShake = 0.20f;
             w.dropMass = 7.5f;
             w.dropSize = new Vector3(0.15f, 0.25f, 0.90f);
+        }),
+
+        // Grenade launcher class (spec 2.2, M32 MGL): 3 rounds per second, 6-round drum with 25 in reserve, about 250 ft/s (76 m/s)
+        // on a flat line, detonating on impact. It borrows the Bravo launcher model and sounds; no new art. The wheel launcher
+        // (Launcher_G) stays the 30 RPM, 7-rocket missile class.
+        PickupVariant(Pack("Launcher_G", 210f, 1f / 3f, 6, 3.2f, .15f,
+            new Vector3(0,.067f,.877f), new Vector3(0,-.046f,-.041f),
+            new Vector3(0,.125f,0), .39f), w =>
+        {
+            w.name = "M32 MGL";
+            w.audioName = "Launcher_G";
+            w.kind = PlayerWeaponKind.Rocket;
+            w.grenadeLauncher = true;
+            w.automatic = true;
+            w.reserve = 25;
+            w.maxRange = 250f;
+            w.projectileModel = "Weapons/Bravo/Grenade_E";
+            w.projectileSpeed = 76.2f;
+            w.projectileGravity = 0f;
+            w.fuse = 4f;
+            w.blastRadius = 4.5f;
+            w.cameraShake = .40f;
+            w.recoilKick = 26f;
+            w.recoilAmount = .60f;
+            w.ejectShells = false;
+            w.supportCanonical = new Vector3(-.008f,.025f,.238f);
+            w.dropMass = 5.2f;
+            w.dropSize = new Vector3(.18f,.25f,1.28f);
         }),
     };
 

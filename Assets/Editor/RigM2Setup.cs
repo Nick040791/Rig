@@ -57,7 +57,7 @@ public static class RigM2Setup
         // The combat range is generated, so rebuild it whenever its pickups no longer match the current loadout
         // (older scenes carry an AK74 pickup keyed by loadout index, and no loose M249 machine gun).
         var existingRange = GameObject.Find(RigCombatPropsBuilder.RootName);
-        bool stale = existingRange != null && !HasPickup(existingRange, "M249");
+        bool stale = existingRange != null && !(HasPickup(existingRange, "M249") && HasPickup(existingRange, "M32 MGL"));
         if (stale) UnityEngine.Object.DestroyImmediate(existingRange);
         if (existingRange == null || stale)
         {

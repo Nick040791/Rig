@@ -110,10 +110,18 @@ public static class TacticalCharacterBuilder
         c.parameters = parameters;
     }
 
+    static AnimatorControllerLayer[] RenameLayer(AnimatorController ctrl, int index, string name)
+    {
+        var layers = ctrl.layers;
+        layers[index].name = name;
+        return layers;
+    }
+
     static void BuildBaseLayer(AnimatorController ctrl)
     {
         var sm = ctrl.layers[0].stateMachine;
-        sm.name = "Locomotion";
+        ctrl.layers = RenameLayer(ctrl, 0, RigAnimatorLayers.BaseLocomotion);
+        sm.name = RigAnimatorLayers.BaseLocomotion;
         foreach (var s in sm.states.ToArray()) sm.RemoveState(s.state);
 
         // Standing states
@@ -254,10 +262,10 @@ public static class TacticalCharacterBuilder
 
     static void BuildUpperBodyLayer(AnimatorController ctrl, AvatarMask mask)
     {
-        ctrl.AddLayer("Upper Body");
+        ctrl.AddLayer(RigAnimatorLayers.FirearmOverride);
         var layers = ctrl.layers;
         layers[1].avatarMask = mask;
-        layers[1].defaultWeight = 1f;
+        layers[1].defaultWeight = 0f;   // TacticalCharacterAnimation drives it: 1.0 while a firearm is drawn, 0 in DualRigMelee
         layers[1].blendingMode = AnimatorLayerBlendingMode.Override;
         ctrl.layers = layers;
         var sm = ctrl.layers[1].stateMachine;
@@ -321,7 +329,7 @@ public static class TacticalCharacterBuilder
 
     static void BuildHitLayer(AnimatorController ctrl, AvatarMask mask)
     {
-        ctrl.AddLayer("Hit Reactions");
+        ctrl.AddLayer(RigAnimatorLayers.HitReactions);
         var layers = ctrl.layers;
         layers[2].avatarMask = mask;
         layers[2].defaultWeight = 0.38f;

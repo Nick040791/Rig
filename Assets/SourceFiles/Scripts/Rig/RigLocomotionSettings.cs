@@ -33,7 +33,10 @@ public enum RigState
     AirDash = 7,
     Fall = 8,
     /// Heavy launcher fired in the air: cancels forward momentum and forces a landing (spec 2.2). Ends on touchdown.
-    RecoilFlip = 9
+    RecoilFlip = 9,
+    /// Timed dodge (spec 2.1): jump button pressed inside the dodge window of a telegraphed attack. Invulnerable, keeps
+    /// horizontal momentum and lands the Rig behind the attacker.
+    Dodge = 10
 }
 
 /// MSP Rig workbench multipliers (spec 1.2). Every field is neutral at its default so Milestone 1 plays
@@ -169,6 +172,22 @@ public class RigLocomotionTuning
     public Vector2 recoilFlipDurationRange = new Vector2(0.35f, 0.9f);
     [Tooltip("Minimum height above ground for a recoil backflip (m).")]
     public float recoilMinHeight = 0.6f;
+
+    [Header("Dodge (timed, shares the jump button)")]
+    [Tooltip("Press this many seconds before a telegraphed hit lands or earlier and it is a plain jump. Predictive Threat LiDAR widens it by 25%.")]
+    public float dodgeWindow = RigThreat.BaseDodgeWindow;
+    [Tooltip("Length of the dodge state (s).")]
+    public float dodgeDuration = 0.32f;
+    [Tooltip("Seconds into the dodge when the Rig slips to its counter-position behind the attacker.")]
+    public float dodgeBlinkTime = 0.12f;
+    [Tooltip("How far behind the attacker's back the Rig reappears (m).")]
+    public float dodgeCounterDistance = 1.6f;
+    [Tooltip("Invulnerability kept after the telegraphed impact time (s).")]
+    public float dodgeIFrameTail = 0.12f;
+    [Tooltip("Minimum seconds between dodges.")]
+    public float dodgeCooldown = 0.5f;
+    [Tooltip("How long the counter opening stays marked on the attacker after a timed dodge (s).")]
+    public float dodgeCounterWindow = 1.5f;
 
     [Header("Landing")]
     // The suit absorbs falls on Rig-owned landings only. Tactical falls use normal damage.

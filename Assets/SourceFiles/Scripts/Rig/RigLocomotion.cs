@@ -85,6 +85,23 @@ public class RigLocomotion : MonoBehaviour
     public float RecoilFlipDuration => recoilFlipDuration;
     float recoilFlipDuration = 0.6f;
     public int RecoilFlips { get; private set; }
+
+    // ---- dodge (spec 2.1) ----
+    /// Seconds before a telegraphed hit lands in which a jump press becomes a dodge (base window x Predictive Threat LiDAR).
+    public float DodgeWindow => tuning.dodgeWindow * Upgrades.DodgeWindowMultiplier;
+    public float DodgeProgress => state == RigState.Dodge ? Mathf.Clamp01((Time.time - dodgeStart) / Mathf.Max(0.05f, tuning.dodgeDuration)) : 0f;
+    /// Timed dodges performed.
+    public int Dodges { get; private set; }
+    /// True when the last dodge reappeared behind the attacker (false: side-stepped or stayed put under i-frames).
+    public bool LastDodgeCounter { get; private set; }
+    public Combatant CounterTarget { get; private set; }
+    public bool CounterReady => CounterTarget != null && CounterTarget.Alive && Time.time < counterUntil;
+    /// (attacker, position the Rig ended up at)
+    public event Action<Combatant, Vector3> Dodged;
+    float dodgeStart = -10f, dodgeCooldownUntil, counterUntil;
+    bool dodgeBlinked, dodgeHasDest, dodgeSkipInterp, dodgeFacing;
+    float dodgeFaceUntil;
+    Vector3 dodgeDest, dodgeAttackerPos;
     /// The live upgrade profile (a runtime clone of the asset, or the explicit override).
     public MSPRigUpgradeProfile Upgrades
     {
@@ -425,8 +442,9 @@ public class RigLocomotion : MonoBehaviour
         }
 
         Vector3 prev = transform.position;
+        dodgeSkipInterp = false;
         Simulate(dt);
-        RecordSim(prev, transform.position);
+        RecordSim(dodgeSkipInterp ? transform.position : prev, transform.position);
     }
 
     // PlayerMotor runs after the Rig on each fixed tick. Share its actual
@@ -523,6 +541,9 @@ public class RigLocomotion : MonoBehaviour
         bool jumpRelease = jumpReleaseLatch;
         jumpPressLatch = false; jumpReleaseLatch = false;
 
+        // Spec 2.1: the jump button doubles as the dodge when it lands inside a telegraphed attack's window.
+        if (jumpPress && TryBeginDodge()) jumpPress = false;
+
         // Touch-down: this tick starts grounded while still in an airborne state (impact = last tick's vertical speed).
         if (grounded && IsAirborneState(state) && !(state == RigState.ChargedJump && charging))
             OnTouchDown(lastVy);
@@ -556,6 +577,9 @@ public class RigLocomotion : MonoBehaviour
                 break;
             case RigState.RecoilFlip:
                 StepRecoilFlip(dt);
+                break;
+            case RigState.Dodge:
+                StepDodge(dt);
                 break;
         }
 
@@ -905,6 +929,120 @@ public class RigLocomotion : MonoBehaviour
         if (grounded) return;   // OnTouchDown on the next tick ends the state
         vel.y = Mathf.Max(tuning.terminalFallSpeed, vel.y + tuning.gravity * tuning.recoilGravityScale * dt);
         MoveCharacter(vel * dt);
+    }
+
+    // ---- dodge (spec 2.1) ------------------------------------------------------------------------------------------
+    bool TryBeginDodge()
+    {
+        if (combatant == null || !combatant.Alive || Time.time < dodgeCooldownUntil || cc == null || !cc.enabled) return false;
+        switch (state)
+        {
+            case RigState.Jog: case RigState.Sprint: case RigState.Fall: case RigState.Glide: case RigState.AirDash: break;
+            case RigState.ChargedJump: if (charging) return false; break;     // the launch ascent counts as airborne, the ground charge does not
+            default: return false;
+        }
+        if (combatHub != null && combatHub.MovementLocked) return false;
+        if (!RigThreat.TryGetImminent(combatant, DodgeWindow, out var th)) return false;
+
+        RigThreat.MarkDodged(th.attacker, th.victim, th.impactTime);
+        Vector3 attackerPos = th.attacker.transform.position;
+        dodgeAttackerPos = attackerPos;
+        dodgeHasDest = FindCounterPosition(th, out dodgeDest, out bool behind);
+        LastDodgeCounter = dodgeHasDest && behind;
+        dodgeStart = Time.time;
+        dodgeBlinked = false;
+        dodgeCooldownUntil = Time.time + tuning.dodgeCooldown;
+        charging = false; dashTimer = 0f;
+        float iframes = Mathf.Max(tuning.dodgeDuration, th.impactTime - Time.time + tuning.dodgeIFrameTail);
+        combatant.GrantInvulnerability(iframes);
+        CounterTarget = th.attacker;
+        counterUntil = Time.time + tuning.dodgeCounterWindow;
+        Dodges++;
+        SetState(RigState.Dodge);
+        return true;
+    }
+
+    /// Picks where the Rig reappears: behind the attacker's back when there is room, otherwise a side-step clear of the
+    /// incoming line. `behind` reports whether the position is the counter-position; the return value whether any
+    /// destination was found.
+    bool FindCounterPosition(in RigThreat.Incoming th, out Vector3 dest, out bool behind)
+    {
+        Vector3 a = th.attacker.transform.position;
+        Vector3 fwd = Vector3.ProjectOnPlane(th.attacker.transform.forward, Vector3.up);
+        if (fwd.sqrMagnitude < 0.01f) fwd = th.attackerForward;
+        if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.ProjectOnPlane(a - transform.position, Vector3.up);
+        fwd.Normalize();
+        Vector3 side = Vector3.Cross(Vector3.up, fwd);
+        float d = tuning.dodgeCounterDistance;
+        Vector3[] offsets = { -fwd * d, -fwd * d + side * d * 0.8f, -fwd * d - side * d * 0.8f, -fwd * d * 1.6f };
+        foreach (var o in offsets)
+            if (TryStandAt(a + o, out dest)) { behind = true; return true; }
+
+        Vector3 toMe = Vector3.ProjectOnPlane(transform.position - a, Vector3.up);
+        Vector3 perp = Vector3.Cross(Vector3.up, toMe.sqrMagnitude > 0.01f ? toMe.normalized : fwd);
+        foreach (float sign in new[] { 1f, -1f })
+            if (TryStandAt(transform.position + perp * sign * 2.4f, out dest)) { behind = false; return true; }
+        dest = transform.position; behind = false;
+        return false;
+    }
+
+    readonly Collider[] standBuf = new Collider[16];
+
+    /// True when the capsule fits at the flat position (ground-snapped). Combatants and loose bodies do not block.
+    bool TryStandAt(Vector3 flat, out Vector3 pos)
+    {
+        pos = flat;
+        // Probe from chest height of the spot so a ceiling above a low room is never mistaken for the floor.
+        if (!CastFiltered(new Vector3(flat.x, flat.y + 1.0f, flat.z), Vector3.down, 3f, 0.1f, out var ground) || ground.normal.y < 0.6f) return false;
+        pos = new Vector3(flat.x, grounded ? ground.point.y : Mathf.Max(ground.point.y, transform.position.y), flat.z);
+        float r = Mathf.Max(0.05f, cc.radius - 0.03f);
+        float half = Mathf.Max(r, cc.height * 0.5f - 0.04f);
+        Vector3 c = pos + cc.center + Vector3.up * 0.06f;
+        int n = Physics.OverlapCapsuleNonAlloc(c + Vector3.up * (half - r), c - Vector3.up * (half - r), r, standBuf,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            var col = standBuf[i];
+            if (col == null || col.transform.IsChildOf(transform)) continue;
+            if (col.GetComponentInParent<Combatant>() != null) continue;
+            if (col.attachedRigidbody != null && !col.attachedRigidbody.isKinematic) continue;
+            return false;
+        }
+        return true;
+    }
+
+    void StepDodge(float dt)
+    {
+        float t = Time.time - dodgeStart;
+        if (!dodgeBlinked && t >= tuning.dodgeBlinkTime)
+        {
+            dodgeBlinked = true;
+            if (dodgeHasDest)
+            {
+                bool was = cc.enabled;
+                cc.enabled = false;
+                transform.position = dodgeDest;
+                cc.enabled = was;
+                Physics.SyncTransforms();
+                dodgeSkipInterp = true;
+            }
+            dodgeFacing = true;
+            dodgeFaceUntil = dodgeStart + tuning.dodgeDuration + 0.25f;   // keep looking at the attacker for the counter
+            Dodged?.Invoke(CounterTarget, transform.position);
+        }
+        // horizontal momentum is untouched (no steering, no drag); only gravity acts
+        if (grounded && vel.y <= 0f) vel.y = -3.5f;
+        else vel.y = Mathf.Max(tuning.terminalFallSpeed, vel.y + tuning.gravity * dt);
+        MoveCharacter(vel * dt);
+        if (t < tuning.dodgeDuration) return;
+
+        if (grounded)
+        {
+            dashesUsed = 0;
+            bool sprintingOn = sprintHeld && PlanarSpeed > tuning.sprintEnterSpeed * 0.8f;
+            SetState(sprintingOn || PlanarSpeed > tuning.jogSpeed * 1.25f ? RigState.Sprint : RigState.Jog);
+        }
+        else SetState(RigState.Fall);
     }
 
     // ---- vault ----------------------------------------------------------------------------------------------------
@@ -1281,6 +1419,20 @@ public class RigLocomotion : MonoBehaviour
             FacingValid = true;
             return;
         }
+        bool holdFacing = dodgeFacing && (state == RigState.Dodge
+            || (Time.time < dodgeFaceUntil && (state == RigState.Jog || state == RigState.Sprint || state == RigState.Fall)));
+        if (holdFacing)
+        {
+            Vector3 toAttacker = dodgeAttackerPos - transform.position;
+            toAttacker.y = 0f;
+            if (toAttacker.sqrMagnitude > 0.01f)
+            {
+                DesiredYaw = Mathf.Atan2(toAttacker.x, toAttacker.z) * Mathf.Rad2Deg;
+                FacingValid = true;
+                return;
+            }
+        }
+        dodgeFacing = false;
         if (TacticalIntent || WeaponRaised) return;   // aim/cover pose: camera-facing logic in PlayerMotor
         Vector3 h = state == RigState.AirDash ? dashDir : new Vector3(vel.x, 0f, vel.z);
         if (h.sqrMagnitude > 1.0f)

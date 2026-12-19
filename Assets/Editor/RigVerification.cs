@@ -356,6 +356,9 @@ public static partial class RigVerification
 
     static IEnumerator Run()
     {
+        // The player loop is throttled to about 1 fps when the Editor window is not focused (runInBackground is off in
+        // the project). With Time.captureFramerate that stretches the run by 60x, so keep it running in the background.
+        Application.runInBackground = true;
         Log("Unity " + Application.unityVersion + "  fixedDeltaTime=" + Time.fixedDeltaTime.ToString("0.000000"));
         Check("60 Hz fixed timestep", Mathf.Abs(Time.fixedDeltaTime - 1f / 60f) < 1e-5f, "Time.fixedDeltaTime=" + Time.fixedDeltaTime.ToString("0.000000"));
 
@@ -431,7 +434,7 @@ public static partial class RigVerification
         if (Want("S9")) yield return S9_Impacts();
         if (Want("Falls")) yield return FallDamageProfiles();
         if (GameViewCapture && Want("Ring")) yield return RingCapture();
-        if (Want("M2")) yield return RunM2(Want);
+        if (Want("M2") || (only.Length > 0 && (only.Contains("M3") || only.Contains("M4")))) yield return RunM2(Want);
 
         Log("VFX telemetry: launchShockwaves=" + RigTraversalVfx.LaunchShockwaves + " landingShockwaves=" + RigTraversalVfx.LandingShockwaves +
             " dashShockwaves=" + RigTraversalVfx.DashShockwaves + " skippedMissingPrefab=" + RigTraversalVfx.SkippedMissingPrefab +

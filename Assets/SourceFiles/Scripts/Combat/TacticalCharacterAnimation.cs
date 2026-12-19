@@ -178,7 +178,7 @@ public class TacticalCharacterAnimation : MonoBehaviour
     /// Smoothed 0..1 weight of the upper-body Firearm Override layer (1 in InfantryFirearm / HeavyTurret mode).
     public float FirearmOverrideWeight => firearmOverride;
     float firearmOverride;
-    int firearmLayer = -2;
+    int baseLayer = -1, firearmLayer = -2, hitLayer = -1;
 
     public float AimBlend => aim;
     public float Recoil => recoil;
@@ -637,9 +637,11 @@ public class TacticalCharacterAnimation : MonoBehaviour
         weaponSwitch = Mathf.MoveTowards(weaponSwitch, 1f, dt / Mathf.Max(0.05f, weaponSwitchTime));
 
         // Firearm override (spec 4.1 #4): upper-body layer weight 1.0 while a firearm / stripped weapon is drawn.
-        firearmOverride = Mathf.MoveTowards(firearmOverride, combat != null && combat.IsArmed && !dead ? 1f : 0f, dt * 8f);
+        // Without a PlayerCombat (bots) the weapon is always up, as before. The single writer of the layer weight.
+        if (firearmLayer == -2) ResolveLayers();
+        bool firearmDrawn = (combat == null || combat.IsArmed) && !dead;
+        firearmOverride = Mathf.MoveTowards(firearmOverride, firearmDrawn ? 1f : 0f, dt * 8f);
         if (HasParam("FirearmOverride")) anim.SetFloat("FirearmOverride", firearmOverride);
-        if (firearmLayer == -2) firearmLayer = anim.GetLayerIndex("Firearm Override");
         if (firearmLayer >= 0) anim.SetLayerWeight(firearmLayer, firearmOverride);
 
         // Second-order hit flinch spring
@@ -753,10 +755,23 @@ public class TacticalCharacterAnimation : MonoBehaviour
         if (HasParam("CoverSide")) anim.SetFloat("CoverSide", motor != null ? motor.CoverFacingSide : 1f, 0.06f, dt);
         if (HasParam("CoverMove")) anim.SetFloat("CoverMove", motor != null ? Mathf.Abs(motor.CoverMoveAlong) : 0f, 0.06f, dt);
 
-        if (anim.layerCount > 1)
-            anim.SetLayerWeight(1, dead ? 0f : Mathf.MoveTowards(anim.GetLayerWeight(1), armed ? 1f : 0f, 8f * dt));
-        if (anim.layerCount > 2) anim.SetLayerWeight(2, dead ? 0f : 0.38f);
+        if (hitLayer >= 0) anim.SetLayerWeight(hitLayer, dead ? 0f : 0.38f);
     }
+
+    /// Looks the layers up by their spec names (RigAnimatorLayers), accepting controllers that still use the old names.
+    void ResolveLayers()
+    {
+        baseLayer = RigAnimatorLayers.Find(anim, RigAnimatorLayers.BaseLocomotion, RigAnimatorLayers.LegacyBaseLocomotion, 0);
+        firearmLayer = RigAnimatorLayers.Find(anim, RigAnimatorLayers.FirearmOverride, RigAnimatorLayers.LegacyFirearmOverride, 1);
+        hitLayer = RigAnimatorLayers.Find(anim, RigAnimatorLayers.HitReactions, null, 2);
+        // A single-layer controller (bots with a simple controller) has no override layers to drive.
+        if (firearmLayer == baseLayer) firearmLayer = -1;
+        if (hitLayer == baseLayer || hitLayer == firearmLayer) hitLayer = -1;
+    }
+
+    public int BaseLayerIndex { get { if (firearmLayer == -2) ResolveLayers(); return baseLayer; } }
+    public int FirearmLayerIndex { get { if (firearmLayer == -2) ResolveLayers(); return firearmLayer; } }
+    public int HitLayerIndex { get { if (firearmLayer == -2) ResolveLayers(); return hitLayer; } }
 
     RigState lastRigState = RigState.Jog;
     int lastLaunchCount;
@@ -1336,6 +1351,9 @@ public class TacticalCharacterAnimation : MonoBehaviour
     /// Backflip rotation currently applied to the hips (degrees, backwards). Fallback pose until a clip exists.
     public float RecoilFlipAngle { get; private set; }
     float flipTuck;
+    /// Forward-roll rotation applied to the hips during a Rig dodge (degrees). Procedural until a roll clip exists.
+    public float DodgeRollAngle { get; private set; }
+    float dodgeTuck;
     float landingImpulse, fallPose, strideTwist;
     Vector2 bodyLean, leanVelocity;
 
@@ -1449,7 +1467,16 @@ public class TacticalCharacterAnimation : MonoBehaviour
         flipTuck = Mathf.Lerp(flipTuck, state == RigState.RecoilFlip ? Mathf.Sin(Mathf.Clamp01(flipP) * Mathf.PI) : 0f, blend);
         if (state == RigState.RecoilFlip && hips != null)
             hips.rotation = Quaternion.AngleAxis(-RecoilFlipAngle, right) * hips.rotation;
-        float lift = launchPose * 0.85f + vaultPose + coil + flipTuck + fallPose;        float trail = Mathf.Clamp01(glidePose + dashPose) * (1f - coil);
+        // Dodge: a quick forward tumble through the blink, then the body settles into the counter-position.
+        float dodgeP = state == RigState.Dodge ? Mathf.Clamp01(rigLoc.DodgeProgress / 0.7f) : 0f;
+        DodgeRollAngle = state == RigState.Dodge ? 360f * Mathf.SmoothStep(0f, 1f, dodgeP) : 0f;
+        dodgeTuck = Mathf.Lerp(dodgeTuck, state == RigState.Dodge ? Mathf.Sin(dodgeP * Mathf.PI) : 0f, blend);
+        if (state == RigState.Dodge && hips != null)
+        {
+            hips.position -= Vector3.up * (0.22f * dodgeTuck);
+            hips.rotation = Quaternion.AngleAxis(DodgeRollAngle, right) * hips.rotation;
+        }
+        float lift = launchPose * 0.85f + vaultPose + coil + flipTuck + dodgeTuck + fallPose;        float trail = Mathf.Clamp01(glidePose + dashPose) * (1f - coil);
         float weight = Mathf.Clamp01(lift + trail);
         if (weight < 0.001f) return;
         float sweep = Mathf.Clamp01(trail / weight);

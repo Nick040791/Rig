@@ -2,7 +2,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// Test props for the Milestone 2 B / Circle interactions: four vehicle weapons from the spec (APC Tow, Heli Rocket Pod,
-/// Tank Gatling, Heli Missile) a loose AR_X rifle pickup and the loose M249 machine gun pickup. Primitive meshes only, no new art. Called from
+/// Tank Gatling, Heli Missile) a loose AR_X rifle pickup and the loose M249 machine gun and M32 grenade launcher pickups. Primitive meshes only, no new art. Called from
 /// TestArenaBuilder.Run so regenerating the arena keeps them, and from RigM2Setup to add them to the saved scene.
 ///
 /// Layout: a short "combat range" west of the traversal lane (x 82..96, z -22..2), clear of the Milestone 1 test runs.
@@ -59,6 +59,7 @@ public static class RigCombatPropsBuilder
         // A wheel-loadout rifle (instant draw) and the loose machine gun that exists only as a pickup (spec 2.2).
         Pickup(root.transform, "AR_X_Pickup", "AR_X", "Assets/Resources/Weapons/Bravo/AR_X.prefab", 90f, new Vector3(7.5f, 0f, -4f), crate);
         Pickup(root.transform, "M249_Pickup", "M249", "Assets/Resources/Weapons/LowPoly/M249.prefab", 90f, new Vector3(7.5f, 0f, -6.4f), crate);
+        Pickup(root.transform, "M32_Pickup", "M32 MGL", "Assets/Resources/Weapons/Bravo/Launcher_G.prefab", 90f, new Vector3(7.5f, 0f, -8.8f), crate);
         return root;
     }
 

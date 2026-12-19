@@ -88,6 +88,7 @@ public class Combatant : MonoBehaviour
     public void ResetState(Vector3 pos)
     {
         health = maxHealth;
+        InvulnerableUntil = 0f;
         headDamageTaken = bodyDamageTaken = limbDamageTaken = 0f;
         ApplyVisualDamage();
         GetComponent<TacticalPhysicalBody>()?.ResetFromRagdoll();
@@ -122,9 +123,18 @@ public class Combatant : MonoBehaviour
     RigKineticShield shield;
     bool shieldResolved;
 
+    /// Damage is ignored until this time (Time.time). The Rig dodge grants it for the length of the move (spec 2.1).
+    public float InvulnerableUntil { get; private set; }
+    public bool Invulnerable => Time.time < InvulnerableUntil;
+    /// Hits swallowed by invulnerability since the last respawn; the dodge verification reads it.
+    public int HitsAvoided { get; private set; }
+    public void GrantInvulnerability(float seconds) => InvulnerableUntil = Mathf.Max(InvulnerableUntil, Time.time + seconds);
+    public void ClearInvulnerability() => InvulnerableUntil = 0f;
+
     public void TakeDamage(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection, Vector3? bulletNormal)
     {
         if (!Alive) return;
+        if (Invulnerable) { HitsAvoided++; return; }
         if (!shieldResolved) { shieldResolved = true; shield = GetComponent<RigKineticShield>(); }
         if (shield != null && shield.TryAbsorb(amount, from, hitPoint, hitDirection)) return;
 

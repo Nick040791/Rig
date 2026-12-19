@@ -50,6 +50,12 @@ public static partial class RigVerification
     static IEnumerator Wheel(float dir) { Mouse(false, false, dir * 120f); yield return 0.1f; Mouse(false, false); yield return 0.2f; }
 
     static int WeaponIndex(string name) => Array.FindIndex(PlayerCombat.Loadout, w => w.name == name);
+    /// Wheel loadout weapons are equipped by index; loose pickup weapons (M249, M32 MGL) come in through the same path B / Circle uses.
+    static void EquipByName(string name)
+    {
+        if (PlayerCombat.FindPickupSpec(name) != null) combat.PickUp(name);
+        else combat.Equip(WeaponIndex(name), true);
+    }
 
     static Combatant MakeDummy(string name, Vector3 pos, float hp = 100000f, Color? tint = null)
     {
@@ -130,6 +136,9 @@ public static partial class RigVerification
         if (want("M2L")) yield return M2_LockOnLead();
         if (want("M2T")) yield return M2_Strip();
         if (want("M2R")) yield return M2_RecoilBackflip();
+        if (want("M2D")) yield return M2_Dodge();
+        if (want("M3")) yield return M3_Animator();
+        if (want("M4")) yield return M4_RenderBudget();
 
         // restore
         rig.Upgrades.LockAll();
@@ -373,6 +382,12 @@ public static partial class RigVerification
             "AR_W " + F(rifleSpec.RoundsPerMinute) + " RPM, M249 pickup " + (lmgSpec != null ? F(lmgSpec.RoundsPerMinute) : "missing") +
             " RPM, Launcher_G " + F(launcherSpec.RoundsPerMinute) + " RPM, rockets " + (launcherSpec.mag + launcherSpec.ReserveAmmo));
 
+        var gl = PlayerCombat.FindPickupSpec("M32 MGL");
+        Check("Grenade launcher spec: 3 rounds/s, 6-round drum, 25 in reserve, ~250 ft/s (76 m/s) flat, impact detonation",
+            gl != null && Mathf.Abs(gl.RoundsPerMinute - 180f) < 1f && gl.mag == 6 && gl.ReserveAmmo == 25 && Mathf.Abs(gl.projectileSpeed - 76.2f) < 0.5f
+            && gl.projectileGravity == 0f && gl.kind == PlayerWeaponKind.Rocket && gl.grenadeLauncher && !gl.heavyLauncher,
+            gl == null ? "missing" : F(gl.RoundsPerMinute / 60f) + " rounds/s, drum " + gl.mag + " + " + gl.ReserveAmmo + ", " + F(gl.projectileSpeed) + " m/s (" + F(gl.projectileSpeed * 3.28084f) + " ft/s), gravity " + gl.projectileGravity);
+
         // ---- reverting at 0 ammo ----
         combat.Equip(WeaponIndex("Pistol_R"), true);
         yield return 0.5f;
@@ -406,6 +421,33 @@ public static partial class RigVerification
                 "AR_X -> " + PlayerCombat.Loadout[(after + 1) % PlayerCombat.Loadout.Length].name + " -> " + combat.HeldName);
             yield return TapKey(Key.B);
             yield return 0.3f;
+        }
+
+        // ---- loose grenade launcher pickup: live fire cadence ----
+        var glPickup = RigStripTarget.All.Find(t => t.displayName == "M32 MGL");
+        Check("Test arena has the M32 grenade launcher pickup prop", glPickup != null, glPickup != null ? glPickup.Point.ToString() : "missing");
+        if (glPickup != null)
+        {
+            Place(glPickup.Point + new Vector3(1.9f, 0.05f, 0f), 270f);
+            yield return 0.6f;
+            yield return TapKey(Key.B);
+            yield return 0.5f;
+            Check("B picks up the M32 into InfantryFirearm with a full drum", combat.Mode == WeaponModeState.InfantryFirearm && combat.Current.name == "M32 MGL" && combat.Ammo == 6 && combat.Reserve == 25,
+                combat.HeldName + " mode " + combat.Mode + " ammo " + combat.Ammo + "+" + combat.Reserve);
+            Place(glPickup.Point + new Vector3(9f, 0.05f, 0f), 270f);
+            yield return 0.4f;
+            SetCameraYaw(270f);
+            int shots0 = combat.ShotSequence, launched0 = PlayerCombatProjectile.TotalLaunched;
+            Mouse(true, false);
+            yield return 1.0f;
+            Mouse(false, false);
+            int fired = combat.ShotSequence - shots0;
+            Check("M32 fires about 3 rounds per second while the trigger is held", fired >= 3 && fired <= 4 && PlayerCombatProjectile.TotalLaunched - launched0 == fired,
+                fired + " rounds in 1.0 s, projectiles +" + (PlayerCombatProjectile.TotalLaunched - launched0));
+            yield return 1.2f;
+            yield return TapKey(Key.B);
+            yield return 0.3f;
+            foreach (var t in RigStripTarget.All) t.Rearm();
         }
 
         // ---- loose machine gun pickup (outside the exact Bravo wheel loadout) ----
@@ -682,20 +724,21 @@ public static partial class RigVerification
         Log("\n== M2L lock-on projectile lead ==");
         yield return LeadTrial("Launcher_G", new Vector3(84f, 0f, 14f), new Vector3(6f, 0f, 0f), "rocket");
         yield return LeadTrial("Frag", new Vector3(92f, 0f, -16.5f), new Vector3(3f, 0f, 0f), "grenade");
+        yield return LeadTrial("M32 MGL", new Vector3(84f, 0f, 14f), new Vector3(6f, 0f, 0f), "grenade launcher");
     }
 
     static IEnumerator LeadTrial(string weaponName, Vector3 start, Vector3 velocity, string tag)
     {
         Place(new Vector3(100f, 0.05f, -30f), 0f);
         yield return 0.4f;
-        combat.Equip(WeaponIndex(weaponName), true);
+        EquipByName(weaponName);
         yield return 0.5f;
         var errors = new Dictionary<bool, float>();
         var closest = new Dictionary<bool, float>();
         var flight = new Dictionary<bool, float>();
         foreach (bool lead in new[] { false, true })
         {
-            combat.Equip(WeaponIndex(weaponName), true);   // fresh load for each shot (the launcher holds one round)
+            EquipByName(weaponName);   // fresh load for each shot (the launcher holds one round)
             hub.LockOn.leadProjectiles = lead;
             var target = MakeDummy("Moving target", start, 100000f, new Color(0.95f, 0.2f, 0.2f));
             m2Movers.Clear();
@@ -942,6 +985,233 @@ public static partial class RigVerification
         yield return Until(() => rig.Grounded, 12f);
         Drive(0f, false, false);
         yield return 0.8f;
+
+        // the grenade launcher is not a missile launcher: it must not backflip when fired in the air
+        combat.PickUp("M32 MGL");
+        yield return 0.4f;
+        Drive(0f, false, true);
+        yield return Until(() => !rig.Grounded && rig.VerticalVelocity > 4f, 3f);
+        Drive(0f, false, false);
+        Mouse(true, false); yield return 0.2f; Mouse(false, false);
+        Check("Airborne grenade launcher fire does not flip", rig.RecoilFlips == f0, "flips +" + (rig.RecoilFlips - f0));
+        yield return Until(() => rig.Grounded, 12f);
+        Drive(0f, false, false);
+        combat.DropToMelee("M2R done");
+        yield return 0.8f;
+    }
+
+    // =================================================================================================================
+    // M2D  Dodge (spec 2.1): the jump button inside a telegraphed attack's window = invulnerable counter-position
+    // =================================================================================================================
+    static IEnumerator PressJump(float hold = 0.12f) { Drive(0f, false, true); yield return hold; Drive(0f, false, false); }
+
+    static IEnumerator M2_Dodge()
+    {
+        Log("\n== M2D dodge ==");
+        var pc = player.GetComponent<Combatant>();
+        if (combat.IsArmed) { yield return TapKey(Key.B); yield return 0.4f; }
+        rig.Upgrades.LockAll();
+        RigThreat.Clear();
+
+        // ---- window sizes (spec 1.2: Personal Space widens the dodge window 25%) ----
+        float baseWindow = rig.DodgeWindow;
+        rig.Upgrades.SetUnlocked(MSPRigUpgrade.PredictiveThreatLidar, true);
+        float wide = rig.DodgeWindow;
+        rig.Upgrades.SetUnlocked(MSPRigUpgrade.PredictiveThreatLidar, false);
+        Check("Dodge window is 0.25 s base and 25% wider with Predictive Threat LiDAR", Mathf.Abs(baseWindow - 0.25f) < 1e-4f && Mathf.Abs(wide - 0.3125f) < 1e-4f && Mathf.Abs(wide / baseWindow - 1.25f) < 1e-4f,
+            "base " + F(baseWindow) + " s, upgraded " + F(wide) + " s");
+
+        Vector3 start = new Vector3(100f, 0.05f, -28f);
+        Place(start, 0f);
+        yield return 0.6f;
+        var attacker = MakeDummy("Dodge attacker", new Vector3(100f, 0f, -20f), 100000f, new Color(0.9f, 0.5f, 0.1f));
+        attacker.transform.rotation = Quaternion.LookRotation(Vector3.back);   // faces the player
+        yield return 0.2f;
+
+        // registry boundary at one instant: a hit 0.28 s away is outside the base window, inside the upgraded one
+        RigThreat.Announce(attacker, pc, 0.28f);
+        bool baseHit = RigThreat.TryGetImminent(pc, baseWindow, out _);
+        bool wideHit = RigThreat.TryGetImminent(pc, wide, out _);
+        Check("A hit 0.28 s away is outside the base window and inside the widened one", !baseHit && wideHit, "base " + baseHit + ", upgraded " + wideHit);
+        RigThreat.Clear();
+
+        // ---- 1) timed dodge ahead of a telegraphed hit ----
+        int dodges = rig.Dodges, launches = rig.LaunchCount;
+        float hp = pc.health; int avoidedBefore = pc.HitsAvoided;
+        Vector3 lockedAim = pc.AimPoint.position;
+        float tAnnounce = Time.time;
+        RigThreat.Announce(attacker, pc, 0.25f);
+        yield return 0.10f;
+        float rollMax = 0f, faceDot = -1f; bool rolledShot = false; var seen = new HashSet<RigState>();
+        yield return PressJump(0.1f);
+        float tPress = Time.time;
+        bool inDodge = rig.State == RigState.Dodge;
+        float pressRemaining = 0.25f - (tPress - 0.1f - tAnnounce);
+        bool invuln = pc.Invulnerable;
+        for (float t = 0f; t < 0.7f; t += Time.deltaTime)
+        {
+            seen.Add(rig.State);
+            rollMax = Mathf.Max(rollMax, charAnim.RecoilFlipAngle + charAnim.DodgeRollAngle);
+            if (rig.State == RigState.Dodge && rig.DodgeProgress > 0.85f)
+            {
+                Vector3 toMe = (player.transform.position - attacker.transform.position).normalized;
+                faceDot = Mathf.Max(faceDot, Vector3.Dot(player.transform.forward, -toMe));
+            }
+            if (!rolledShot && rig.State == RigState.Dodge && rig.DodgeProgress > 0.2f && rig.DodgeProgress < 0.37f) { Shot("m2_dodge_roll"); rolledShot = true; }
+            yield return null;
+        }
+        // the shot that was aimed at the original spot arrives at the impact time
+        Vector3 muzzle = attacker.transform.position + Vector3.up * 1.4f;
+        var miss = BallisticsHelper.FireBullet(muzzle, (lockedAim - muzzle).normalized, 80f, 60f, 1f, ~0, attacker);
+        Vector3 rel = player.transform.position - attacker.transform.position;
+        float behind = -Vector3.Dot(rel, attacker.transform.forward);
+        Check("Press inside the window starts a dodge and not a jump", inDodge && seen.Contains(RigState.Dodge) && rig.Dodges == dodges + 1 && rig.LaunchCount == launches && !seen.Contains(RigState.ChargedJump),
+            "state at press+0.1s " + rig.State + ", dodges +" + (rig.Dodges - dodges) + ", states " + string.Join(",", seen));
+        Check("Dodge grants invulnerability through the impact", invuln && pc.health >= hp - 0.01f, "invulnerable " + invuln + ", health lost " + F(hp - pc.health));
+        Check("Timed dodge ends behind the attacker, facing its back", rig.LastDodgeCounter && behind > 1.0f && rel.y < 1f && faceDot > 0.5f,
+            "behind by " + F(behind) + " m at " + player.transform.position + ", facing the attacker (dot " + F(faceDot) + ") at the end of the dodge");
+        Check("The shot aimed at the original spot misses", !miss.hitCombatant && pc.health >= hp - 0.01f, "hitCombatant=" + miss.hitCombatant + ", health lost " + F(hp - pc.health));
+        Check("Counter opening is marked on the attacker", rig.CounterReady && rig.CounterTarget == attacker, "ready=" + rig.CounterReady);
+        Check("Dodge fallback pose rolls the body", rollMax > 100f, "max roll " + F(rollMax) + " deg");
+        Shot("m2_dodge_counter");
+
+        // ---- 2) late dodge: the hit lands mid-dodge and the i-frames absorb it ----
+        Place(start, 0f);
+        yield return 0.7f;
+        RigThreat.Clear();
+        dodges = rig.Dodges; hp = pc.health; avoidedBefore = pc.HitsAvoided;
+        RigThreat.Announce(attacker, pc, 0.20f);
+        yield return 0.12f;
+        yield return PressJump(0.06f);
+        ShootAt(attacker, 80f);      // lands right now, before the Rig has slipped away
+        Check("Late dodge: invulnerability absorbs the hit", rig.Dodges == dodges + 1 && pc.HitsAvoided > avoidedBefore && pc.health >= hp - 0.01f,
+            "dodges +" + (rig.Dodges - dodges) + ", hits avoided +" + (pc.HitsAvoided - avoidedBefore) + ", health lost " + F(hp - pc.health));
+        yield return 0.8f;
+
+        // ---- 3) press too early: plain jump, then the hit lands ----
+        Place(start, 0f);
+        yield return 0.7f;
+        RigThreat.Clear();
+        dodges = rig.Dodges; hp = pc.health;
+        RigThreat.Announce(attacker, pc, 0.9f);
+        yield return PressJump(0.06f);
+        bool notDodge = rig.State != RigState.Dodge && rig.Dodges == dodges;
+        yield return 0.1f;
+        bool jumped = rig.State == RigState.ChargedJump || !rig.Grounded || rig.LaunchCount > launches;
+        yield return Until(() => rig.Grounded && rig.State != RigState.ChargedJump, 8f);
+        Drive(0f, false, false);
+        Check("Press well before the window is an ordinary jump", notDodge && jumped, "state " + rig.State + ", dodges +" + (rig.Dodges - dodges));
+        RigThreat.Clear();
+
+        // ---- 4) press after the impact: no dodge, the hit hurts ----
+        Place(start, 0f);
+        yield return 0.7f;
+        dodges = rig.Dodges; hp = pc.health;
+        RigThreat.Announce(attacker, pc, 0.08f);
+        yield return 0.2f;
+        ShootAt(attacker, 80f);
+        yield return PressJump(0.06f);
+        Check("Press after the impact is not a dodge and the hit lands", rig.Dodges == dodges && hp - pc.health > 50f, "dodges +" + (rig.Dodges - dodges) + ", health lost " + F(hp - pc.health));
+        yield return Until(() => rig.Grounded && rig.State != RigState.ChargedJump, 8f);
+        RigThreat.Clear();
+
+        // ---- 5) keeps momentum ----
+        Place(RigPos(0f), 0f);
+        attacker.transform.position = new Vector3(97.4f, 0f, -17f);
+        attacker.transform.rotation = Quaternion.LookRotation(Vector3.right);
+        Physics.SyncTransforms();
+        Drive(1f, true, false);
+        yield return 1.0f;
+        float v0 = rig.PlanarSpeed; Vector3 dir0 = rig.PlanarVelocity.normalized;
+        dodges = rig.Dodges;
+        RigThreat.Announce(attacker, pc, 0.2f);
+        yield return 0.06f;
+        Drive(1f, true, true);
+        yield return Until(() => rig.State == RigState.Dodge, 0.4f);
+        Drive(1f, true, false);
+        float vMid = rig.PlanarSpeed;
+        float vMin = vMid;
+        float tEnd = Time.time + 0.6f;
+        while (rig.State == RigState.Dodge && Time.time < tEnd) { vMin = Mathf.Min(vMin, rig.PlanarSpeed); yield return null; }
+        yield return 0.1f;
+        float vExit = rig.PlanarSpeed;
+        Check("Dodge keeps horizontal momentum", rig.Dodges == dodges + 1 && v0 > 8f && vMin > 0.9f * v0 && vExit > 0.9f * v0 && Vector3.Dot(rig.PlanarVelocity.normalized, dir0) > 0.95f,
+            "sprint " + F(v0) + " m/s, min during dodge " + F(vMin) + ", after " + F(vExit) + " (" + F(vExit * 2.23694f) + " mph)");
+        Drive(0f, false, false);
+        yield return 0.8f;
+        RigThreat.Clear();
+
+        // ---- 6) airborne dodge ----
+        Place(RigPos(0f), 0f);
+        attacker.transform.position = new Vector3(100f, 0f, -22f);
+        attacker.transform.rotation = Quaternion.LookRotation(Vector3.back);
+        Physics.SyncTransforms();
+        yield return 0.6f;
+        Drive(0f, false, true);
+        yield return Until(() => !rig.Grounded && rig.VerticalVelocity > 2f, 3f);
+        Drive(0f, false, false);
+        yield return 0.1f;
+        dodges = rig.Dodges; hp = pc.health;
+        RigThreat.Announce(attacker, pc, 0.18f);
+        yield return 0.04f;
+        bool airborneAtPress = !rig.Grounded;
+        yield return PressJump(0.06f);
+        bool airDodge = rig.Dodges == dodges + 1 && airborneAtPress;
+        yield return Until(() => rig.Grounded && rig.State != RigState.Dodge, 10f);
+        Check("Dodge works in mid-air and the Rig still lands", airDodge && rig.Grounded && pc.health >= hp - 0.01f, "dodges +" + (rig.Dodges - dodges) + ", landed " + rig.Grounded + " state " + rig.State);
+        Drive(0f, false, false);
+        yield return 0.6f;
+        RigThreat.Clear();
+
+        // ---- 7) the real bot telegraphs and a timed dodge beats it ----
+        UnityEngine.Object.Destroy(attacker.gameObject);
+        yield return null;
+        Place(start, 0f);
+        yield return 0.6f;
+        var botCombatant = MakeDummy("Dodge bot", new Vector3(100f, 0f, -20f), 100000f, new Color(0.9f, 0.1f, 0.1f));
+        botCombatant.transform.rotation = Quaternion.LookRotation(Vector3.back);
+        var botCc = botCombatant.gameObject.AddComponent<CharacterController>();
+        botCc.height = 2f; botCc.radius = 0.3f; botCc.center = Vector3.up;
+        botCombatant.GetComponent<CapsuleCollider>().enabled = false;
+        var bot = botCombatant.gameObject.AddComponent<BotBrain>();
+        var bt = typeof(BotBrain);
+        bt.GetField("target", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(bot, pc);
+        bt.GetField("nextTargetAt", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(bot, Time.time + 1000f);
+        bt.GetField("accuracy", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(bot, 1f);
+        bt.GetField("nextShotAt", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(bot, Time.time + 1000f);   // hold fire
+        bot.preferredRange = 8f; bot.walkSpeed = 0f; bot.sprintSpeed = 0f;
+        yield return 0.4f;
+        RigThreat.Clear();
+        int announced = RigThreat.Announced;
+        hp = pc.health;
+        bt.GetField("nextShotAt", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(bot, 0f);
+        yield return Until(() => RigThreat.Announced > announced, 3f);
+        float tTelegraph = Time.time;
+        bool telegraphed = RigThreat.Announced > announced;
+        yield return Until(() => pc.health < hp - 1f, 2f);
+        float delay = Time.time - tTelegraph;
+        Check("Bot telegraphs its shot on a Rig player and the shot lands after the telegraph", telegraphed && hp - pc.health > 50f && delay > 0.3f && delay < 0.7f,
+            "telegraph -> hit " + F(delay) + " s, health lost " + F(hp - pc.health) + " (telegraphTime " + F(bot.telegraphTime) + ")");
+        bt.GetField("nextShotAt", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(bot, Time.time + 1000f);   // hold fire
+        yield return 0.5f;
+        RigThreat.Clear();
+        Place(start, 0f);
+        yield return 0.6f;
+        hp = pc.health; dodges = rig.Dodges; announced = RigThreat.Announced;
+        bt.GetField("nextShotAt", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(bot, 0f);
+        yield return Until(() => RigThreat.Announced > announced, 3f);
+        yield return Until(() => { float r = RigThreat.NextImpactIn(pc); return r >= 0f && r < 0.16f; }, 1f);
+        yield return PressJump(0.06f);
+        bt.GetField("nextShotAt", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(bot, Time.time + 1000f);
+        yield return 0.7f;
+        Vector3 relBot = player.transform.position - botCombatant.transform.position;
+        Check("A timed dodge beats the bot's telegraphed shot", rig.Dodges == dodges + 1 && pc.health >= hp - 0.01f,
+            "dodges +" + (rig.Dodges - dodges) + ", health lost " + F(hp - pc.health) + ", player " + F(relBot.magnitude) + " m from the bot");
+        Shot("m2_dodge_vs_bot");
+        UnityEngine.Object.Destroy(botCombatant.gameObject);
+        RigThreat.Clear();
+        Drive(0f, false, false);
+        yield return 0.5f;
     }
 #endif
 }

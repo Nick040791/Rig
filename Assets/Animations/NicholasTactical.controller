@@ -626,7 +626,7 @@ AnimatorStateMachine:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Locomotion
+  m_Name: Base Locomotion
   m_ChildStates:
   - serializedVersion: 1
     m_State: {fileID: -7924489847964545424}
@@ -1647,7 +1647,7 @@ AnimatorController:
     m_Controller: {fileID: 9100000}
   m_AnimatorLayers:
   - serializedVersion: 5
-    m_Name: Locomotion
+    m_Name: Base Locomotion
     m_StateMachine: {fileID: -6044092809937518723}
     m_Mask: {fileID: 0}
     m_Motions: []
@@ -1659,14 +1659,14 @@ AnimatorController:
     m_SyncedLayerAffectsTiming: 0
     m_Controller: {fileID: 9100000}
   - serializedVersion: 5
-    m_Name: Upper Body
+    m_Name: Firearm Override
     m_StateMachine: {fileID: 6887916365721910814}
     m_Mask: {fileID: 31900000, guid: e9efa07f7234f113689fcb901c2e1f88, type: 2}
     m_Motions: []
     m_Behaviours: []
     m_BlendingMode: 0
     m_SyncedLayerIndex: -1
-    m_DefaultWeight: 1
+    m_DefaultWeight: 0
     m_IKPass: 0
     m_SyncedLayerAffectsTiming: 0
     m_Controller: {fileID: 9100000}
@@ -2808,7 +2808,7 @@ AnimatorStateMachine:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Upper Body
+  m_Name: Firearm Override
   m_ChildStates:
   - serializedVersion: 1
     m_State: {fileID: 1166898133939051961}
