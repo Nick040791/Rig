@@ -97,6 +97,17 @@ public class RigLocomotionTuning
     public float groundTurnRate = 520f;
     [Tooltip("Slowest speed that still counts as Sprint when stick + sprint are held (m/s).")]
     public float sprintEnterSpeed = 7f;
+    [Header("Sprint slide-out")]
+    [Tooltip("Letting go of the stick (or reversing it) above this ground speed starts a slide instead of a hard stop (m/s).")]
+    public float slideMinSpeed = 9f;
+    [Tooltip("Slide deceleration at the moment it starts (m/s^2). Low: the Rig carries its momentum.")]
+    public float slideDecelStart = 11f;
+    [Tooltip("Slide deceleration as the Rig runs out of speed (m/s^2). The brake bites harder near the end.")]
+    public float slideDecelEnd = 26f;
+    [Tooltip("The slide ends below this speed (m/s).")]
+    public float slideExitSpeed = 2.4f;
+    [Tooltip("Degrees per second the slide heading may be steered by the stick.")]
+    public float slideSteerRate = 55f;
 
     [Header("Gravity & Air")]
     public float gravity = -30f;

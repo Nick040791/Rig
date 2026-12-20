@@ -32,13 +32,27 @@ public class TacticalPhysicalBody : MonoBehaviour
     [Tooltip("How long a dropped weapon remains before cleanup (seconds).")]
     public float droppedWeaponLifetime = 25f;
 
-    struct RagdollLimb
+    enum JointKind { Ball, Hinge }
+    enum SwingRef { Right, Forward }
+
+    /// One physics limb plus the recipe used to build its joint at the moment of death.
+    sealed class RagdollLimb
     {
         public HumanBodyBones humanBone;
         public Transform bone;
+        public Transform parent;
+        public Transform child;
         public Rigidbody rb;
         public Collider col;
         public CharacterJoint joint;
+        public JointKind kind;
+        public SwingRef swingRef;
+        public float twistLow, twistHigh, swing1, swing2;
+        public float hingeMax;
+        // Per-limb motion sampled from the animated pose, so the ragdoll inherits real limb momentum.
+        public Vector3 prevPos, vel, angVel;
+        public Quaternion prevRot;
+        public bool sampled;
     }
 
     readonly List<RagdollLimb> limbs = new List<RagdollLimb>();
@@ -112,8 +126,9 @@ public class TacticalPhysicalBody : MonoBehaviour
         }
     }
 
-    /// Procedurally constructs a clean 13-bone articulated physics ragdoll with anatomical joint limits
-    /// and zero self-collision so any Humanoid character (Player or Bot) gains real gravity & ragdoll physics.
+    /// Builds the articulated ragdoll bodies (rigidbodies + colliders) for any Humanoid character. Joints are
+    /// NOT created here: they are created at the moment of death around the pose the body died in, so the
+    /// hand-off from animation never pops against joint limits that were authored for a different pose.
     public void BuildRagdollSkeleton()
     {
         if (ragdollBuilt) return;
@@ -126,56 +141,31 @@ public class TacticalPhysicalBody : MonoBehaviour
 
         var torsoParent = chest != null ? chest : spine;
         var torsoBoneEnum = chest != null ? HumanBodyBones.Chest : HumanBodyBones.Spine;
+        Transform B(HumanBodyBones b) => anim.GetBoneTransform(b);
 
-        // 1. Hips (Root of ragdoll)
-        AddLimb(HumanBodyBones.Hips, hips, null, mass: 16f, radius: 0.145f, length: 0.22f, isSphere: false,
-            lowTwist: 0f, highTwist: 0f, swing1: 0f, swing2: 0f);
+        // Hips: pelvis blob covering the hip sockets. Root of the ragdoll (no joint).
+        AddLimb(HumanBodyBones.Hips, hips, null, null, mass: 16f, radius: 0.145f, extend: 0f, isSphere: false,
+            JointKind.Ball, SwingRef.Right, 0f, 0f, 0f, 0f, 0f, capCenter: new Vector3(0f, 0.09f, 0f), capHeight: 0.34f);
 
-        // 2. Torso / Chest
+        // Torso: one body spanning lumbar to neck.
         if (torsoParent != null)
-            AddLimb(torsoBoneEnum, torsoParent, hips, mass: 18f, radius: 0.155f, length: 0.34f, isSphere: false,
-                lowTwist: -22f, highTwist: 26f, swing1: 22f, swing2: 20f);
+            AddLimb(torsoBoneEnum, torsoParent, hips, B(HumanBodyBones.Neck), mass: 18f, radius: 0.15f, extend: 0f, isSphere: false,
+                JointKind.Ball, SwingRef.Right, -24f, 24f, 32f, 24f, 0f, capCenter: new Vector3(0f, 0.08f, 0f), capHeight: 0.56f);
 
-        // 3. Head
+        var torsoOrHips = torsoParent != null ? torsoParent : hips;
         if (head != null)
-            AddLimb(HumanBodyBones.Head, head, torsoParent != null ? torsoParent : hips, mass: 5.5f, radius: 0.115f, length: 0.22f, isSphere: true,
-                lowTwist: -32f, highTwist: 32f, swing1: 28f, swing2: 26f);
+            AddLimb(HumanBodyBones.Head, head, torsoOrHips, null, mass: 5.5f, radius: 0.115f, extend: 0f, isSphere: true,
+                JointKind.Ball, SwingRef.Right, -40f, 40f, 38f, 30f, 0f);
 
-        // 4. Arms (Upper + Lower)
-        var armParent = torsoParent != null ? torsoParent : hips;
-        var lLowerArm = anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
-        var rLowerArm = anim.GetBoneTransform(HumanBodyBones.RightLowerArm);
+        // Arms
+        AddArm(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleProximal, torsoOrHips);
+        AddArm(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, HumanBodyBones.RightMiddleProximal, torsoOrHips);
 
-        if (leftUpperArm != null)
-            AddLimb(HumanBodyBones.LeftUpperArm, leftUpperArm, armParent, mass: 3.2f, radius: 0.068f, length: 0.27f, isSphere: false,
-                lowTwist: -55f, highTwist: 45f, swing1: 68f, swing2: 45f);
-        if (lLowerArm != null && leftUpperArm != null)
-            AddLimb(HumanBodyBones.LeftLowerArm, lLowerArm, leftUpperArm, mass: 2.2f, radius: 0.056f, length: 0.25f, isSphere: false,
-                lowTwist: -75f, highTwist: 5f, swing1: 18f, swing2: 14f);
+        // Legs
+        AddLeg(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes);
+        AddLeg(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.RightToes);
 
-        if (rightUpperArm != null)
-            AddLimb(HumanBodyBones.RightUpperArm, rightUpperArm, armParent, mass: 3.2f, radius: 0.068f, length: 0.27f, isSphere: false,
-                lowTwist: -55f, highTwist: 45f, swing1: 68f, swing2: 45f);
-        if (rLowerArm != null && rightUpperArm != null)
-            AddLimb(HumanBodyBones.RightLowerArm, rLowerArm, rightUpperArm, mass: 2.2f, radius: 0.056f, length: 0.25f, isSphere: false,
-                lowTwist: -75f, highTwist: 5f, swing1: 18f, swing2: 14f);
-
-        // 5. Legs (Upper + Lower)
-        if (leftUpperLeg != null)
-            AddLimb(HumanBodyBones.LeftUpperLeg, leftUpperLeg, hips, mass: 9.0f, radius: 0.095f, length: 0.40f, isSphere: false,
-                lowTwist: -25f, highTwist: 65f, swing1: 42f, swing2: 28f);
-        if (leftLowerLeg != null && leftUpperLeg != null)
-            AddLimb(HumanBodyBones.LeftLowerLeg, leftLowerLeg, leftUpperLeg, mass: 5.5f, radius: 0.072f, length: 0.40f, isSphere: false,
-                lowTwist: -85f, highTwist: 4f, swing1: 12f, swing2: 10f);
-
-        if (rightUpperLeg != null)
-            AddLimb(HumanBodyBones.RightUpperLeg, rightUpperLeg, hips, mass: 9.0f, radius: 0.095f, length: 0.40f, isSphere: false,
-                lowTwist: -25f, highTwist: 65f, swing1: 42f, swing2: 28f);
-        if (rightLowerLeg != null && rightUpperLeg != null)
-            AddLimb(HumanBodyBones.RightLowerLeg, rightLowerLeg, rightUpperLeg, mass: 5.5f, radius: 0.072f, length: 0.40f, isSphere: false,
-                lowTwist: -85f, highTwist: 4f, swing1: 12f, swing2: 10f);
-
-        // Disable all self-collisions between limbs and against the CharacterController
+        // Self collisions off (jitter-free), and never against the character controller.
         for (int i = 0; i < allRagdollColliders.Count; i++)
         {
             if (cc != null) Physics.IgnoreCollision(allRagdollColliders[i], cc, true);
@@ -187,10 +177,58 @@ public class TacticalPhysicalBody : MonoBehaviour
         ragdollBuilt = true;
     }
 
+    void AddArm(HumanBodyBones upper, HumanBodyBones lower, HumanBodyBones hand, HumanBodyBones finger, Transform parent)
+    {
+        var u = anim.GetBoneTransform(upper);
+        var l = anim.GetBoneTransform(lower);
+        var h = anim.GetBoneTransform(hand);
+        if (u == null || l == null) return;
+        AddLimb(upper, u, parent, l, mass: 3.2f, radius: 0.066f, extend: 0f, isSphere: false,
+            JointKind.Ball, SwingRef.Forward, -58f, 58f, 88f, 72f, 0f);
+        AddLimb(lower, l, u, h, mass: 2.2f, radius: 0.054f, extend: 0f, isSphere: false,
+            JointKind.Hinge, SwingRef.Right, 0f, 0f, 10f, 8f, hingeMax: 148f);
+        if (h != null)
+            AddLimb(hand, h, l, anim.GetBoneTransform(finger), mass: 0.7f, radius: 0.045f, extend: 0.02f, isSphere: false,
+                JointKind.Ball, SwingRef.Right, -28f, 28f, 48f, 34f, 0f);
+    }
+
+    void AddLeg(HumanBodyBones upper, HumanBodyBones lower, HumanBodyBones foot, HumanBodyBones toes)
+    {
+        var u = anim.GetBoneTransform(upper);
+        var l = anim.GetBoneTransform(lower);
+        var f = anim.GetBoneTransform(foot);
+        if (u == null || l == null) return;
+        AddLimb(upper, u, hips, l, mass: 9f, radius: 0.092f, extend: 0f, isSphere: false,
+            JointKind.Ball, SwingRef.Right, -32f, 32f, 78f, 36f, 0f);
+        AddLimb(lower, l, u, f, mass: 5.5f, radius: 0.07f, extend: 0f, isSphere: false,
+            JointKind.Hinge, SwingRef.Right, 0f, 0f, 8f, 6f, hingeMax: 142f);
+        if (f != null)
+            AddLimb(foot, f, l, anim.GetBoneTransform(toes), mass: 1.1f, radius: 0.05f, extend: 0.08f, isSphere: false,
+                JointKind.Ball, SwingRef.Right, -18f, 18f, 38f, 22f, 0f);
+    }
+
+    static PhysicsMaterial ragdollMaterial;
+
+    static PhysicsMaterial RagdollMaterial()
+    {
+        if (ragdollMaterial != null) return ragdollMaterial;
+        ragdollMaterial = new PhysicsMaterial("RagdollFlesh")
+        {
+            dynamicFriction = 0.5f,
+            staticFriction = 0.6f,
+            bounciness = 0f,
+            frictionCombine = PhysicsMaterialCombine.Average,
+            bounceCombine = PhysicsMaterialCombine.Minimum
+        };
+        return ragdollMaterial;
+    }
+
     void AddLimb(
-        HumanBodyBones hBone, Transform tr, Transform parentTr,
-        float mass, float radius, float length, bool isSphere,
-        float lowTwist, float highTwist, float swing1, float swing2)
+        HumanBodyBones hBone, Transform tr, Transform parentTr, Transform childTr,
+        float mass, float radius, float extend, bool isSphere,
+        JointKind kind, SwingRef swingRef,
+        float twistLow, float twistHigh, float swing1, float swing2, float hingeMax,
+        Vector3? capCenter = null, float capHeight = 0f)
     {
         if (tr == null) return;
 
@@ -198,9 +236,14 @@ public class TacticalPhysicalBody : MonoBehaviour
         if (rb == null) rb = tr.gameObject.AddComponent<Rigidbody>();
         rb.mass = mass;
         rb.linearDamping = 0.25f;
-        rb.angularDamping = 0.65f;
+        rb.angularDamping = 1.0f;
+        rb.maxAngularVelocity = 9f;
+        rb.maxDepenetrationVelocity = 2.5f;
+        rb.solverIterations = 14;
+        rb.solverVelocityIterations = 6;
+        rb.sleepThreshold = 0.1f;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
-        rb.collisionDetectionMode = (hBone == HumanBodyBones.Hips || hBone == HumanBodyBones.Chest || hBone == HumanBodyBones.Head)
+        rb.collisionDetectionMode = (hBone == HumanBodyBones.Hips || hBone == HumanBodyBones.Chest || hBone == HumanBodyBones.Spine || hBone == HumanBodyBones.Head)
             ? CollisionDetectionMode.ContinuousDynamic
             : CollisionDetectionMode.Discrete;
 
@@ -211,46 +254,109 @@ public class TacticalPhysicalBody : MonoBehaviour
             {
                 var sc = tr.gameObject.AddComponent<SphereCollider>();
                 sc.radius = radius;
-                sc.center = new Vector3(0f, radius * 0.55f, 0f);
+                sc.center = new Vector3(0f, radius * 0.7f, 0f);
                 col = sc;
             }
             else
             {
+                // Bones in this rig run along local +Y towards their child, so a Y-aligned capsule that spans
+                // bone->child follows the real limb length instead of a hard-coded guess.
+                float len = childTr != null ? tr.InverseTransformPoint(childTr.position).magnitude : 0.2f;
+                len += extend;
                 var cap = tr.gameObject.AddComponent<CapsuleCollider>();
+                cap.direction = 1;
                 cap.radius = radius;
-                cap.height = Mathf.Max(radius * 2.1f, length);
-                cap.direction = 1; // Blender/Unity bone length axis is local +Y
-                cap.center = new Vector3(0f, length * 0.45f, 0f);
+                if (capCenter.HasValue)
+                {
+                    cap.center = capCenter.Value;
+                    cap.height = Mathf.Max(radius * 2.1f, capHeight);
+                }
+                else
+                {
+                    cap.center = new Vector3(0f, len * 0.5f, 0f);
+                    cap.height = Mathf.Max(radius * 2.1f, len + radius * 0.9f);
+                }
                 col = cap;
             }
         }
+        col.sharedMaterial = RagdollMaterial();
 
-        CharacterJoint joint = null;
-        if (parentTr != null)
+        var entry = new RagdollLimb
         {
-            var parentRb = parentTr.GetComponent<Rigidbody>();
-            if (parentRb != null)
-            {
-                joint = tr.GetComponent<CharacterJoint>();
-                if (joint == null) joint = tr.gameObject.AddComponent<CharacterJoint>();
-                joint.connectedBody = parentRb;
-                joint.axis = Vector3.right;
-                joint.swingAxis = Vector3.forward;
-                joint.lowTwistLimit = new SoftJointLimit { limit = lowTwist };
-                joint.highTwistLimit = new SoftJointLimit { limit = highTwist };
-                joint.swing1Limit = new SoftJointLimit { limit = swing1 };
-                joint.swing2Limit = new SoftJointLimit { limit = swing2 };
-                joint.enableProjection = true;
-                joint.projectionDistance = 0.04f;
-                joint.projectionAngle = 12f;
-                joint.enablePreprocessing = false;
-            }
-        }
-
-        var entry = new RagdollLimb { humanBone = hBone, bone = tr, rb = rb, col = col, joint = joint };
+            humanBone = hBone, bone = tr, parent = parentTr, child = childTr, rb = rb, col = col,
+            kind = kind, swingRef = swingRef,
+            twistLow = twistLow, twistHigh = twistHigh, swing1 = swing1, swing2 = swing2, hingeMax = hingeMax
+        };
         limbs.Add(entry);
         limbByBone[hBone] = entry;
         allRagdollColliders.Add(col);
+    }
+
+    static Vector3 Perp(Vector3 preferred, Vector3 axis, Vector3 fallback)
+    {
+        Vector3 v = preferred - axis * Vector3.Dot(preferred, axis);
+        if (v.sqrMagnitude < 0.02f) v = fallback - axis * Vector3.Dot(fallback, axis);
+        return v.normalized;
+    }
+
+    /// Creates the joint for one limb around the CURRENT pose (joint zero == pose at death). Knees and elbows
+    /// are true hinges whose axis comes from the actual limb geometry, with a one-sided flexion range.
+    void CreateJoint(RagdollLimb l)
+    {
+        if (l.parent == null || l.bone == null) return;
+        var parentRb = l.parent.GetComponent<Rigidbody>();
+        if (parentRb == null) return;
+
+        var old = l.bone.GetComponent<CharacterJoint>();
+        if (old != null) DestroyImmediate(old);
+
+        Vector3 right = transform.right;
+        Vector3 fwd = transform.forward;
+        Vector3 boneDir = l.child != null ? (l.child.position - l.bone.position) : l.bone.up;
+        if (boneDir.sqrMagnitude < 1e-6f) boneDir = l.bone.up;
+        boneDir.Normalize();
+
+        Vector3 axisW, swingW;
+        float lowT = l.twistLow, highT = l.twistHigh;
+        if (l.kind == JointKind.Hinge)
+        {
+            Vector3 upperDir = (l.bone.position - l.parent.position).normalized;
+            float flex = Vector3.Angle(upperDir, boneDir);
+            Vector3 cr = Vector3.Cross(upperDir, boneDir);
+            bool isLeg = l.humanBone == HumanBodyBones.LeftLowerLeg || l.humanBone == HumanBodyBones.RightLowerLeg;
+            if (flex > 12f && cr.sqrMagnitude > 1e-4f)
+                axisW = cr.normalized;
+            else if (isLeg)
+                axisW = right;
+            else
+                axisW = Mathf.Abs(Vector3.Dot(boneDir, right)) > 0.7f ? Vector3.Cross(boneDir, fwd).normalized : -right;
+            axisW = Perp(axisW, boneDir, right);
+            swingW = boneDir;
+            lowT = -Mathf.Min(flex + 6f, 170f);
+            highT = Mathf.Max(l.hingeMax - flex, 6f);
+        }
+        else
+        {
+            axisW = boneDir;
+            Vector3 pref = l.swingRef == SwingRef.Forward ? fwd : right;
+            Vector3 alt = l.swingRef == SwingRef.Forward ? Vector3.up : fwd;
+            swingW = Perp(pref, boneDir, alt);
+        }
+
+        var j = l.bone.gameObject.AddComponent<CharacterJoint>();
+        j.connectedBody = parentRb;
+        j.enableCollision = false;
+        j.axis = l.bone.InverseTransformDirection(axisW).normalized;
+        j.swingAxis = l.bone.InverseTransformDirection(swingW).normalized;
+        j.lowTwistLimit = new SoftJointLimit { limit = lowT };
+        j.highTwistLimit = new SoftJointLimit { limit = highT };
+        j.swing1Limit = new SoftJointLimit { limit = l.swing1 };
+        j.swing2Limit = new SoftJointLimit { limit = l.swing2 };
+        j.enableProjection = true;
+        j.projectionDistance = 0.05f;
+        j.projectionAngle = 15f;
+        j.enablePreprocessing = false;
+        l.joint = j;
     }
 
     void SetRagdollPhysicsEnabled(bool active)
@@ -272,6 +378,11 @@ public class TacticalPhysicalBody : MonoBehaviour
             }
             if (l.col != null)
                 l.col.enabled = active;
+            if (!active && l.joint != null)
+            {
+                DestroyImmediate(l.joint);
+                l.joint = null;
+            }
         }
     }
 
@@ -318,8 +429,9 @@ public class TacticalPhysicalBody : MonoBehaviour
         }
     }
 
-    /// Seamlessly transitions the character into a full gravity-driven 13-bone ragdoll, inheriting live
-    /// movement velocity, applying ballistic impact force to the exact struck bone, and dropping the held weapon.
+    /// Hands the character to the physics ragdoll: each limb inherits its own animated momentum, joints are built
+    /// around the pose the body died in, and the hit impulse is spread over the body (struck limb, hips, torso)
+    /// instead of whipping one limb. Muscle "brace" damping collapses the body, then a settle ramp calms it.
     public void ActivateRagdoll(Vector3 hitPoint, Vector3 hitDir, HitZone zone, float damage)
     {
         if (!enableRagdollOnDeath) return;
@@ -334,30 +446,43 @@ public class TacticalPhysicalBody : MonoBehaviour
         if (cc != null) cc.enabled = false;
 
         SetRagdollPhysicsEnabled(true);
+        for (int i = 0; i < limbs.Count; i++) CreateJoint(limbs[i]);
 
-        // Inherit live world velocity across all limbs so running/jumping deaths carry authentic momentum!
-        Vector3 inheritVel = Vector3.ClampMagnitude(estimatedVelocity, 9f);
+        // Per-limb velocity hand-off: root momentum plus each limb's own swing, so a sprinting death
+        // pitches forward and a punch-recoil death rocks back instead of every limb getting one velocity.
+        Vector3 rootVel = Vector3.ClampMagnitude(estimatedVelocity, 14f);
         for (int i = 0; i < limbs.Count; i++)
         {
-            if (limbs[i].rb != null && !limbs[i].rb.isKinematic)
-                limbs[i].rb.linearVelocity = inheritVel;
+            var l = limbs[i];
+            if (l.rb == null || l.rb.isKinematic) continue;
+            Vector3 local = l.sampled ? Vector3.ClampMagnitude(l.vel - estimatedVelocity, 5f) * 0.8f : Vector3.zero;
+            l.rb.linearVelocity = rootVel + local;
+            bool trunk = l.humanBone == HumanBodyBones.Hips || l.humanBone == HumanBodyBones.Chest || l.humanBone == HumanBodyBones.Spine;
+            l.rb.angularVelocity = l.sampled ? Vector3.ClampMagnitude(l.angVel, 7f) * (trunk ? 0.2f : 0.45f) : Vector3.zero;
         }
 
-        // Apply concentrated ballistic impulse right to the nearest struck limb!
         Vector3 dir = hitDir.sqrMagnitude > 0.001f ? hitDir.normalized : transform.forward;
-        RagdollLimb targetLimb = FindNearestLimb(hitPoint, zone);
-        float impulseMag = deathBallisticImpulse * Mathf.Clamp(damage / 80f, 0.75f, 1.85f);
-        Vector3 impulseVec = (dir + Vector3.up * 0.14f).normalized * impulseMag;
-        if (targetLimb.rb != null)
+        RagdollLimb target = FindNearestLimb(hitPoint, zone);
+        float impulseMag = deathBallisticImpulse * Mathf.Clamp(damage / 80f, 0.75f, 1.6f);
+        Vector3 impulseVec = (dir + Vector3.up * 0.12f).normalized * impulseMag;
+
+        // Struck limb takes a point impulse (a little spin, capped to a believable speed change).
+        if (target != null && target.rb != null)
         {
-            Vector3 applyPt = hitPoint.sqrMagnitude > 0.001f ? hitPoint : targetLimb.bone.position;
-            targetLimb.rb.AddForceAtPosition(impulseVec, applyPt, ForceMode.Impulse);
+            Vector3 applyPt = hitPoint.sqrMagnitude > 0.001f ? hitPoint : target.bone.position;
+            Vector3 jLimb = Vector3.ClampMagnitude(impulseVec * 0.28f, target.rb.mass * 4f);
+            target.rb.AddForceAtPosition(jLimb, applyPt, ForceMode.Impulse);
         }
-        // Subtle secondary push on hips/chest so body collapses away from shot naturally
-        if (limbByBone.TryGetValue(HumanBodyBones.Hips, out var hipLimb) && hipLimb.rb != null && hipLimb.rb != targetLimb.rb)
+        // The rest rides through the trunk so the whole body is shoved, not just one limb.
+        for (int pass = 0; pass < 2; pass++)
         {
-            hipLimb.rb.AddForce(impulseVec * 0.35f, ForceMode.Impulse);
+            var bone = pass == 0 ? HumanBodyBones.Hips : (chest != null ? HumanBodyBones.Chest : HumanBodyBones.Spine);
+            if (limbByBone.TryGetValue(bone, out var trunk) && trunk.rb != null)
+                trunk.rb.AddForce(Vector3.ClampMagnitude(impulseVec * 0.26f, trunk.rb.mass * 2.2f), ForceMode.Impulse);
         }
+
+        ragdollTime = 0f;
+        ApplyRagdollDamping();
     }
 
     /// Applies a live physics kick to a dead ragdolled body when shot again.
@@ -365,14 +490,70 @@ public class TacticalPhysicalBody : MonoBehaviour
     {
         if (!ragdollActive || limbs.Count == 0) return;
         var limb = FindNearestLimb(hitPoint, HitZone.Body);
-        if (limb.rb != null)
-            limb.rb.AddForceAtPosition(hitDir.normalized * force, hitPoint, ForceMode.Impulse);
+        if (limb != null && limb.rb != null)
+        {
+            limb.rb.WakeUp();
+            limb.rb.AddForceAtPosition(Vector3.ClampMagnitude(hitDir.normalized * force, limb.rb.mass * 6f), hitPoint, ForceMode.Impulse);
+            ragdollTime = Mathf.Min(ragdollTime, 1.2f); // a fresh hit re-excites a body that was settling
+        }
+    }
+
+    float ragdollTime;
+
+    /// Brace (first 0.45 s of high angular damping so limbs fold rather than whip), then a settle ramp that
+    /// bleeds off residual jitter so the body comes to rest instead of twitching forever.
+    void ApplyRagdollDamping()
+    {
+        float brace = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(ragdollTime / 0.45f));
+        float settle = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((ragdollTime - 1.8f) / 2.2f));
+        float ang = 1.0f + brace * 2.2f + settle * 3.2f;
+        float lin = 0.25f + settle * 1.4f;
+        for (int i = 0; i < limbs.Count; i++)
+        {
+            var rb = limbs[i].rb;
+            if (rb == null || rb.isKinematic) continue;
+            rb.angularDamping = ang;
+            rb.linearDamping = lin;
+        }
+    }
+
+    void FixedUpdate()
+    {
+        if (!ragdollActive) return;
+        ragdollTime += Time.fixedDeltaTime;
+        ApplyRagdollDamping();
+    }
+
+    void SampleLimbMotion(float dt)
+    {
+        float k = 1f - Mathf.Exp(-16f * dt);
+        for (int i = 0; i < limbs.Count; i++)
+        {
+            var l = limbs[i];
+            if (l.bone == null) continue;
+            Vector3 p = l.bone.position;
+            Quaternion r = l.bone.rotation;
+            if (l.sampled)
+            {
+                l.vel = Vector3.Lerp(l.vel, (p - l.prevPos) / dt, k);
+                Quaternion d = r * Quaternion.Inverse(l.prevRot);
+                d.ToAngleAxis(out float ang, out Vector3 ax);
+                if (ang > 180f) ang -= 360f;
+                if (!float.IsNaN(ax.x) && !float.IsInfinity(ax.x))
+                    l.angVel = Vector3.Lerp(l.angVel, ax * (ang * Mathf.Deg2Rad / dt), k);
+            }
+            l.prevPos = p;
+            l.prevRot = r;
+            l.sampled = true;
+        }
     }
 
     /// Cleanly restores the character from ragdoll back to live animation on respawn.
     public void ResetFromRagdoll()
     {
         SetRagdollPhysicsEnabled(false);
+        for (int i = 0; i < limbs.Count; i++) limbs[i].sampled = false;
+        ragdollTime = 0f;
         if (droppedWeaponInstance != null)
         {
             Destroy(droppedWeaponInstance);
@@ -470,6 +651,7 @@ public class TacticalPhysicalBody : MonoBehaviour
         lastWorldPos = curPos;
 
         if (ragdollActive) return;
+        if (ragdollBuilt) SampleLimbMotion(dt);
 
         bool grounded = motor != null ? motor.Grounded : (cc == null || cc.isGrounded);
         if (!grounded)

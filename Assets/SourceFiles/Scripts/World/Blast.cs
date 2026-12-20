@@ -29,13 +29,15 @@ public static class Blast
             if (victim != null)
             {
                 if (victim == instigator || !seen.Add(victim)) continue;
+                float before = victim.health;
                 if (victim.Alive) victim.TakeExplosiveDamage(damage * fall, instigator, victim.AimPoint.position, dir);
+                if (victim.health >= before) continue;
                 var launch = victim.GetComponent<ILaunchable>();
                 if (launch != null)
                 {
                     Vector3 flat = new Vector3(dir.x, 0f, dir.z);
                     flat = flat.sqrMagnitude > 0.01f ? flat.normalized : Random.insideUnitSphere.normalized;
-                    if (victim.isPlayer)
+                    if (victim.HasRigArmor)
                         launch.Launch(flat * Mathf.Lerp(14f, 30f, fall) + Vector3.up * Mathf.Lerp(9f, 16f, fall));
                     else
                         launch.Launch(flat * Mathf.Lerp(8f, 24f, fall) + Vector3.up * Mathf.Lerp(5f, 13f, fall));

@@ -9,7 +9,8 @@ public class MatchHud : MonoBehaviour
     MatchManager match;
     Combatant standalonePlayer;
     TMP_Text healthText, ammoText, scoreText, feedText, statusText, endTitle, endBody;
-    Image healthFill;
+    Image healthFill, shieldFill, shieldBg;
+    RigBodyShield playerShield;
     CanvasGroup endOverlay, statusGroup, crosshairGroup, hitMarkerGroup;
     RectTransform[] crosshairTicks;
     Image feedBackdrop;
@@ -95,6 +96,21 @@ public class MatchHud : MonoBehaviour
         fill.color = new Color(0.75f, 0.24f, 0.20f);
         healthFill = fill;
 
+        // Body shield bar, tucked under the health bar.
+        shieldBg = Img(canvasGo.transform, "ShieldBarBg", new Vector2(320, 9), Vector2.zero);
+        shieldBg.color = new Color(0.10f, 0.14f, 0.17f, 0.85f);
+        shieldBg.rectTransform.anchorMin = shieldBg.rectTransform.anchorMax = new Vector2(0f, 0f);
+        shieldBg.rectTransform.pivot = new Vector2(0f, 0f);
+        shieldBg.rectTransform.anchoredPosition = new Vector2(48, 34);
+        var sfill = Img(shieldBg.rectTransform, "ShieldFill", Vector2.zero, Vector2.zero);
+        var srt = sfill.rectTransform;
+        srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one;
+        srt.offsetMin = new Vector2(2, 2); srt.offsetMax = new Vector2(-2, -2);
+        sfill.type = Image.Type.Filled;
+        sfill.fillMethod = Image.FillMethod.Horizontal;
+        sfill.color = new Color(0.30f, 0.86f, 1f);
+        shieldFill = sfill;
+
         healthText = Txt(canvasGo.transform, "Health", "100", 44, TextAlignmentOptions.Left, Ink);
         Anchor(healthText.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(48, 72), new Vector2(200, 60));
 
@@ -102,7 +118,8 @@ public class MatchHud : MonoBehaviour
         ammoText = Txt(canvasGo.transform, "Ammo", "30 / 30", 44, TextAlignmentOptions.Right, Ink);
         Anchor(ammoText.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-48, 48), new Vector2(880, 84));
 
-        var scoreBackdrop = Panel(canvasGo.transform, "ScoreBackdrop", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-30f, -26f), new Vector2(400f, 260f), 0.42f);
+        bool duel = match && match.arenaRival;
+        var scoreBackdrop = Panel(canvasGo.transform, "ScoreBackdrop", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-30f, -26f), duel ? new Vector2(300, 108) : new Vector2(400f, 260f), 0.42f);
         scoreBackdrop.rectTransform.pivot = new Vector2(1f, 1f);
         feedBackdrop = Panel(canvasGo.transform, "FeedBackdrop", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -26f), new Vector2(470f, 150f), 0.34f);
         feedBackdrop.rectTransform.pivot = new Vector2(0f, 1f);
@@ -208,6 +225,25 @@ public class MatchHud : MonoBehaviour
         rt.sizeDelta = size;
     }
 
+    void UpdateShieldBar(RigBodyShield s)
+    {
+        if (shieldBg == null) return;
+        bool has = s != null;
+        if (shieldBg.enabled != has) { shieldBg.enabled = has; shieldFill.enabled = has; }
+        if (!has) return;
+        shieldFill.fillAmount = s.Normalized;
+        Color cyan = new Color(0.30f, 0.86f, 1f), amber = new Color(1f, 0.55f, 0.18f);
+        Color c = s.IsLow ? Color.Lerp(amber, cyan, 0.5f + 0.5f * Mathf.Sin(Time.time * 14f)) * 1f : cyan;
+        if (s.State == RigBodyShield.ShieldState.Recharging) c = Color.Lerp(cyan, Color.white, 0.25f + 0.2f * Mathf.Sin(Time.time * 18f));
+        if (s.Broken) c = amber;
+        c.a = 1f;
+        shieldFill.color = c;
+        // A just-broken shield flashes the empty trough.
+        float since = Time.time - s.LastBreakTime;
+        shieldBg.color = since < 0.5f ? Color.Lerp(new Color(1f, 0.4f, 0.2f, 0.95f), new Color(0.10f, 0.14f, 0.17f, 0.85f), since / 0.5f)
+                                      : new Color(0.10f, 0.14f, 0.17f, 0.85f);
+    }
+
     // ---------- per frame ----------
     void Update()
     {
@@ -219,6 +255,8 @@ public class MatchHud : MonoBehaviour
             healthText.text = Mathf.CeilToInt(p.health).ToString();
             healthFill.fillAmount = Mathf.Clamp01(p.health / p.maxHealth);
             healthFill.color = p.health > 40f ? new Color(0.75f, 0.24f, 0.20f) : new Color(0.9f, 0.15f, 0.1f);
+            if (playerShield == null || playerShield.gameObject != p.gameObject) playerShield = p.GetComponent<RigBodyShield>();
+            UpdateShieldBar(playerShield);
 
             var w = p.GetComponent<PlayerCombat>();
             var motor = p.GetComponent<PlayerMotor>();
@@ -245,8 +283,16 @@ public class MatchHud : MonoBehaviour
                         stanceTag = "<color=#8CC6EC>CROUCH</color>";
                     }
                 }
-                string weapon = w.IsArmed ? (w.Reloading ? "RELOADING" : w.Ammo.ToString()) + " / " + w.Magazine + "  +" + w.Reserve : "UNARMED";
-                string hint = w.IsArmed ? w.HeldName + " · [B] DROP · [F] " + lightTag : "[B] DRAW " + w.Current.name + " · [LMB] SLOT X · [RMB] SLOT Y · [G] SHIELD · [TAB] WHEEL";
+                string weapon = w.BladeDrawn ? "VIBRATION BLADE" : w.IsArmed ? (w.Reloading ? "RELOADING" : w.Ammo.ToString()) + " / " + w.Magazine + "  +" + w.Reserve : "UNARMED";
+                string hint = w.BladeDrawn ? "[LMB] CUT · HOLD HEAVY · [RMB] LOCK · [B] STOW" : w.IsArmed ? w.HeldName + " · [G] RUSH · [B] PICK UP / STOW · [F] " + lightTag : "[B] DRAW " + w.Current.name + " · [LMB] SLOT X · [RMB] SLOT Y · [G] SHIELD · [TAB] WHEEL";
+#if ENABLE_INPUT_SYSTEM
+                if (UnityEngine.InputSystem.Gamepad.current != null)
+                {
+                    hint = w.IsArmed ? w.HeldName + " · [Y] SWAP · HOLD [Y] WHEEL" : "[RT] ATTACK · [R3] MELEE · [Y] DRAW";
+                    ammoText.text = weapon + "\n<size=17><color=#9aa093>" + hint + " · [X] ACTION · [B] CROUCH · [L3] SPRINT</color></size>";
+                }
+                else
+#endif
                 ammoText.text = weapon + "\n<size=17><color=#9aa093>" + hint + " · " + stanceTag
                                 + " · [C] CROUCH · [X] COVER · [Q/E] LEAN</color></size>";
             }
@@ -300,13 +346,22 @@ public class MatchHud : MonoBehaviour
     {
         if (match == null) return;
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine("<size=20><color=#9aa093>FREE FOR ALL   ·   FIRST TO " + match.scoreLimit + "</color></size>");
-        foreach (var c in match.Standings())
+        if (match.arenaRival)
         {
-            if (c == null) continue;
-            string who = c.isPlayer ? "<color=#EDC954>" + c.displayName + "</color>" : c.displayName;
-            string dead = c.Alive ? "" : "  <size=18><color=#777></color></size>";
-            sb.AppendLine(who + "   " + c.kills + dead);
+            var rival = match.Combatants[1];
+            sb.AppendLine($"<color=#EDC954>YOU   {match.PlayerCombatant.kills}</color>    /    {rival.kills}   {rival.displayName}");
+            sb.Append($"<size=20><color=#9aa093>{(rival.Alive ? Mathf.CeilToInt(rival.health) + " HP" : "RESPAWNING")}</color></size>");
+        }
+        else
+        {
+            sb.AppendLine("<size=20><color=#9aa093>FREE FOR ALL   ·   FIRST TO " + match.scoreLimit + "</color></size>");
+            foreach (var c in match.Standings())
+            {
+                if (c == null) continue;
+                string who = c.isPlayer ? "<color=#EDC954>" + c.displayName + "</color>" : c.displayName;
+                string dead = c.Alive ? "" : "  <size=18><color=#777></color></size>";
+                sb.AppendLine(who + "   " + c.kills + dead);
+            }
         }
         scoreText.text = sb.ToString();
 

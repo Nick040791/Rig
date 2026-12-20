@@ -1048,5 +1048,6 @@ zs = [o.matrix_world.translation.z for o in mesh_objs]
 print(f"TestArena built: meshes={len(mesh_objs)} (indestructible={struct_count}, destructible={destr_count}) tris={tris}")
 print(f"materials={len(MATS)} object locations span X[{min(xs):.1f},{max(xs):.1f}] Y[{min(ys):.1f},{max(ys):.1f}] Z[{min(zs):.1f},{max(zs):.1f}]")
 print("counts by prefix:", dict(sorted(counts.items())))
-bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
-print("saved:", OUT_BLEND)
+if __name__ == "__main__":
+    bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
+    print("saved:", OUT_BLEND)

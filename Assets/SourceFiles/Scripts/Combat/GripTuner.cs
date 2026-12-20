@@ -85,6 +85,7 @@ public class GripTuner : MonoBehaviour
 
     void Update()
     {
+        if (RigGamepad.Paused) return;
         bool toggle = false, next = false;
 #if ENABLE_INPUT_SYSTEM
         var kb = UnityEngine.InputSystem.Keyboard.current;

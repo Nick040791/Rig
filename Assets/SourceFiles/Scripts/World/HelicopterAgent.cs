@@ -131,9 +131,8 @@ public class HelicopterAgent : MonoBehaviour, IDestructible
         if (Time.time >= nextRocket)
         {
             nextRocket = Time.time + Random.Range(5f, 7f);
-            var shot = CombatUtil.Shoot(from, aim, 40f, 0.01f, 150f, 3f);
+            PlayerCombatProjectile.Ordnance(transform, target, from, (aim - from).normalized, true);
             ShotsFired++;
-            if (shot.hitAnything) Blast.Explode(shot.endPoint, 4.5f, 75f, null, transform, 0f);
         }
     }
 

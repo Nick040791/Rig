@@ -8,6 +8,7 @@ public class Combatant : MonoBehaviour
 {
     public string displayName = "INSURGENT";
     public bool isPlayer;
+    public bool HasRigArmor => isPlayer || (match && match.arenaRival && match.arenaRival.gameObject == gameObject);
 
     public float maxHealth = 100f;
     public float health = 100f;
@@ -85,7 +86,7 @@ public class Combatant : MonoBehaviour
             }
             var cc = GetComponent<CharacterController>();
             float curH = cc != null ? cc.height : 1.80f;
-            aimPoint.localPosition = new Vector3(0f, Mathf.Clamp(curH * 0.78f, 0.85f, isPlayer ? 1.42f : 1.50f), 0f);
+            aimPoint.localPosition = new Vector3(0f, Mathf.Clamp(curH * 0.78f, 0.85f, HasRigArmor ? 1.42f : 1.50f), 0f);
             return aimPoint;
         }
     }
@@ -93,7 +94,9 @@ public class Combatant : MonoBehaviour
 
     public void ResetState(Vector3 pos)
     {
+        GetComponent<PlayerCombat>()?.ResetFlashlight();
         health = maxHealth;
+        GetComponent<RigBodyShield>()?.ResetShield();
         InvulnerableUntil = 0f;
         headDamageTaken = bodyDamageTaken = limbDamageTaken = 0f;
         for (int i = 0; i < bloodDecals.Count; i++) if (bloodDecals[i] != null) Destroy(bloodDecals[i]);
@@ -135,6 +138,8 @@ public class Combatant : MonoBehaviour
     // Kinetic Shield (RigKineticShield) may absorb a frontal hit before any damage, VFX or hit reaction happens.
     RigKineticShield shield;
     bool shieldResolved;
+    RigBodyShield bodyShield;
+    bool bodyShieldResolved;
 
     /// Damage is ignored until this time (Time.time). The Rig dodge grants it for the length of the move (spec 2.1).
     public float InvulnerableUntil { get; private set; }
@@ -146,7 +151,7 @@ public class Combatant : MonoBehaviour
 
     public void TakeExplosiveDamage(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection)
     {
-        if (isPlayer)
+        if (HasRigArmor)
         {
             float scaled = Mathf.Min(amount * playerExplosiveDamageScale, playerMaxExplosiveHit);
             TakeDamageInternal(scaled, from, hitPoint, hitDirection, null, nonLethal: true);
@@ -158,13 +163,25 @@ public class Combatant : MonoBehaviour
     public void TakeDamage(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection, Vector3? bulletNormal)
         => TakeDamageInternal(amount, from, hitPoint, hitDirection, bulletNormal, nonLethal: false);
 
-    void TakeDamageInternal(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection, Vector3? bulletNormal, bool nonLethal)
+    // A swept attack may first touch a different limb depending on the render sample.
+    // Retain the real hit zone for reactions without changing the authored strike power.
+    public void TakeMeleeDamage(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection)
+        => TakeDamageInternal(amount, from, hitPoint, hitDirection, null, nonLethal: false, melee: true);
+
+    void TakeDamageInternal(float amount, Combatant from, Vector3 hitPoint, Vector3 hitDirection, Vector3? bulletNormal, bool nonLethal, bool melee = false)
     {
         if (!Alive) return;
         if (from != null && from.isPlayer && !isPlayer) ZoneAlert.Report(transform.position, 55f);
         if (Invulnerable) { HitsAvoided++; return; }
         if (!shieldResolved) { shieldResolved = true; shield = GetComponent<RigKineticShield>(); }
         if (shield != null && shield.TryAbsorb(amount, from, hitPoint, hitDirection)) return;
+        // Halo-style body shield: soaks damage from any direction, health only takes what is left once it breaks.
+        if (!bodyShieldResolved) { bodyShieldResolved = true; bodyShield = GetComponent<RigBodyShield>(); }
+        if (bodyShield != null)
+        {
+            amount = bodyShield.Absorb(amount, hitPoint, hitDirection, from);
+            if (amount <= 0.001f) return;
+        }
 
         HitZone zone = HitZone.Body;
         float multiplier = 1f;
@@ -197,7 +214,7 @@ public class Combatant : MonoBehaviour
         LastHitZone = zone;
         LastHitPoint = hitPoint;
         LastHitDirection = hitDirection.sqrMagnitude > 0.001f ? hitDirection.normalized : transform.forward;
-        LastDamage = amount * multiplier;
+        LastDamage = melee ? amount : amount * multiplier;
         LastHitFatal = false;
 
         // Track per-zone damage for visual damage system
@@ -230,7 +247,7 @@ public class Combatant : MonoBehaviour
         // Apply visual damage tint based on accumulated zone damage
         ApplyVisualDamage();
 
-        if (nonLethal && isPlayer)
+        if (nonLethal)
             health = Mathf.Max(1f, health - LastDamage);
         else
             health -= LastDamage;

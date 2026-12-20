@@ -1,10 +1,6 @@
 using UnityEngine;
 
-/// Which combat layer owns X / Square (spec 4.1 #4).
-///   DualRigMelee    - hands empty, X / Square and Y / Triangle fire the two Rig melee modules.
-///   InfantryFirearm - a Low Poly Weapons loadout gun is drawn: X / Square = Fire, LT / L2 lock-on, firearm override layer on.
-///   HeavyTurret     - a weapon stripped from a vehicle or turret: same override as InfantryFirearm with the heavy weapon.
-/// Entered through B / Circle (or the mouse wheel). Reverts to DualRigMelee at 0 ammo, B / Circle or D-Pad Down.
+/// RT operates the primary melee slot with empty hands and fires the held weapon otherwise.
 public enum WeaponModeState
 {
     DualRigMelee = 0,

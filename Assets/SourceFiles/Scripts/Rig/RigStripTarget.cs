@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// Something B / Circle can interact with (spec 2.2).
+/// Something gamepad X or keyboard B can interact with (spec 2.2).
 ///   Pickup - a loose weapon (a wheel loadout weapon or a PickupLoadout one). Instant: draws it into InfantryFirearm mode.
 ///   Turret - a vehicle weapon (APC Tow, Heli Rocket Pod, Tank Gatling, Heli Missile). B starts a timed strip that
 ///            RigCombat scales with HijackStripSpeedMultiplier; on completion the weapon becomes the player's
@@ -13,6 +13,7 @@ public sealed class RigStripTarget : MonoBehaviour
     public static readonly List<RigStripTarget> All = new List<RigStripTarget>();
 
     public TargetKind kind = TargetKind.Turret;
+    public bool arenaPickup;
     public string displayName = "Turret";
     [Tooltip("Turret: name of a PlayerCombat.TurretLoadout entry.")]
     public string turretSpecName = "APC TOW";
@@ -69,9 +70,12 @@ public sealed class RigStripTarget : MonoBehaviour
         {
             if (t == null || !t.Available) continue;
             Vector3 to = t.Point - from.position;
+            if (t.arenaPickup && Mathf.Abs(to.y) > 1.5f) continue;
             to.y = 0f;
             float d = to.magnitude;
             if (d > t.interactRange) continue;
+            if (t.arenaPickup && Physics.Linecast(from.position + Vector3.up * 1.2f,
+                t.Point + Vector3.up, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
             // Facing is a tie-breaker, not a gate: at close range the prop is always reachable.
             float facingPenalty = d < 1.4f ? 0f : (1f - Vector3.Dot(facing.normalized, to.normalized)) * 2f;
             if (d >= 1.4f && Vector3.Dot(facing.normalized, to.normalized) < -0.2f) continue;

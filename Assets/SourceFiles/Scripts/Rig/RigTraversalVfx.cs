@@ -80,7 +80,7 @@ public class RigTraversalVfx : MonoBehaviour
             }
         }
         var zoom = Resources.Load<Shader>("RigZoom");
-        if (zoom != null && zoom.isSupported) zoomMaterial = new Material(zoom);
+        if (!GetComponent<ArenaDuelist>() && zoom != null && zoom.isSupported) zoomMaterial = new Material(zoom);
         var shader = Resources.Load<Shader>("RigTrail");
         if (shader != null && shader.isSupported) trailMaterial = new Material(shader) { name = "Rig motion exposure" };
         trailQuad = new Mesh { name = "Rig motion bounds" };

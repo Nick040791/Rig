@@ -197,7 +197,7 @@ public class OverShoulderCamera : MonoBehaviour
         ApplyBodyVisibility();
     }
 
-    static bool CursorBlocked => GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver);
+    static bool CursorBlocked => RigGamepad.Captured || GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver);
 
     static void LockCursor()
     {
@@ -251,7 +251,7 @@ public class OverShoulderCamera : MonoBehaviour
         var kb = Keyboard.current;
         var pad = Gamepad.current;
         var mouse = Mouse.current;
-        if (!blockedUI && ((kb != null && kb.vKey.wasPressedThisFrame) || (pad != null && pad.buttonNorth.wasPressedThisFrame && !RigCombat.PadNorthIsSlot)))
+        if (!blockedUI && ((kb != null && kb.vKey.wasPressedThisFrame) || (pad != null && pad.selectButton.wasPressedThisFrame)))
             SetFirstPerson(!firstPerson);
         if (!blockedUI && !firstPerson && ((kb != null && kb.leftAltKey.wasPressedThisFrame) || (mouse != null && mouse.middleButton.wasPressedThisFrame)))
             manualShoulderSide = -manualShoulderSide;
@@ -316,6 +316,18 @@ public class OverShoulderCamera : MonoBehaviour
         float smooth = 1f - Mathf.Exp(-18f * dt);
         yawVel = Mathf.Lerp(yawVel, instYawVel, smooth);
         pitchVel = Mathf.Lerp(pitchVel, instPitchVel, smooth);
+    }
+
+    public void FollowLock(Transform owner, Vector3 point)
+    {
+        if (target != owner || CursorBlocked) return;
+        Vector3 delta = point - transform.position;
+        if (delta.sqrMagnitude < .04f) return;
+        var angles = Quaternion.LookRotation(delta).eulerAngles;
+        float blend = 1f - Mathf.Exp(-11f * Time.deltaTime);
+        yaw = Mathf.LerpAngle(yaw, angles.y, blend);
+        pitch = Mathf.Clamp(Mathf.LerpAngle(pitch, angles.x, blend),
+            firstPerson ? minPitch1P : minPitch3P, firstPerson ? maxPitch1P : maxPitch3P);
     }
 
     void LateUpdate()

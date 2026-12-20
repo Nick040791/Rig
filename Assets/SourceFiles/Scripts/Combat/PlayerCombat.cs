@@ -27,7 +27,7 @@ public class PlayerCombat : MonoBehaviour
         public bool grenadeLauncher;
         /// Missile-class launcher: firing it airborne triggers the recoil backflip that cancels forward momentum (spec 2.2).
         public bool heavyLauncher => kind == PlayerWeaponKind.Rocket && !grenadeLauncher;
-        /// A loose infantry weapon picked up with B / Circle that is not part of the wheel loadout (InfantryFirearm mode).
+        /// A loose infantry weapon picked up with keyboard B or gamepad X that is not part of the wheel loadout (InfantryFirearm mode).
         public bool infantryPickup;
         /// Rounds per minute implied by the fire interval (reporting only).
         public float RoundsPerMinute => interval > 0.0001f ? 60f / interval : 0f;
@@ -72,6 +72,8 @@ public class PlayerCombat : MonoBehaviour
         public Vector3 mountPos, gripHip, gripAim, supportHip, supportAim, viewPos, viewEuler;
         public float hipTilt, handRoll, supportRoll;
         public Vector3 wristFix, supportWristFix;
+
+        internal WeaponSpec() { }
 
         public WeaponSpec(
             string name, string model, float damage, float interval, int mag, float reload, float spread,
@@ -240,9 +242,10 @@ public class PlayerCombat : MonoBehaviour
             w.dropSize = new Vector3(0.05f, 0.13f, 0.06f);
             w.dropMass = 0.40f;
         }),
+
     };
 
-    /// Weapons torn off vehicles and turrets with B / Circle (spec 2.2). They are not in the mouse wheel loadout;
+    /// Weapons torn off vehicles and turrets with keyboard B or gamepad X (spec 2.2). They are not in the mouse wheel loadout;
     /// they borrow the Low Poly Weapons models and sounds (no new art) and carry their own handling numbers.
     public static readonly WeaponSpec[] TurretLoadout =
     {
@@ -273,7 +276,7 @@ public class PlayerCombat : MonoBehaviour
         }),
     };
 
-    /// Loose infantry weapons that exist only as B / Circle pickups, outside the exact Bravo wheel loadout. They still run in
+    /// Loose infantry weapons that exist only as keyboard B or gamepad X pickups, outside the exact Bravo wheel loadout. They still run in
     /// InfantryFirearm mode. The machine gun class (spec 2.2: 750-1000 RPM, deep ammo pool) lives here because the Bravo pack has no LMG.
     public static readonly WeaponSpec[] PickupLoadout =
     {
@@ -374,7 +377,7 @@ public class PlayerCombat : MonoBehaviour
     public int Reserve => reserve;
     public int TotalAmmo => ammo + reserve;
     public int Magazine => Current.mag;
-    /// Combat layer that owns X / Square (spec 4.1 #4).
+    /// Combat layer that owns RT (spec 4.1 #4).
     public WeaponModeState Mode => !IsArmed ? WeaponModeState.DualRigMelee
         : (turretSpec != null && !turretSpec.infantryPickup ? WeaponModeState.HeavyTurret : WeaponModeState.InfantryFirearm);
     public event System.Action<WeaponModeState, WeaponModeState, string> ModeChanged;
@@ -394,7 +397,10 @@ public class PlayerCombat : MonoBehaviour
     public bool IsArmed => !holstered && !externalHolster && held != null;
     public string HeldName => IsArmed ? heldWeapon : "Unarmed";
     public Transform HeldTransform => IsArmed ? held.transform : null;
-    public bool FlashlightOn => IsArmed && tacticalLightOn;
+    public bool BladeDrawn => IsArmed && Current.name == "VibrationBlade";
+    public float ReloadProgress => Reloading ? 1f - Mathf.Clamp01((reloadAt - Time.time) / Current.reload) : 0f;
+    public bool FlashlightOn => IsArmed && flashlightRig && tacticalLightOn;
+    public VibrationBladeMaterialize Blade { get; private set; }
     public float LastHitMarkerTime { get; private set; } = -10f;
     public bool LastHitWasKill { get; private set; }
     public bool LastHitWasHeadshot { get; private set; }
@@ -421,7 +427,14 @@ public class PlayerCombat : MonoBehaviour
     Light spotSpill;
     Transform beamConeTransform;
     Renderer bezelGlowRenderer;
-    bool tacticalLightOn = true; // Ready for low-light Backrooms play immediately; toggleable on F / T / D-pad Up
+    bool tacticalLightOn;
+    public RigLockOn Focus => Hub ? Hub.LockOn : null;
+
+    public void ResetFlashlight()
+    {
+        tacticalLightOn = false;
+        ApplyFlashlightState();
+    }
 
     static Mesh cachedBeamMesh;
     static Material cachedBeamMat;
@@ -445,9 +458,13 @@ public class PlayerCombat : MonoBehaviour
     PlayerMotor motor;
     TacticalCharacterFx characterFx;
 
+    ArenaDuelist rival;
+
     void Awake()
     {
-        Melee.Load();
+        rival = GetComponent<ArenaDuelist>();
+        ResetFlashlight();
+        Melee.Load(this);
         // Safety cleanup: if an older prefab/scene attached a Light directly to Player root, remove it!
         var strayRootLight = GetComponent<Light>();
         if (strayRootLight != null) Destroy(strayRootLight);
@@ -488,7 +505,7 @@ public class PlayerCombat : MonoBehaviour
 
         weaponAudio = gameObject.GetComponent<AudioSource>();
         if (weaponAudio == null) weaponAudio = gameObject.AddComponent<AudioSource>();
-        weaponAudio.spatialBlend = 0.15f;
+        weaponAudio.spatialBlend = rival ? 1f : 0.15f;
         weaponAudio.playOnAwake = false;
         weaponTailAudio = AddWeaponAudioSource();
         weaponGearAudio = AddWeaponAudioSource();
@@ -524,15 +541,72 @@ public class PlayerCombat : MonoBehaviour
         }
 
         BallisticVfxPool.WarmUp();
-        Equip(0, true);
+        if (MatchManager.I && MatchManager.I.arenaRival) ResetArenaLoadout();
+        else Equip(0, true);
         reportedMode = Mode;
 
         // Ensure tactical HUD + crosshair + flashlight status appear even when pressing Play directly in Backrooms_TPose
-        if (MatchManager.I == null && Object.FindAnyObjectByType<MatchHud>() == null)
+        if (!rival && MatchManager.I == null && Object.FindAnyObjectByType<MatchHud>() == null)
         {
             var me = GetComponent<Combatant>();
             if (me != null) gameObject.AddComponent<MatchHud>().BuildStandalone(me);
         }
+    }
+
+    public const int PistolIndex = 1;
+    public bool ArenaLoadout { get; private set; }
+    readonly (int magazine, int reserve)[] carried = new (int, int)[Loadout.Length];
+
+    public void ResetArenaLoadout()
+    {
+        ArenaLoadout = true;
+        Frags = 0;
+        nextFrag = 0;
+        System.Array.Clear(weaponAvailability, 0, weaponAvailability.Length);
+        weaponAvailability[PistolIndex] = true;
+        Equip(PistolIndex, true);
+    }
+
+    public int Frags { get; private set; } = 3;
+    float nextFrag;
+    public void CollectFrag() => Frags = Mathf.Min(3, Frags + 1);
+
+    // Quick throws keep the current weapon and magazine. Arena racks supply the belt.
+    void ThrowFrag(Combatant owner)
+    {
+        if (Frags == 0 || Time.time < nextFrag || Reloading || Melee.Active || !Camera.main) return;
+        var spec = Loadout[FindLoadoutIndex("Frag")];
+        var cam = Camera.main;
+        var origin = transform.position + Vector3.up * 1.3f;
+        var point = cam.TryGetComponent(out OverShoulderCamera view)
+            ? view.GetWorldAimPoint(spec.maxRange, hitMask, false)
+            : cam.transform.position + cam.transform.forward * spec.maxRange;
+        Vector3 direction = (point - origin).normalized;
+        if (Focus && Focus.TryGetAim(origin, true, spec.projectileSpeed * ForceMultiplier,
+            spec.projectileGravity, direction, out var locked)) direction = locked;
+        PlayerCombatProjectile.Launch(spec, origin, direction, owner, hitMask, ForceMultiplier, ForceMultiplier);
+        Frags--;
+        nextFrag = Time.time + spec.interval;
+        lastShotTime = Time.time;
+        characterAnim?.Fire();
+    }
+
+    public void SelectSlot(int index)
+    {
+        if (externalHolster || Melee.Active) return;
+        if (index < 0)
+        {
+            if (IsArmed) DropToMelee("weapon wheel");
+            return;
+        }
+        if (!IsAvailable(index)) return;
+        if (index == Index && turretSpec == null)
+        {
+            if (holstered) ToggleHolster("weapon wheel");
+            return;
+        }
+        Equip(index);
+        if (Index == index) PlayEquip();
     }
 
     public bool IsAvailable(int index)
@@ -594,13 +668,19 @@ public class PlayerCombat : MonoBehaviour
             shotPending = false;
             lastShotTime = -10f;
         }
-        else if (turretSpec == null && TotalAmmo <= 0)
+        else if (turretSpec == null && TotalAmmo <= 0 && (!ArenaLoadout || Index == PistolIndex))
         {
-            // An emptied gun was dropped: drawing from the wheel slot is a fresh pickup (same as switching weapons).
+            // The sidearm remains usable after the last magazine. Field weapons require a new pickup.
             ammo = Current.mag;
             reserve = Current.ReserveAmmo;
         }
-        held.SetActive(!holstered);
+        if (Blade)
+        {
+            held.SetActive(true);
+            if (holstered) Blade.DeselectBlade();
+            else Blade.SelectBlade();
+        }
+        else held.SetActive(!holstered);
         if (!holstered)
         {
             characterAnim?.WeaponSwitched();
@@ -609,7 +689,7 @@ public class PlayerCombat : MonoBehaviour
         NotifyMode(reason);
     }
 
-    /// B / Circle on a loose weapon by name: a wheel loadout weapon is drawn, a loose pickup weapon replaces whatever is in hand.
+    /// keyboard B or gamepad X on a loose weapon by name: a wheel loadout weapon is drawn, a loose pickup weapon replaces whatever is in hand.
     public bool PickUp(string weaponName)
     {
         int index = FindLoadoutIndex(weaponName);
@@ -620,7 +700,7 @@ public class PlayerCombat : MonoBehaviour
         return true;
     }
 
-    /// B / Circle on a loose weapon: it goes straight into the hand (InfantryFirearm) with a fresh load.
+    /// keyboard B or gamepad X on a loose weapon: it goes straight into the hand (InfantryFirearm) with a fresh load.
     public void PickUp(int index)
     {
         index = Mathf.Clamp(index, 0, Loadout.Length - 1);
@@ -631,7 +711,7 @@ public class PlayerCombat : MonoBehaviour
         NotifyMode("pickup " + Current.name);
     }
 
-    /// Reverts to DualRigMelee (hands empty). Used for ammo depletion, B / Circle and D-Pad Down while armed.
+    /// Reverts to DualRigMelee (hands empty). Used for ammo depletion, holstering or selecting empty hands.
     public bool DropToMelee(string reason)
     {
         if (!IsArmed) return false;
@@ -692,7 +772,9 @@ public class PlayerCombat : MonoBehaviour
     {
         if (!force && Time.time < nextSwitchAt) return;
         index = Mathf.Clamp(index, 0, Loadout.Length - 1);
-        if (!force && !IsAvailable(index)) return;
+        if ((!force || ArenaLoadout) && !IsAvailable(index)) return;
+        if (ArenaLoadout && held && IsAvailable(Index))
+            carried[Index] = turretSpec == null ? (ammo, reserve) : (ammoLoadout, reserveLoadout);
         if (!force && index == Index && holstered)
         {
             ToggleHolster();
@@ -704,6 +786,7 @@ public class PlayerCombat : MonoBehaviour
         turretSpec = null;
         nextSwitchAt = Time.time + 0.28f;
         RebuildHeld(preserveLoadoutAmmo: false);
+        if (ArenaLoadout && !force) (ammo, reserve) = carried[Index];
         if (!force) characterAnim?.WeaponSwitched();
         NotifyMode(force ? "equip " + Current.name : "wheel " + Current.name);
     }
@@ -711,7 +794,15 @@ public class PlayerCombat : MonoBehaviour
     /// Instantiates the weapon currently selected by Index / turretSpec into the hand socket.
     void RebuildHeld(bool preserveLoadoutAmmo)
     {
-        if (held != null) Destroy(held);
+        if (held && Blade && Blade.IsSelected)
+        {
+            held.name = "RetractingBlade";
+            Blade.Retire();
+            Destroy(held, .88f);
+        }
+        else if (held) Destroy(held);
+        Blade = null;
+        shotPending = false;
         EquipSerial++;
         if (preserveLoadoutAmmo && ammoLoadout >= 0) { ammo = ammoLoadout; reserve = reserveLoadout; ammoLoadout = -1; }
         else { ammo = Current.mag; reserve = Current.ReserveAmmo; if (turretSpec == null) ammoLoadout = -1; }
@@ -732,6 +823,7 @@ public class PlayerCombat : MonoBehaviour
 
         held = Instantiate(prefab, socket != null ? socket : transform, false);
         held.name = "HeldWeapon_" + Current.name;
+        Blade = held.GetComponent<VibrationBladeMaterialize>();
         held.transform.localPosition = Vector3.zero;
         held.transform.localRotation = Quaternion.identity;
         foreach (var c in held.GetComponentsInChildren<Collider>(true)) Destroy(c);
@@ -825,6 +917,7 @@ public class PlayerCombat : MonoBehaviour
 
     void Update()
     {
+        if (RigGamepad.Paused || (!rival && RigGamepad.Captured)) return;
         float dt = Time.deltaTime;
         if (muzzleFlashLight != null && muzzleFlashLight.intensity > 0f)
             muzzleFlashLight.intensity = Mathf.Max(0f, muzzleFlashLight.intensity - dt * 55f);
@@ -861,60 +954,77 @@ public class PlayerCombat : MonoBehaviour
             }
         }
 
-        // B / Circle = pickup, strip, draw or drop (RigCombat decides). Select / Start-style holster toggle stays a plain
-        // toggle. D-Pad Down drops an armed weapon. X / Square (pad) and the left mouse button are Fire when armed.
         bool fire = false, firePressed = false, reload = false, toggleLight = false, toggleHolster = false;
-        bool bPressed = false, dropPressed = false;
+        bool bPressed = false, secondary = false, gunStrike = false;
         int switchTo = -1, cycleDirection = 0;
+        if (rival)
+        {
+            fire = firePressed = rival.Fire;
+            switchTo = rival.SwitchTo;
+            toggleHolster = rival.ToggleWeapon;
+            reload = rival.Reload;
+            gunStrike = rival.GunStrike;
+            bPressed = rival.CollectWeapon;
+        }
+        else
+        {
 #if ENABLE_INPUT_SYSTEM
-        var kb = Keyboard.current;
-        var pad = Gamepad.current;
-        var mouse = Mouse.current;
-        if (mouse != null)
-        {
-            fire = mouse.leftButton.isPressed;
-            firePressed = mouse.leftButton.wasPressedThisFrame;
-            float scroll = mouse.scroll.ReadValue().y;
-            if (Mathf.Abs(scroll) > 0.1f) cycleDirection = scroll > 0 ? 1 : -1;
-        }
-        if (kb != null)
-        {
-            bPressed = kb.bKey.wasPressedThisFrame;
-            if (kb.rKey.wasPressedThisFrame) reload = true;
-            if (kb.fKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame) toggleLight = true;
-            if (kb.digit1Key.wasPressedThisFrame) switchTo = 0;
-            if (kb.digit2Key.wasPressedThisFrame) switchTo = 1;
-        }
-        if (pad != null)
-        {
-            // Firearm override (spec 4.1 #4): X / Square fires. RT stays sprint / wall-run / glide, LB / L1 is the Power
-            // Wheel, RB / R1 the Kinetic Shield, LT / L2 aims and locks on. Reload is automatic on the pad (keyboard R).
-            if (pad.buttonWest.isPressed) fire = true;
-            if (pad.buttonWest.wasPressedThisFrame) firePressed = true;
-            toggleHolster |= pad.selectButton.wasPressedThisFrame;
-            bPressed |= pad.buttonEast.wasPressedThisFrame;
-            dropPressed |= pad.dpad.down.wasPressedThisFrame;
-            if (pad.dpad.up.wasPressedThisFrame) toggleLight = true;
-        }
+            var kb = Keyboard.current;
+            var pad = Gamepad.current;
+            var mouse = Mouse.current;
+            if (mouse != null)
+            {
+                fire = mouse.leftButton.isPressed;
+                firePressed = mouse.leftButton.wasPressedThisFrame;
+                float scroll = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(scroll) > 0.1f) cycleDirection = scroll > 0 ? 1 : -1;
+            }
+            if (kb != null)
+            {
+                bPressed = kb.bKey.wasPressedThisFrame;
+                gunStrike = kb.gKey.wasPressedThisFrame;
+                if (kb.rKey.wasPressedThisFrame) reload = true;
+                if (kb.fKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame) toggleLight = true;
+                if (kb.digit1Key.wasPressedThisFrame) switchTo = 0;
+                if (kb.digit2Key.wasPressedThisFrame) switchTo = 1;
+            }
+            if (pad != null)
+            {
+                fire |= pad.rightTrigger.isPressed;
+                firePressed |= pad.rightTrigger.wasPressedThisFrame;
+                gunStrike |= pad.rightStickButton.wasPressedThisFrame;
+                secondary = pad.rightShoulder.wasPressedThisFrame;
+                reload |= Hub && Hub.Pad && Hub.Pad.ReloadPressed;
+                if (pad.dpad.up.wasPressedThisFrame) toggleLight = true;
+            }
 #else
-        fire = Input.GetMouseButton(0);
-        firePressed = Input.GetMouseButtonDown(0);
-        bPressed = Input.GetKeyDown(KeyCode.B);
-        reload = Input.GetKeyDown(KeyCode.R);
-        toggleLight = Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.T);
-        if (Input.GetKeyDown(KeyCode.Alpha1)) switchTo = 0;
-        if (Input.GetKeyDown(KeyCode.Alpha2)) switchTo = 1;
+            fire = Input.GetMouseButton(0);
+            firePressed = Input.GetMouseButtonDown(0);
+            bPressed = Input.GetKeyDown(KeyCode.B);
+            gunStrike = Input.GetKeyDown(KeyCode.G);
+            reload = Input.GetKeyDown(KeyCode.R);
+            toggleLight = Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.T);
+            if (Input.GetKeyDown(KeyCode.Alpha1)) switchTo = 0;
+            if (Input.GetKeyDown(KeyCode.Alpha2)) switchTo = 1;
 #endif
+        }
         if (externalHolster || GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver))
         {
             Melee.Cancel();
             return;
         }
 
-        if (dropPressed && IsArmed)
+        if (Melee.GunStrike || (IsArmed && Melee.SprintPunch) || (!rival && Hub && ((Hub.Pad && Hub.Pad.Blocking) || Hub.Stripping && !bPressed))) return;
+        if (gunStrike && Melee.BeginGunStrike(ForceMultiplier)) return;
+        if (secondary)
         {
-            DropToMelee("D-Pad Down");
-            return;
+            if (IsArmed && Current.kind != PlayerWeaponKind.Hitscan)
+                fire = firePressed = true;
+            else
+            {
+                ThrowFrag(me);
+                return;
+            }
         }
         if (bPressed)
         {
@@ -927,7 +1037,7 @@ public class PlayerCombat : MonoBehaviour
             return;
         }
 
-        if (IsArmed && toggleLight)
+        if (IsArmed && !BladeDrawn && toggleLight)
         {
             tacticalLightOn = !tacticalLightOn;
             ApplyFlashlightState();
@@ -959,6 +1069,7 @@ public class PlayerCombat : MonoBehaviour
             Melee.Advance();
             return;
         }
+        if (BladeDrawn) { Melee.Advance(); return; }
         if (reload && !Reloading && ammo < Current.mag && reserve > 0) StartReload();
         if (reloadAt > 0f && Time.time >= reloadAt)
         {
@@ -990,7 +1101,7 @@ public class PlayerCombat : MonoBehaviour
             // Subsequent auto-fire shots only kick the weapon and camera.
             var cam = Camera.main;
             if (cam != null && characterAnim != null && Time.time - lastShotTime > 0.15f)
-                characterAnim.Flinch(cam.transform.forward);
+                characterAnim.Flinch(rival ? transform.forward : cam.transform.forward);
 
             lastShotTime = Time.time;
             shotPending = true;
@@ -999,7 +1110,8 @@ public class PlayerCombat : MonoBehaviour
 
     void LateUpdate()
     {
-        if (holstered) Melee.Resolve(this, characterAnim);
+        if (RigGamepad.Paused) return;
+        if (holstered || BladeDrawn || Melee.GunStrike || Melee.SprintPunch) Melee.Resolve(this, characterAnim);
         if (!shotPending) return;
         shotPending = false;
         Shoot();
@@ -1007,6 +1119,13 @@ public class PlayerCombat : MonoBehaviour
         if (IsArmed && ammo <= 0 && reserve <= 0)
         {
             AmmoDepletedDrops++;
+            if (ArenaLoadout && turretSpec == null && Index != PistolIndex)
+            {
+                weaponAvailability[Index] = false;
+                nextSwitchAt = 0;
+                Equip(PistolIndex);
+                return;
+            }
             DropToMelee("ammo depleted");
         }
     }
@@ -1066,7 +1185,7 @@ public class PlayerCombat : MonoBehaviour
                 ? 0f : Mathf.Lerp(7.5f, 13f, Mathf.Clamp01(Current.cameraShake));
         }
 
-        var camOts = cam.GetComponent<OverShoulderCamera>();
+        var camOts = rival ? null : cam.GetComponent<OverShoulderCamera>();
         camOts?.AddShake(Current.cameraShake);
         PlayWeaponShot();
         EjectPhysicalShellCasing();
@@ -1079,7 +1198,9 @@ public class PlayerCombat : MonoBehaviour
         float effSpread = Current.spread * Mathf.Lerp(1f, 0.28f, aim) * (1f + movePenalty) * stanceFactor;
 
         Vector3 baseDir = cam.transform.forward;
-        if (camOts != null)
+        if (rival)
+            baseDir = (rival.AimPoint - muzzleWorld).normalized;
+        else if (camOts != null)
         {
             Vector3 aimPoint = camOts.GetWorldAimPoint(Current.maxRange, hitMask, false);
             Vector3 toAim = aimPoint - muzzleWorld;
@@ -1100,7 +1221,7 @@ public class PlayerCombat : MonoBehaviour
         // LT / L2 lock-on (spec 2.2): smart-link optics aim at the locked target and automatically lead non-homing
         // projectiles. Hitscan rounds are aimed straight at the target.
         var lockOn = Hub != null ? Hub.LockOn : null;
-        if (lockOn != null && lockOn.TryGetAim(muzzleWorld, launchesProjectile, launchSpeed, Current.projectileGravity, out Vector3 lockedDir))
+        if (lockOn != null && lockOn.TryGetAim(muzzleWorld, launchesProjectile, launchSpeed, Current.projectileGravity, baseDir, out Vector3 lockedDir))
             baseDir = lockedDir;
 
         if (Current.kind == PlayerWeaponKind.Hitscan || Current.kind == PlayerWeaponKind.Rocket)
@@ -1149,7 +1270,7 @@ public class PlayerCombat : MonoBehaviour
             }
         }
 
-        if (anyHit)
+        if (anyHit && !rival)
         {
             LastHitMarkerTime = Time.time;
             LastHitWasKill = anyKill;
@@ -1321,7 +1442,7 @@ public class PlayerCombat : MonoBehaviour
     AudioSource AddWeaponAudioSource()
     {
         var source = gameObject.AddComponent<AudioSource>();
-        source.spatialBlend = 0.15f;
+        source.spatialBlend = rival ? 1f : 0.15f;
         source.playOnAwake = false;
         return source;
     }

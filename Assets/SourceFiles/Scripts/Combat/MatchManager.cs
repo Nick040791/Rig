@@ -21,6 +21,22 @@ public class MatchManager : MonoBehaviour
     public int duelScoreLimit = 5;
     public Transform duelPlayerSpawn;
     public Transform duelBotSpawn;
+    public ArenaDuelist arenaRival;
+
+    // TestArena keeps both live prefab instances and its hand-tuned camera.
+    void Awake()
+    {
+        if (!arenaRival) return;
+        I = this;
+        PlayerCombatant = arenaRival.target;
+        Combatants.Add(PlayerCombatant);
+        Combatants.Add(arenaRival.GetComponent<Combatant>());
+        foreach (var fighter in Combatants) fighter.match = this;
+        spawnPoints.Add(duelPlayerSpawn.position + Vector3.up * .15f);
+        spawnPoints.Add(duelBotSpawn.position + Vector3.up * .15f);
+        hud = gameObject.AddComponent<MatchHud>();
+        hud.Build(this);
+    }
 
     public readonly List<Combatant> Combatants = new List<Combatant>();
     public bool MatchOver { get; private set; }
@@ -163,7 +179,7 @@ public class MatchManager : MonoBehaviour
 
         if (MatchOver) return;
 
-        if (victim.isPlayer)
+        if (victim.isPlayer || arenaRival)
         {
             // Keep the body visible for the authored death animation. The camera
             // stays at the death spot; respawn re-enables control below.
@@ -175,18 +191,40 @@ public class MatchManager : MonoBehaviour
         victim.gameObject.SetActive(true);
         StartCoroutine(RespawnRoutine(victim));
 
-        if (killer != null && killer.kills >= scoreLimit) EndMatch(killer);
+        if (!arenaRival && killer != null && killer.kills >= scoreLimit) EndMatch(killer);
     }
 
     IEnumerator RespawnRoutine(Combatant c)
     {
         pendingRespawn.Add(c);
-        if (!c.isPlayer) c.gameObject.SetActive(false);
+        if (!c.isPlayer && !arenaRival) c.gameObject.SetActive(false);
 
         yield return new WaitForSeconds(respawnDelay);
 
         pendingRespawn.Remove(c);
         if (MatchOver) yield break;
+
+        if (arenaRival)
+        {
+            var opponent = c.isPlayer ? arenaRival.transform : PlayerCombatant.transform;
+            var posA = spawnPoints[0];
+            var posB = spawnPoints[1];
+            bool south = (opponent.position - posA).sqrMagnitude > (opponent.position - posB).sqrMagnitude;
+            var pad = south ? duelPlayerSpawn : duelBotSpawn;
+            var feet = south ? posA : posB;
+            c.ResetState(feet);
+            c.GetComponent<RigLocomotion>().TeleportTo(feet, pad.rotation);
+            c.GetComponentInChildren<TacticalCharacterAnimation>(true)?.ResetAfterDeath();
+            var motor = c.GetComponent<PlayerMotor>();
+            motor.enabled = true;
+            var weapon = c.GetComponent<PlayerCombat>();
+            weapon.enabled = true;
+            weapon.ResetArenaLoadout();
+            c.GrantInvulnerability(1f);
+            if (c.isPlayer) Camera.main?.GetComponent<OverShoulderCamera>()?.SnapYawToTarget();
+            else arenaRival.ResetTactics();
+            yield break;
+        }
 
         var pos = PickSpawn();
         if (!c.isPlayer) c.gameObject.SetActive(true);
@@ -249,14 +287,16 @@ public class MatchManager : MonoBehaviour
 
     void Update()
     {
+        if (RigGamepad.Captured) return;
         KillPlaneCheck();
+        if (arenaRival) return;
 
         bool back = false;
 #if ENABLE_INPUT_SYSTEM
         var kb = Keyboard.current;
         var pad = Gamepad.current;
         if (kb != null && kb.escapeKey.wasPressedThisFrame) back = true;
-        if (pad != null && pad.startButton.wasPressedThisFrame) back = true;
+        if (MatchOver && pad != null && pad.startButton.wasPressedThisFrame) back = true;
 #endif
         if (back) LeaveToMenu();
     }

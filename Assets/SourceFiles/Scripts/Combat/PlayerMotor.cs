@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 public enum CoverHeight { None = 0, Low = 1, High = 2 }
 
 /// Tactical camera-relative locomotion + Crouch & 8-way Crouch Walk (C / Left Ctrl / Gamepad B)
-/// + Tactical Snap Cover System (X / D-Pad Down) with Low-Cover Pop-Up & High/Low Corner Peek
+/// + Tactical Snap Cover System (X / Square) with Low-Cover Pop-Up & High/Low Corner Peek
 /// + Wall-safe leaning (Q/E) + aim-walk turn footwork.
 [DefaultExecutionOrder(-20)]
 [RequireComponent(typeof(CharacterController))]
@@ -114,8 +114,13 @@ public class PlayerMotor : MonoBehaviour
     public float WallProximity { get; private set; }
     public float RootTurnSpeed { get; private set; }
     public Vector3 LocalAcceleration { get; private set; }
-    public float AimPitch => ots != null ? ots.Pitch : 0f;
-    public float AimYaw => ots != null ? ots.Yaw : transform.eulerAngles.y;
+    bool Focused => weapons && weapons.Focus && weapons.Focus.HasTarget && weapons.Focus.Held;
+    Vector3 FocusDirection => weapons.Focus.TargetAimPoint - (transform.position + Vector3.up * 1.42f);
+    public ArenaDuelist Rival { get; private set; }
+    public float AimPitch => Rival ? Rival.Pitch : Focused ? Mathf.Clamp(-Mathf.Asin(FocusDirection.normalized.y) * Mathf.Rad2Deg, -55f, 55f)
+        : ots != null ? ots.Pitch : 0f;
+    public float AimYaw => Rival ? Rival.Yaw : Focused ? Mathf.Atan2(FocusDirection.x, FocusDirection.z) * Mathf.Rad2Deg
+        : ots != null ? ots.Yaw : transform.eulerAngles.y;
 
     // Crouch & Cover telemetry
     public bool IsCrouching { get; private set; }
@@ -154,6 +159,7 @@ public class PlayerMotor : MonoBehaviour
 
     void Awake()
     {
+        Rival = GetComponent<ArenaDuelist>();
         cc = GetComponent<CharacterController>();
         rig = GetComponent<RigLocomotion>();
         combatant = GetComponent<Combatant>();
@@ -167,6 +173,7 @@ public class PlayerMotor : MonoBehaviour
 
     void ResolveCamera()
     {
+        if (Rival) return;
         if (cameraTransform == null && Camera.main != null)
             cameraTransform = Camera.main.transform;
         if (cameraTransform != null && ots == null)
@@ -297,7 +304,9 @@ public class PlayerMotor : MonoBehaviour
         if (characterAnim == null) characterAnim = GetComponentInChildren<TacticalCharacterAnimation>(true);
         if (!yawInitialized) { rootYaw = transform.eulerAngles.y; yawInitialized = true; }
 
-        bool blockedUI = GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver);
+        if (RigGamepad.Paused) return;
+        if (!rigCombat) rigCombat = GetComponent<RigCombat>();
+        bool blockedUI = (!Rival && RigGamepad.Captured) || GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver);
         bool alive = combatant == null || combatant.Alive;
         if (!alive || blockedUI) ClearInput();
 
@@ -311,7 +320,7 @@ public class PlayerMotor : MonoBehaviour
         var pad = Gamepad.current;
         var mouse = Mouse.current;
 
-        if (!blockedUI && alive)
+        if (!Rival && !blockedUI && alive)
         {
             if (kb != null)
             {
@@ -384,25 +393,19 @@ public class PlayerMotor : MonoBehaviour
                 if (pad.leftTrigger.ReadValue() > 0.30f)
                     aimInput = true;
 
-                // B / Circle is draw / pick up / strip / drop (RigCombat). Crouch moves to L3, which no longer sprints:
-                // RT is the Rig sprint and PlayerMotor only sprints for the keyboard.
-                if (!aimInput && pad.leftStickButton.wasPressedThisFrame)
-                    crouchToggled = !crouchToggled;
-                // D-Pad Down drops an armed weapon (PlayerCombat); cover with the hands empty.
-                bool wheelOpen = rigCombat != null && rigCombat.WheelOpen;
-                if (pad.dpad.down.wasPressedThisFrame && (weapons == null || !weapons.IsArmed))
-                    coverPressed = true;
-
-                if (!wheelOpen && (pad.dpad.left.wasPressedThisFrame || (aimInput && pad.leftStickButton.wasPressedThisFrame)))
-                    leanToggle = (leanToggle == -1) ? 0 : -1;
-                if (!wheelOpen && (pad.dpad.right.wasPressedThisFrame || (aimInput && pad.rightStickButton.wasPressedThisFrame)))
-                    leanToggle = (leanToggle == 1) ? 0 : 1;
-
+                if (pad.buttonEast.wasPressedThisFrame) crouchToggled = !crouchToggled;
+                if (rigCombat && rigCombat.Pad)
+                {
+                    sprintInput |= rigCombat.Pad.Sprint;
+                    coverPressed |= rigCombat.Pad.CoverPressed;
+                }
+                if (pad.dpad.left.wasPressedThisFrame) leanToggle = leanToggle == -1 ? 0 : -1;
+                if (pad.dpad.right.wasPressedThisFrame) leanToggle = leanToggle == 1 ? 0 : 1;
                 jump |= pad.buttonSouth.wasPressedThisFrame;
             }
         }
 #else
-        if (!blockedUI && alive)
+        if (!Rival && !blockedUI && alive)
         {
             move = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
             if (move.sqrMagnitude > 1f) move.Normalize();
@@ -417,13 +420,24 @@ public class PlayerMotor : MonoBehaviour
         }
 #endif
 
-        if (rigCombat == null) rigCombat = GetComponent<RigCombat>();
+        if (Rival && !blockedUI && alive)
+        {
+            move = Rival.Move;
+            sprintInput = Rival.Sprint;
+            aimInput = Rival.Aim;
+            jump = Rival.Jump;
+        }
         if (rigCombat != null && rigCombat.MovementLocked)
         {
-            // Kinetic shield / strip: locked in place (spec 2.1).
+            // Stripping requires stationary contact.
             move = Vector2.zero; sprintInput = false; jump = false; holdLean = 0;
         }
 
+        if (rigCombat && rigCombat.Shield && rigCombat.Shield.Active)
+        {
+            move = Vector2.ClampMagnitude(move, rigCombat.Shield.tacticalMoveInput);
+            sprintInput = false;
+        }
         RawMoveInput = move;
         Aiming = aimInput && (weapons == null || weapons.IsArmed);
         sprintHeld = sprintInput;
@@ -573,7 +587,8 @@ public class PlayerMotor : MonoBehaviour
         {
             float sharpness = targetVelocity.sqrMagnitude > planarVelocity.sqrMagnitude ? accelSharpness : decelSharpness;
             if (!Grounded) sharpness *= airControl;
-            planarVelocity = Vector3.Lerp(planarVelocity, targetVelocity, 1f - Mathf.Exp(-sharpness * dt));
+            if (weapons && weapons.Melee.Step(dt, out var strike)) planarVelocity = strike;
+            else planarVelocity = Vector3.Lerp(planarVelocity, targetVelocity, 1f - Mathf.Exp(-sharpness * dt));
             if (targetVelocity.sqrMagnitude < 0.0001f && planarVelocity.sqrMagnitude < 0.0004f)
                 planarVelocity = Vector3.zero;
             planarAcceleration = (planarVelocity - previousPlanarVelocity) / dt;
@@ -635,10 +650,10 @@ public class PlayerMotor : MonoBehaviour
         }
         else if (weapons != null && weapons.Melee.Active && !InCover)
         {
-            rootYaw = Mathf.SmoothDampAngle(rootYaw, AimYaw, ref rootYawVel, 0.045f, maxRootTurnSpeed * 2f, dt);
+            rootYaw = Mathf.SmoothDampAngle(rootYaw, Quaternion.LookRotation(weapons.Melee.Heading).eulerAngles.y, ref rootYawVel, 0.045f, maxRootTurnSpeed * 2f, dt);
             RootTurnSpeed = Mathf.DeltaAngle(prevRootYaw, rootYaw) / dt;
         }
-        else if (rigOwns && rig.FacingValid)
+        else if (rigOwns && rig.FacingValid && !Focused)
         {
             // Rig traversal: face the direction of travel (or into the wall while wall running)
             float rigSmooth = rig.OnWall ? 0.05f : (rig.Grounded ? 0.07f : 0.10f);

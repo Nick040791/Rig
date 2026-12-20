@@ -133,11 +133,17 @@ public class MilitaryVehicle : VehicleBody
         float dist = Vector3.Distance(origin, aim);
         float spread = weapon == Weapon.MachineGun ? 0.02f + dist * 0.0007f : 0.006f;
         dir = (dir + Random.insideUnitSphere * spread).normalized;
-        float dmg = weapon == Weapon.MachineGun ? bulletDamage : 40f;
-        var shot = BallisticsHelper.FireBullet(origin, dir, 140f, dmg, weapon == Weapon.Cannon ? 3f : 0.4f, ~0, null, 1f, 8f, false);
+        if (weapon == Weapon.Cannon)
+        {
+            PlayerCombatProjectile.Ordnance(transform, target, origin, dir, false);
+            BallisticVfxPool.SpawnMuzzleFlash(origin, dir, false);
+            ShotsFired++;
+            return;
+        }
+        float dmg = bulletDamage;
+        var shot = BallisticsHelper.FireBullet(origin, dir, 140f, dmg, 0.4f, ~0, null, 1f, 8f, false);
         BallisticVfxPool.SpawnMuzzleFlash(origin, dir, false);
         BallisticVfxPool.SpawnTracer(origin, shot);
         ShotsFired++;
-        if (weapon == Weapon.Cannon && shot.hitAnything) Blast.Explode(shot.endPoint, 4.5f, 80f, null, transform, 0f);
     }
 }

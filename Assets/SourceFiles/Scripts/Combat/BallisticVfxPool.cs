@@ -1060,6 +1060,28 @@ public class BallisticVfxPool : MonoBehaviour
     // =========================================================================
     // MOVEMENT & SURFACE-AWARE LOCOMOTION FX (FOOTSTEP PUFFS & LANDING DUST)
     // =========================================================================
+    /// Dust and grit thrown off a heel as the Rig skids out of a sprint. Streams backward along the travel direction.
+    public static void SpawnSlideDust(Vector3 footPos, Vector3 travelDir, BallisticMaterialType surfaceMat, float speed)
+    {
+        var pool = Ensure();
+        var prof = BallisticProfiles.Get(surfaceMat);
+        float k = Mathf.Clamp01(speed / 16f);
+        Color dustCol = Color.Lerp(prof.vfxPrimaryColor, new Color(0.68f, 0.66f, 0.62f, 1f), 0.45f);
+        dustCol.a = Mathf.Lerp(0.26f, 0.5f, k);
+        Color dustColB = new Color(dustCol.r * 0.8f, dustCol.g * 0.8f, dustCol.b * 0.8f, dustCol.a * 0.6f);
+        Vector3 back = travelDir.sqrMagnitude > 1e-4f ? (-travelDir.normalized + Vector3.up * 0.35f).normalized : Vector3.up;
+        pool.EmitLayer(VfxLayerKind.Smoke, footPos + Vector3.up * 0.05f, back, Mathf.RoundToInt(Mathf.Lerp(4f, 9f, k)),
+            Mathf.Lerp(0.6f, 2.4f, k), Mathf.Lerp(1.2f, 4.2f, k), 0.14f, Mathf.Lerp(0.3f, 0.6f, k), 0.4f, 0.95f, -0.04f, 28f, 0.06f,
+            dustCol, dustColB, stretched: false, bounce: false, growCurve: true);
+        if (surfaceMat == BallisticMaterialType.ThinMetal || surfaceMat == BallisticMaterialType.HeavySteel)
+        {
+            pool.EmitLayer(VfxLayerKind.Spark, footPos + Vector3.up * 0.03f, back, Mathf.RoundToInt(Mathf.Lerp(3f, 9f, k)),
+                Mathf.Lerp(1.5f, 5f, k), Mathf.Lerp(3f, 9f, k), 0.012f, 0.026f, 0.1f, 0.3f, 0.9f, 32f, 0.04f,
+                new Color(1.8f, 1.35f, 0.5f, 1f), new Color(1.4f, 0.7f, 0.2f, 0.8f),
+                stretched: true, bounce: true, growCurve: false);
+        }
+    }
+
     public static void SpawnFootstepPuff(Vector3 footPos, BallisticMaterialType surfaceMat, bool running)
     {
         var pool = Ensure();

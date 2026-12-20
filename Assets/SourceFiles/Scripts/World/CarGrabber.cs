@@ -74,8 +74,11 @@ public class CarGrabber : MonoBehaviour
         return flat.sqrMagnitude > 0.001f ? flat.normalized : transform.forward;
     }
 
+    public void Action() => Toggle(AimForward());
+
     void Update()
     {
+        if (RigGamepad.Paused) return;
         if (set == null) set = Resources.Load<RigHeavyObjectSet>("HeavyLift/LargeObject");
         float dt = Time.deltaTime;
         Vector3 fwd = AimForward();
@@ -101,9 +104,7 @@ public class CarGrabber : MonoBehaviour
         bool pressed = false;
         var kb = Keyboard.current;
         if (kb != null) pressed |= kb.zKey.wasPressedThisFrame;
-        var pad = Gamepad.current;
-        if (pad != null) pressed |= pad.buttonNorth.wasPressedThisFrame;
-        if (pressed) Toggle(fwd);
+        if (pressed && !RigGamepad.Captured && (!me || me.isPlayer)) Toggle(fwd);
 
         AdvancePhase(dt, flat);
     }

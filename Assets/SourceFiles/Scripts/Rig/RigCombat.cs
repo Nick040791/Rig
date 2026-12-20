@@ -3,20 +3,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 #endif
 
-/// Milestone 2 combat layer on top of PlayerCombat (spec 2 / 4.1 / 4.2). One component per player owns
-///   * the weapon mode rules (WeaponModeState lives on PlayerCombat; B / Circle decisions live here),
-///   * the two Rig melee slots (X / Square, Y / Triangle): tap = light, hold = charged heavy,
-///   * the Power Wheel that assigns Rig modules to those slots (LB / L1 or Tab),
-///   * the Kinetic Shield (RB / R1 or G), lock-on (LT / L2 or aim) and the timed B / Circle strip.
-///
-/// Controls
-///   Gamepad:   B / Circle  draw, pick up, strip or drop       X / Square  slot 1 melee, Fire when armed
-///              Y / Triangle slot 2 melee                      LB / L1 hold  Power Wheel (D-Pad L/R hover, X / Y assign)
-///              RB / R1 hold  Kinetic Shield                    LT / L2 hold  aim + lock-on        D-Pad Down  drop weapon
-///   Keyboard / mouse: B  as B / Circle    LMB  X / Square    RMB  Y / Triangle (and aim + lock-on when armed)
-///              Tab hold  Power Wheel (Left / Right arrows hover, LMB / RMB assign)    G hold  Kinetic Shield
-///              Mouse wheel  weapon switch (unchanged)    F10  toggle every MSP Rig upgrade
-[DefaultExecutionOrder(-20)]
+/// Combat slots, shield, lock-on and interaction. RigGamepad handles controller gestures.
+[DefaultExecutionOrder(-22)]
 public sealed partial class RigCombat : MonoBehaviour
 {
     [Header("Melee slots")]
@@ -33,6 +21,7 @@ public sealed partial class RigCombat : MonoBehaviour
     public PlayerMotor Motor { get; private set; }
     public Combatant Me { get; private set; }
     public RigKineticShield Shield { get; private set; }
+    public RigBodyShield BodyShield { get; private set; }
     public RigLockOn LockOn { get; private set; }
 
     MSPRigUpgradeProfile fallbackUpgrades;
@@ -48,10 +37,9 @@ public sealed partial class RigCombat : MonoBehaviour
 
     /// MSP Rig CombatForce: melee reach, melee / aerial / firearm damage, throw speed and damage.
     public float CombatForce => Upgrades.CombatForceMultiplier;
-    public bool MovementLocked => (Me == null || Me.Alive) && ((Shield != null && Shield.Active) || Stripping);
+    public bool MovementLocked => (Me == null || Me.Alive) && Stripping;
 
-    /// Pad Y is slot 2 while the hands are empty; OverShoulderCamera reads this so Y does not also swap the view.
-    public static bool PadNorthIsSlot { get; private set; }
+    public RigGamepad Pad { get; private set; }
 
     // ---- slots -----------------------------------------------------------------------------------------------------
     readonly int[] slotModule = { 0, 1 };
@@ -107,6 +95,7 @@ public sealed partial class RigCombat : MonoBehaviour
     public void OnShieldEvent(string what) { LastShieldEvent = what; LastShieldEventTime = Time.time; }
 
     // ---- input snapshot ----------------------------------------------------------------------------------------------
+    ArenaDuelist rival;
     bool inputBlocked, wheelHeld, shieldHeld, aimHeld;
     int hoverDelta;
 
@@ -116,26 +105,38 @@ public sealed partial class RigCombat : MonoBehaviour
         Rig = GetComponent<RigLocomotion>();
         Motor = GetComponent<PlayerMotor>();
         Me = GetComponent<Combatant>();
+        rival = GetComponent<ArenaDuelist>();
+        if (!rival) Pad = GetComponent<RigGamepad>() ?? gameObject.AddComponent<RigGamepad>();
+        if (!rival && !GetComponent<RigIncoming>()) gameObject.AddComponent<RigIncoming>();
         Shield = GetComponent<RigKineticShield>() ?? gameObject.AddComponent<RigKineticShield>();
+        BodyShield = GetComponent<RigBodyShield>() ?? gameObject.AddComponent<RigBodyShield>();
         LockOn = GetComponent<RigLockOn>() ?? gameObject.AddComponent<RigLockOn>();
+        RigStrikeFx.For(gameObject);
     }
 
     void OnDisable()
     {
-        PadNorthIsSlot = false;
         CancelStrip();
         foreach (var s in slotInput) { s.active = s.charging = s.down = s.prevDown = false; }
     }
 
     void Update()
     {
+        if (RigGamepad.Paused) return;
         if (Combat == null) Combat = GetComponent<PlayerCombat>();
         bool alive = Me == null || Me.Alive;
-        inputBlocked = !alive || GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver);
-        SampleInput();
-
+        inputBlocked = !alive || (!rival && RigGamepad.Captured) || GripTuner.Open || (MatchManager.I != null && MatchManager.I.MatchOver);
         var mode = Combat != null ? Combat.Mode : WeaponModeState.InfantryFirearm;
-        PadNorthIsSlot = alive && mode == WeaponModeState.DualRigMelee;
+        if (rival)
+        {
+            Shield.Held = rival.Shield && !inputBlocked;
+            LockOn.Held = rival.Aim && !inputBlocked;
+            slotInput[0].down = rival.Primary;
+            slotInput[1].down = rival.Secondary;
+            TickSlots(mode);
+            return;
+        }
+        SampleInput();
 
         if (!alive)
         {
@@ -160,12 +161,22 @@ public sealed partial class RigCombat : MonoBehaviour
 
         // Shield and lock-on hold states
         Shield.Held = shieldHeld && !inputBlocked && !WheelOpen;
-        LockOn.Held = !inputBlocked && mode != WeaponModeState.DualRigMelee && aimHeld;
+        bool freeHands = mode == WeaponModeState.DualRigMelee;
+        bool meleeAim = false;
+#if ENABLE_INPUT_SYSTEM
+        meleeAim = Gamepad.current?.leftTrigger.ReadValue() > .3f || Keyboard.current?.yKey.isPressed == true;
+        LockOn.CycleRequested = Keyboard.current?.yKey.wasPressedThisFrame == true;
+#else
+        meleeAim = Input.GetKey(KeyCode.Y);
+        LockOn.CycleRequested = Input.GetKeyDown(KeyCode.Y);
+#endif
+        LockOn.Held = !inputBlocked && !WheelOpen && !Stripping && (freeHands ? meleeAim : aimHeld);
 
         TickSlots(mode);
         TickStrip(mode);
-        NearbyInteractable = (!inputBlocked && mode == WeaponModeState.DualRigMelee && !Stripping)
+        NearbyInteractable = (!inputBlocked && (!Motor || Motor.Grounded) && !Combat.Melee.Active && !Stripping)
             ? RigStripTarget.FindNearest(transform, Shield.Facing) : null;
+        if (!freeHands && NearbyInteractable && !NearbyInteractable.arenaPickup) NearbyInteractable = null;
     }
 
     // =============================================================================================================
@@ -199,15 +210,10 @@ public sealed partial class RigCombat : MonoBehaviour
             }
             if (pad != null)
             {
-                wheelHeld |= pad.leftShoulder.isPressed;
-                shieldHeld |= pad.rightShoulder.isPressed;
-                slotInput[0].down |= pad.buttonWest.isPressed;
-                slotInput[1].down |= pad.buttonNorth.isPressed;
-                aimHeld |= pad.leftTrigger.ReadValue() > 0.30f;
-                assignX |= pad.buttonWest.wasPressedThisFrame;
-                assignY |= pad.buttonNorth.wasPressedThisFrame;
-                if (pad.dpad.right.wasPressedThisFrame) hover++;
-                if (pad.dpad.left.wasPressedThisFrame) hover--;
+                shieldHeld |= Pad && Pad.Blocking;
+                slotInput[0].down |= pad.rightTrigger.isPressed;
+                slotInput[1].down |= pad.rightStickButton.isPressed;
+                aimHeld |= pad.leftTrigger.ReadValue() > .30f;
             }
 #else
             wheelHeld = Input.GetKey(KeyCode.Tab);
@@ -236,10 +242,12 @@ public sealed partial class RigCombat : MonoBehaviour
     // =============================================================================================================
     void TickSlots(WeaponModeState mode)
     {
-        bool allowed = mode == WeaponModeState.DualRigMelee && !WheelOpen && !Shield.Active && !Stripping && !inputBlocked;
+        bool allowed = (mode == WeaponModeState.DualRigMelee || (Combat.BladeDrawn && Combat.Blade && Combat.Blade.Ready)) && !WheelOpen && !Shield.Held && !Shield.Active && !Stripping && !inputBlocked;
         for (int i = 0; i < 2; i++)
         {
+            // The blade takes X / LMB. RMB and LT stay available for focus.
             var s = slotInput[i];
+            if (Combat.BladeDrawn && i == 1) { s.active = s.charging = false; s.prevDown = s.down; continue; }
             bool down = s.down && !WheelOpen;
             if (!allowed)
             {
@@ -287,7 +295,7 @@ public sealed partial class RigCombat : MonoBehaviour
             reach = module.lightReach * force;
         }
         int before = Combat.Melee.Started;
-        Combat.Melee.Begin(move, power, reach);
+        Combat.Melee.Begin(move, power, reach, heavy);
         LastAttackSlot = slot;
         LastAttackHeavy = heavy;
         LastAttackCharge = heavy ? charge01 : 0f;
@@ -299,18 +307,29 @@ public sealed partial class RigCombat : MonoBehaviour
     }
 
     // =============================================================================================================
-    // B / Circle
+    // keyboard B
     // =============================================================================================================
-    /// B / Circle (called by PlayerCombat). Armed: drop the weapon. Stripping: cancel. Near a prop: pick up / start a
+    /// keyboard B prioritizes nearby arena weapons, even with a gun drawn. Otherwise drop / start a
     /// strip. Otherwise draw the weapon selected on the mouse wheel.
     public void OnBPressed()
     {
         if (Me != null && !Me.Alive) return;
         if (Stripping) { CancelStrip(); return; }
-        if (Combat.IsArmed) { Combat.DropToMelee("B / Circle"); return; }
         var target = RigStripTarget.FindNearest(transform, Shield != null ? Shield.Facing : transform.forward);
+        if (target && target.arenaPickup) { BeginInteract(target); return; }
+        if (Combat.IsArmed) { Combat.DropToMelee("keyboard B"); return; }
         if (target != null && BeginInteract(target)) return;
         Combat.ToggleHolster("B draw");
+    }
+
+    public bool TryInteract()
+    {
+        if (Motor && !Motor.Grounded) return false;
+        var target = RigStripTarget.FindNearest(transform, Shield.Facing);
+        if (!target) return false;
+        if (target.kind == RigStripTarget.TargetKind.Turret && Combat.IsArmed)
+            Combat.DropToMelee("strip");
+        return BeginInteract(target);
     }
 
     bool BeginInteract(RigStripTarget target)
@@ -323,6 +342,7 @@ public sealed partial class RigCombat : MonoBehaviour
                 Debug.LogWarning("[RigCombat] unknown pickup weapon " + target.pickupWeaponName);
                 return false;
             }
+            if (target.arenaPickup) Combat.CollectFrag();
             target.Take();
             PickupsTaken++;
             return true;

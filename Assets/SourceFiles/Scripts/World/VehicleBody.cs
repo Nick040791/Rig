@@ -38,6 +38,10 @@ public abstract class VehicleBody : MonoBehaviour, IDestructible
     static MaterialPropertyBlock burnt;     // created lazily: static initialisers must not touch Unity APIs (the asset indexer builds this type off the main thread)
 
     public Combatant Thrower => thrower;
+    // Cached in body space so wheel spin, steering and turret rotation cannot perturb tracking.
+    Vector3 bodyCentre;
+    public Vector3 BodyPoint => transform.TransformPoint(bodyCentre);
+    public bool Targetable => gameObject.activeInHierarchy && mode == Mode.Drive && health > 0f;
     public float Speed => speed;
     public bool Grabbable => liftable && mode == Mode.Drive;
 
@@ -47,6 +51,19 @@ public abstract class VehicleBody : MonoBehaviour, IDestructible
         awake = true;
         rb = GetComponent<Rigidbody>();
         cols = GetComponentsInChildren<Collider>(true);
+        float largest = 0f;
+        bodyCentre = Vector3.up;
+        foreach (var col in cols)
+        {
+            if (col.isTrigger) continue;
+            var size = col.bounds.size;
+            float volume = size.x * size.y * size.z;
+            if (volume <= largest) continue;
+            largest = volume;
+            bodyCentre = col is BoxCollider box
+                ? transform.InverseTransformPoint(box.transform.TransformPoint(box.center))
+                : transform.InverseTransformPoint(col.bounds.center);
+        }
         renderers = GetComponentsInChildren<Renderer>(true);
         if (wheels != null)
         {

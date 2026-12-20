@@ -80,154 +80,7 @@ public static class TestArenaBuilder
         EnsureFolder(MatDir);
         EnsureFolder(TexDir);
 
-        var matMap = new Dictionary<string, Material>();
-        var parts = new List<DestructiblePart>();
-        var staticBounds = new List<Bounds>();
-        int colliders = 0, indestructibleCount = 0, penetrableCount = 0, impenetrableCount = 0;
-        var srcRenderers = level.GetComponentsInChildren<Renderer>(true).ToList();
-
-        foreach (var r in srcRenderers)
-        {
-            if (r == null || r.gameObject == null) continue;
-            var srcGo = r.gameObject;
-            string srcName = srcGo.name;
-            var mf = srcGo.GetComponent<MeshFilter>();
-
-            bool isDecal = srcName.Contains("_Decal") || srcName.StartsWith("Marking_") || srcName.StartsWith("SpawnPad_");
-            bool isIndestructible = isDecal || srcName.StartsWith("STRUCT_") || !srcName.StartsWith("SM_");
-            bool destructible = !isIndestructible && mf != null && mf.sharedMesh != null;
-
-            string srcMatName = r.sharedMaterial != null ? r.sharedMaterial.name : "";
-            var spec = ResolveMaterialSpec(srcName, srcMatName);
-
-            if (!matMap.TryGetValue(spec.name, out var urp))
-            {
-                string p = MatDir + "/" + spec.name + ".mat";
-                urp = AssetDatabase.LoadAssetAtPath<Material>(p);
-                if (urp == null)
-                {
-                    urp = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = spec.name };
-                    AssetDatabase.CreateAsset(urp, p);
-                }
-                ConfigureMaterial(urp, spec, destructible);
-                EditorUtility.SetDirty(urp);
-                matMap[spec.name] = urp;
-            }
-            r.sharedMaterial = urp;
-
-            // Skylight & clerestory architectural glazing lets directional sunlight pass cleanly while
-            // keeping full indestructible MeshCollider + BallisticSurface blocking for upward bullets.
-            bool isArchitecturalGlass = isIndestructible && spec.transparent;
-            if (isArchitecturalGlass)
-            {
-                r.shadowCastingMode = ShadowCastingMode.Off;
-            }
-            if (destructible)
-            {
-                r.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
-            }
-
-            BallisticMaterialType bMat = ClassifyMaterial(srcName, spec.name, isIndestructible);
-            float thickness = Mathf.Max(0.04f, Mathf.Min(r.bounds.size.x, Mathf.Min(r.bounds.size.y, r.bounds.size.z)));
-
-            if (!destructible)
-            {
-                var stray = srcGo.GetComponent<DestructiblePart>();
-                if (stray != null) Object.DestroyImmediate(stray);
-
-                if (!isDecal && mf != null && mf.sharedMesh != null)
-                {
-                    if (srcGo.GetComponent<Collider>() == null)
-                    {
-                        var mc = srcGo.AddComponent<MeshCollider>();
-                        mc.sharedMesh = mf.sharedMesh;
-                        mc.convex = false;
-                        colliders++;
-                    }
-                    var surf = srcGo.GetComponent<BallisticSurface>() ?? srcGo.AddComponent<BallisticSurface>();
-                    surf.materialType = bMat;
-                    surf.isIndestructible = true;
-                    surf.thicknessMeters = thickness;
-                    indestructibleCount++;
-                    impenetrableCount++;
-                    staticBounds.Add(r.bounds);
-                }
-                srcGo.isStatic = true;
-                continue;
-            }
-
-            srcGo.isStatic = false;
-            var mc0 = srcGo.GetComponent<MeshCollider>();
-            if (mc0 == null)
-            {
-                mc0 = srcGo.AddComponent<MeshCollider>();
-                mc0.sharedMesh = mf.sharedMesh;
-                mc0.convex = false;
-                colliders++;
-            }
-
-            var bSurf = srcGo.GetComponent<BallisticSurface>() ?? srcGo.AddComponent<BallisticSurface>();
-            bSurf.materialType = bMat;
-            bSurf.isIndestructible = false;
-            bSurf.thicknessMeters = thickness;
-            if (bSurf.CanPenetrate) penetrableCount++; else impenetrableCount++;
-
-            var part = srcGo.GetComponent<DestructiblePart>() ?? srcGo.AddComponent<DestructiblePart>();
-            part.sourceName = srcName;
-            part.maxHealth = ChunkHP(srcName, bMat);
-            part.health = part.maxHealth;
-            var bsz = r.bounds.size;
-            float vol = bsz.x * bsz.y * bsz.z;
-            part.mass = Mathf.Clamp(vol * MassDensity(bMat), 0.35f, 85f);
-            parts.Add(part);
-        }
-
-        // --- Support + touching-neighbour graph from world bounds ---
-        var infos = parts.Select(p => new ChunkInfo { part = p, bounds = p.GetComponent<Renderer>().bounds }).ToList();
-        int supportEdges = 0, groundedFallback = 0, adjacencyEdges = 0;
-        foreach (var info in infos)
-        {
-            var mine = info.bounds;
-            bool grounded = mine.min.y <= 0.10f || staticBounds.Any(sb => SupportedBy(mine, sb));
-            var supporters = new List<DestructiblePart>();
-            foreach (var other in infos)
-            {
-                if (other.part == info.part) continue;
-                if (SupportedBy(mine, other.bounds)) supporters.Add(other.part);
-            }
-            info.part.isGrounded = grounded;
-            info.part.supporters = supporters.ToArray();
-            supportEdges += supporters.Count;
-        }
-
-        var neighbors = infos.ToDictionary(i => i.part, i => new List<DestructiblePart>());
-        for (int i = 0; i < infos.Count; i++)
-        {
-            for (int j = i + 1; j < infos.Count; j++)
-            {
-                if (!BoundsTouch(infos[i].bounds, infos[j].bounds, 0.028f)) continue;
-                neighbors[infos[i].part].Add(infos[j].part);
-                neighbors[infos[j].part].Add(infos[i].part);
-                adjacencyEdges++;
-            }
-        }
-        foreach (var info in infos) info.part.neighbors = neighbors[info.part].ToArray();
-
-        var reachable = new HashSet<DestructiblePart>();
-        var stack = new Stack<DestructiblePart>();
-        foreach (var info in infos)
-        {
-            if (info.part.isGrounded && reachable.Add(info.part)) stack.Push(info.part);
-        }
-        while (stack.Count > 0)
-        {
-            var c = stack.Pop();
-            foreach (var n in neighbors[c]) if (reachable.Add(n)) stack.Push(n);
-        }
-        foreach (var info in infos)
-        {
-            if (!reachable.Contains(info.part)) { info.part.isGrounded = true; groundedFallback++; }
-        }
+        string geometry = ConfigureGeometry(level);
 
         // Spawn marker + standalone Player placed on the oriented South pad (z~-14.8 facing +Z)
         Vector3 playerPos = PadCenter(level, "SpawnPad_A_Decal", new Vector3(0f, 0.05f, -14.8f));
@@ -425,6 +278,7 @@ public static class TestArenaBuilder
             var motor = playerGo.GetComponent<PlayerMotor>();
             if (motor != null) motor.cameraTransform = camGo.transform;
             ots.target = playerGo.transform;
+            AddDuel(root.transform, level, playerGo, playerSpawn);
         }
 
         // 8. Asset Store Impact VFX (Vefects) & Shockwave VFX (Mirza + Vefects) Library + Scene Pool
@@ -448,11 +302,332 @@ public static class TestArenaBuilder
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         AssetDatabase.SaveAssets();
 
-        return $"saved {ScenePath}: renderers={srcRenderers.Count} indestructible={indestructibleCount} " +
+        return $"saved {ScenePath}: {geometry} highBayLights={highBayCount} lightProbes={lpPositions.Count} playerSpawn={playerPos}";
+    }
+
+    // Also used to extend a saved hall without rebuilding its lighting, VFX, course or player overrides.
+    public static void AddDuel(Transform root, GameObject level, GameObject player, Transform playerSpawn)
+    {
+        if (root.Find("DuelYards")) return;
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Levels/TestArena/Models/DuelYards.fbx");
+        var camo = AssetDatabase.LoadAssetAtPath<Material>("Assets/Characters/ExoOperator/UrbanCamo.mat");
+        var playerPrefab = PrefabUtility.GetCorrespondingObjectFromSource(player);
+        if (!model || !camo || !playerPrefab) throw new System.InvalidOperationException("Missing duel assets");
+
+        foreach (Transform wall in level.GetComponentsInChildren<Transform>())
+            if (wall.name == "STRUCT_PerimeterWest" || wall.name == "STRUCT_PerimeterEast" || wall.name.StartsWith("STRUCT_BreachWall_"))
+            {
+                wall.gameObject.SetActive(false);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(wall.gameObject);
+            }
+
+        var yards = (GameObject)PrefabUtility.InstantiatePrefab(model, root);
+        yards.transform.localRotation = level.transform.localRotation;
+        ConfigureGeometry(yards, true);
+        foreach (int side in new[] { -1, 1 })
+        {
+            AddAccentPointLight(root, "Underpass", new Vector3(side * 32, 2.28f, 0), new Color(.7f, .86f, 1), 10, 7);
+            foreach (int end in new[] { -1, 1 })
+                AddAccentPointLight(root, "Loading bay", new Vector3(side * 27.2f, 3.74f, end * 16), new Color(1, .79f, .53f), 12, 8);
+        }
+
+        var pad = PadCenter(level, "SpawnPad_B_Decal", new Vector3(0, .05f, 14.8f));
+        var spawn = Marker("RivalSpawn", pad, playerSpawn.position);
+        spawn.SetParent(root, true);
+        var rival = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab);
+        rival.name = "Urban Camo Rival";
+        rival.transform.SetPositionAndRotation(pad + Vector3.up * .15f, spawn.rotation);
+        var body = rival.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        body.sharedMaterial = camo;
+        var fighter = rival.GetComponent<Combatant>();
+        fighter.isPlayer = false;
+        fighter.displayName = "GHOST";
+        var hub = rival.GetComponent<RigCombat>();
+        hub.showHud = false;
+        foreach (var obj in new Object[] { rival, rival.transform, body, fighter, hub })
+            PrefabUtility.RecordPrefabInstancePropertyModifications(obj);
+
+        var brain = rival.AddComponent<ArenaDuelist>();
+        brain.target = player.GetComponent<Combatant>();
+        brain.hall = level;
+        brain.yards = yards;
+        var match = root.gameObject.AddComponent<MatchManager>();
+        match.duelMode = true;
+        match.duelPlayerSpawn = playerSpawn;
+        match.duelBotSpawn = spawn;
+        match.arenaRival = brain;
+        AddField(match);
+    }
+
+    public static void AddField(MatchManager match)
+    {
+        var brain = match.arenaRival;
+        if (brain.field) return;
+        var root = match.transform;
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Levels/TestArena/Models/FlightDecks.fbx");
+        var field = (GameObject)PrefabUtility.InstantiatePrefab(model, root);
+        field.transform.localRotation = brain.hall.transform.localRotation;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(field.transform);
+        ConfigureGeometry(field, true);
+        brain.field = field;
+        EditorUtility.SetDirty(brain);
+        foreach (var wall in brain.hall.GetComponentsInChildren<Transform>()
+                     .Concat(brain.yards.GetComponentsInChildren<Transform>()))
+        {
+            if (wall.name != "STRUCT_PerimeterNorth" && wall.name != "STRUCT_PerimeterSouth" &&
+                !wall.name.StartsWith("STRUCT_YardReturn")) continue;
+            wall.gameObject.SetActive(false);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(wall.gameObject);
+        }
+
+        var supplies = new GameObject("Field supplies").transform;
+        supplies.SetParent(root, false);
+        var cam = Camera.main;
+        if (cam)
+        {
+            cam.farClipPlane = Mathf.Max(cam.farClipPlane, 280);
+            cam.transform.position += Vector3.back * 63.2f;
+        }
+        foreach (int side in new[] { -1, 1 })
+        {
+            var pad = side < 0 ? match.duelPlayerSpawn : match.duelBotSpawn;
+            var actor = side < 0 ? brain.target.transform : brain.transform;
+            pad.position = new Vector3(0, .05f, side * 78);
+            actor.SetPositionAndRotation(pad.position + Vector3.up * .15f, pad.rotation);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(actor);
+            AddAccentPointLight(root, "Field spawn", pad.position + Vector3.up * 3,
+                side < 0 ? new Color(.34f, .64f, 1) : new Color(1, .36f, .24f), 15, 12);
+
+            // Keep boosted jumps inside the play area, clear of the adjacent F9 course.
+            var limit = new GameObject("Air boundary");
+            limit.transform.SetParent(root, false);
+            var eastWest = limit.AddComponent<BoxCollider>();
+            eastWest.center = new Vector3(67.5f * side, 58, 0);
+            eastWest.size = new Vector3(1, 92, 192);
+            var northSouth = limit.AddComponent<BoxCollider>();
+            northSouth.center = new Vector3(0, 58, 95.5f * side);
+            northSouth.size = new Vector3(136, 92, 1);
+
+            void Rack(string weapon, string label, float x, float height, float z)
+            {
+                AddRack(supplies, weapon, label, new Vector3(side * x, height, side * z));
+            }
+            Rack("AR_W", "AR-W rifle", 3, 0, 68);
+            Rack("ShotGun_P", "Shotgun", -4, 0, 32);
+            Rack("AR_X", "AR-X rifle", 21, 4, 49);
+            Rack("ShotGun_P", "Shotgun", -21, 6, 49);
+            Rack("AR_X", "AR-X rifle", 48, 8, 66);
+            Rack("AR_W", "AR-W rifle", -48, 8, 66);
+            Rack("Launcher_G", "Rocket launcher", 50, 12, 0);
+            Rack("ShotGun_P", "Shotgun", 32, 3, 0);
+            Rack("AR_X", "AR-X rifle", 0, .02f, 14.8f);
+        }
+    }
+
+    static void AddRack(Transform parent, string weapon, string label, Vector3 position)
+    {
+        var rack = new GameObject(label).AddComponent<RigStripTarget>();
+        rack.transform.SetParent(parent, false);
+        rack.transform.position = position;
+        rack.kind = RigStripTarget.TargetKind.Pickup;
+        rack.arenaPickup = true;
+        rack.pickupWeaponName = weapon;
+        rack.displayName = label;
+        rack.respawnSeconds = 20;
+        rack.interactRange = 3;
+        var visual = new GameObject("Available").transform;
+        visual.SetParent(rack.transform, false);
+        rack.weaponVisual = visual;
+        void Plate(Transform owner, string material, Vector3 center, Vector3 size)
+        {
+            var plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(plate.GetComponent<Collider>());
+            plate.name = material;
+            plate.transform.SetParent(owner, false);
+            plate.transform.localPosition = center;
+            plate.transform.localScale = size;
+            plate.GetComponent<Renderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + material + ".mat");
+        }
+        Plate(rack.transform, "DarkMetal", Vector3.up * .04f, new Vector3(2.4f, .08f, 1.3f));
+        foreach (int side in new[] { -1, 1 })
+        {
+            Plate(rack.transform, "HazardYellow", new Vector3(side * 1.08f, .09f, 0), new Vector3(.13f, .03f, 1.2f));
+            Plate(visual, "CeilingLightEmissive", new Vector3(0, .09f, side * .52f), new Vector3(1.86f, .04f, .09f));
+        }
+        var spec = PlayerCombat.Loadout[PlayerCombat.FindLoadoutIndex(weapon)];
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/" + spec.model + ".prefab");
+        var gun = (GameObject)PrefabUtility.InstantiatePrefab(prefab, visual);
+        gun.transform.localRotation = Quaternion.Euler(0, 90, 0);
+        var bounds = gun.GetComponentsInChildren<Renderer>().Select(r => r.bounds)
+            .Aggregate((a, b) => { a.Encapsulate(b); return a; });
+        gun.transform.position += position + Vector3.up * 1.05f - bounds.center;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(gun.transform);
+        AddAccentPointLight(visual, "Supply light", position + Vector3.up * .5f, new Color(.4f, .9f, 1), 5, 3);
+    }
+
+    static string ConfigureGeometry(GameObject level, bool useExistingMaterials = false)
+    {
+        var matMap = new Dictionary<string, Material>();
+        var parts = new List<DestructiblePart>();
+        var staticBounds = new List<Bounds>();
+        int colliders = 0, indestructibleCount = 0, penetrableCount = 0, impenetrableCount = 0;
+        var srcRenderers = level.GetComponentsInChildren<Renderer>(true).ToList();
+
+        foreach (var r in srcRenderers)
+        {
+            if (r == null || r.gameObject == null) continue;
+            var srcGo = r.gameObject;
+            string srcName = srcGo.name;
+            var mf = srcGo.GetComponent<MeshFilter>();
+
+            bool isDecal = srcName.Contains("_Decal") || srcName.StartsWith("Marking_") || srcName.StartsWith("SpawnPad_");
+            bool isIndestructible = isDecal || srcName.StartsWith("STRUCT_") || !srcName.StartsWith("SM_");
+            bool destructible = !isIndestructible && mf != null && mf.sharedMesh != null;
+
+            string srcMatName = r.sharedMaterial != null ? r.sharedMaterial.name : "";
+            var spec = useExistingMaterials && !destructible
+                ? new MatSpec { name = srcMatName }
+                : ResolveMaterialSpec(srcName, srcMatName);
+
+            if (!matMap.TryGetValue(spec.name, out var urp))
+            {
+                string p = MatDir + "/" + spec.name + ".mat";
+                urp = AssetDatabase.LoadAssetAtPath<Material>(p);
+                if (useExistingMaterials && !urp) throw new System.InvalidOperationException("Missing arena material " + p);
+                if (urp == null)
+                {
+                    urp = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = spec.name };
+                    AssetDatabase.CreateAsset(urp, p);
+                }
+                if (!useExistingMaterials)
+                {
+                    ConfigureMaterial(urp, spec, destructible);
+                    EditorUtility.SetDirty(urp);
+                }
+                matMap[spec.name] = urp;
+            }
+            r.sharedMaterial = urp;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(r);
+
+            // Skylight & clerestory architectural glazing lets directional sunlight pass cleanly while
+            // keeping full indestructible MeshCollider + BallisticSurface blocking for upward bullets.
+            bool isArchitecturalGlass = isIndestructible && spec.transparent;
+            if (isArchitecturalGlass)
+            {
+                r.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            if (destructible)
+            {
+                r.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
+            }
+
+            BallisticMaterialType bMat = ClassifyMaterial(srcName, spec.name, isIndestructible);
+            float thickness = Mathf.Max(0.04f, Mathf.Min(r.bounds.size.x, Mathf.Min(r.bounds.size.y, r.bounds.size.z)));
+
+            if (!destructible)
+            {
+                var stray = srcGo.GetComponent<DestructiblePart>();
+                if (stray != null) Object.DestroyImmediate(stray);
+
+                if (!isDecal && mf != null && mf.sharedMesh != null)
+                {
+                    if (srcGo.GetComponent<Collider>() == null)
+                    {
+                        var mc = srcGo.AddComponent<MeshCollider>();
+                        mc.sharedMesh = mf.sharedMesh;
+                        mc.convex = false;
+                        colliders++;
+                    }
+                    var surf = srcGo.GetComponent<BallisticSurface>() ?? srcGo.AddComponent<BallisticSurface>();
+                    surf.materialType = bMat;
+                    surf.isIndestructible = true;
+                    surf.thicknessMeters = thickness;
+                    indestructibleCount++;
+                    impenetrableCount++;
+                    staticBounds.Add(r.bounds);
+                }
+                srcGo.isStatic = true;
+                continue;
+            }
+
+            srcGo.isStatic = false;
+            var mc0 = srcGo.GetComponent<MeshCollider>();
+            if (mc0 == null)
+            {
+                mc0 = srcGo.AddComponent<MeshCollider>();
+                mc0.sharedMesh = mf.sharedMesh;
+                mc0.convex = false;
+                colliders++;
+            }
+
+            var bSurf = srcGo.GetComponent<BallisticSurface>() ?? srcGo.AddComponent<BallisticSurface>();
+            bSurf.materialType = bMat;
+            bSurf.isIndestructible = false;
+            bSurf.thicknessMeters = thickness;
+            if (bSurf.CanPenetrate) penetrableCount++; else impenetrableCount++;
+
+            var part = srcGo.GetComponent<DestructiblePart>() ?? srcGo.AddComponent<DestructiblePart>();
+            part.sourceName = srcName;
+            part.maxHealth = ChunkHP(srcName, bMat);
+            part.health = part.maxHealth;
+            var bsz = r.bounds.size;
+            float vol = bsz.x * bsz.y * bsz.z;
+            part.mass = Mathf.Clamp(vol * MassDensity(bMat), 0.35f, 85f);
+            parts.Add(part);
+        }
+
+        // --- Support + touching-neighbour graph from world bounds ---
+        var infos = parts.Select(p => new ChunkInfo { part = p, bounds = p.GetComponent<Renderer>().bounds }).ToList();
+        int supportEdges = 0, groundedFallback = 0, adjacencyEdges = 0;
+        foreach (var info in infos)
+        {
+            var mine = info.bounds;
+            bool grounded = mine.min.y <= 0.10f || staticBounds.Any(sb => SupportedBy(mine, sb));
+            var supporters = new List<DestructiblePart>();
+            foreach (var other in infos)
+            {
+                if (other.part == info.part) continue;
+                if (SupportedBy(mine, other.bounds)) supporters.Add(other.part);
+            }
+            info.part.isGrounded = grounded;
+            info.part.supporters = supporters.ToArray();
+            supportEdges += supporters.Count;
+        }
+
+        var neighbors = infos.ToDictionary(i => i.part, i => new List<DestructiblePart>());
+        for (int i = 0; i < infos.Count; i++)
+        {
+            for (int j = i + 1; j < infos.Count; j++)
+            {
+                if (!BoundsTouch(infos[i].bounds, infos[j].bounds, 0.028f)) continue;
+                neighbors[infos[i].part].Add(infos[j].part);
+                neighbors[infos[j].part].Add(infos[i].part);
+                adjacencyEdges++;
+            }
+        }
+        foreach (var info in infos) info.part.neighbors = neighbors[info.part].ToArray();
+
+        var reachable = new HashSet<DestructiblePart>();
+        var stack = new Stack<DestructiblePart>();
+        foreach (var info in infos)
+        {
+            if (info.part.isGrounded && reachable.Add(info.part)) stack.Push(info.part);
+        }
+        while (stack.Count > 0)
+        {
+            var c = stack.Pop();
+            foreach (var n in neighbors[c]) if (reachable.Add(n)) stack.Push(n);
+        }
+        foreach (var info in infos)
+        {
+            if (!reachable.Contains(info.part)) { info.part.isGrounded = true; groundedFallback++; }
+        }
+
+        return $"renderers={srcRenderers.Count} indestructible={indestructibleCount} " +
                $"destructible={parts.Count} (penetrable={penetrableCount}, impenetrable={impenetrableCount}) " +
-               $"colliders={colliders} materials={matMap.Count} highBayLights={highBayCount} lightProbes={lpPositions.Count} " +
+               $"colliders={colliders} materials={matMap.Count} " +
                $"supportEdges={supportEdges} adjacencyEdges={adjacencyEdges} " +
-               $"groundedFallback={groundedFallback} playerSpawn={playerPos}";
+               $"groundedFallback={groundedFallback}";
     }
 
     class ChunkInfo { public DestructiblePart part; public Bounds bounds; }

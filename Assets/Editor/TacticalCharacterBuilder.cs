@@ -50,8 +50,8 @@ public static class TacticalCharacterBuilder
         mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightLeg, false);
         mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftArm, true);
         mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
-        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, true);
-        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, false);
+        mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, false);
         mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFootIK, false);
         mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFootIK, false);
         mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftHandIK, false);
