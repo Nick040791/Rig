@@ -13,9 +13,9 @@ public sealed class RigStrikeFx : MonoBehaviour
         return fx != null ? fx : owner.AddComponent<RigStrikeFx>();
     }
 
-    static readonly Color Cool = new Color(1f, 1f, 1f, .5f);   // neutral translucent white: no tint
-    static readonly Color Hot = new Color(1f, 1f, 1f, .75f);
-    static readonly Color Ember = new Color(.9f, .9f, .9f, .6f);
+    static readonly Color Cool = new Color(1f, 1f, 1f, .2f);   // neutral translucent white: no tint
+    static readonly Color Hot = new Color(1f, 1f, 1f, .3f);
+    static readonly Color Ember = new Color(.9f, .9f, .9f, .24f);
 
     PlayerCombat combat;
     TacticalCharacterAnimation pose;
@@ -81,7 +81,7 @@ public sealed class RigStrikeFx : MonoBehaviour
     {
         if (!isPlayer || screenFlash <= .01f) return;
         var old = GUI.color;
-        GUI.color = new Color(1f, 1f, 1f, screenFlash * .55f);
+        GUI.color = new Color(1f, 1f, 1f, screenFlash * .12f);
         GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
         GUI.color = old;
     }
@@ -176,7 +176,7 @@ public sealed class RigStrikeFx : MonoBehaviour
         col.enabled = true;
         var g = new Gradient();
         g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                  new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(.75f, .35f), new GradientAlphaKey(0f, 1f) });
+                  new[] { new GradientAlphaKey(.7f, 0f), new GradientAlphaKey(.4f, .35f), new GradientAlphaKey(0f, 1f) });
         col.color = g;
         ps.Play();
         return ps;
@@ -200,8 +200,8 @@ public sealed class RigStrikeFx : MonoBehaviour
             for (int x = 0; x < n; x++)
             {
                 float d = Vector2.Distance(new Vector2(x + .5f, y + .5f), new Vector2(n * .5f, n * .5f)) / (n * .5f);
-                float band = Mathf.Exp(-Mathf.Pow((d - .82f) / .09f, 2f));      // thin bright rim
-                float wash = Mathf.Clamp01(1f - d) * .16f;                      // faint inner glow
+                float band = Mathf.Exp(-Mathf.Pow((d - .84f) / .06f, 2f));      // thin bright rim
+                float wash = Mathf.Clamp01(1f - d) * .05f;                      // faint inner glow
                 float edge = Mathf.Clamp01((1f - d) * 14f);
                 t.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01((band + wash) * edge)));
             }
@@ -257,7 +257,7 @@ public sealed class RigStrikeFx : MonoBehaviour
             trail.widthCurve = new AnimationCurve(new Keyframe(0f, .26f), new Keyframe(.25f, .2f), new Keyframe(1f, 0f));
             var g = new Gradient();
             g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, .5f), new GradientColorKey(Color.white, 1f) },
-                      new[] { new GradientAlphaKey(.7f, 0f), new GradientAlphaKey(.4f, .5f), new GradientAlphaKey(0f, 1f) });
+                      new[] { new GradientAlphaKey(.32f, 0f), new GradientAlphaKey(.18f, .5f), new GradientAlphaKey(0f, 1f) });
             trail.colorGradient = g;
         }
         if (trail.transform.parent != bone) trail.transform.SetParent(bone, false);
@@ -285,7 +285,7 @@ public sealed class RigStrikeFx : MonoBehaviour
             {
                 smearClock = .014f;
                 Color sc = Color.Lerp(Cool, Hot, charge);
-                sc.a = .32f;
+                sc.a = .14f;
                 Emit(smear, p, Vector3.zero, size, .14f, sc);
             }
             if (pulse != null && t < contact + .12f)
@@ -337,8 +337,8 @@ public sealed class RigStrikeFx : MonoBehaviour
         Vector3 view = Camera.main != null ? (Camera.main.transform.position - point).normalized : -heading;
         Vector3 spawn = point + view * .12f;
 
-        Emit(flash, spawn, Vector3.zero, 1.5f * k, .12f, Hot);
-        Emit(flash, spawn, Vector3.zero, .9f * k, .2f, Cool);
+        Emit(flash, spawn, Vector3.zero, .9f * k, .1f, Cool);
+        Emit(flash, spawn, Vector3.zero, .55f * k, .16f, Cool);
         Emit(ring, spawn, Vector3.zero, 4.6f * k, .34f, Cool);
         Emit(ring, spawn, Vector3.zero, 2.8f * k, .22f, Hot);
         if (Physics.Raycast(point + Vector3.up * .3f, Vector3.down, out var floor, 2.2f, ~0, QueryTriggerInteraction.Ignore))
@@ -364,7 +364,7 @@ public sealed class RigStrikeFx : MonoBehaviour
         if (pulse != null)
         {
             pulse.transform.position = spawn;
-            pulseLevel = 3.2f * k;
+            pulseLevel = 1.4f * k;
             pulse.intensity = pulseLevel;
             pulse.enabled = true;
         }
@@ -383,7 +383,7 @@ public sealed class RigStrikeFx : MonoBehaviour
     {
         EnsureBuilt();
         Emit(ring, point, Vector3.zero, 2.6f, .26f, Cool);
-        Emit(flash, point, Vector3.zero, 1.2f, .14f, Hot);
+        Emit(flash, point, Vector3.zero, .8f, .12f, Cool);
         for (int i = 0; i < 12; i++)
         {
             Vector3 dir = (heading + Random.onUnitSphere * .6f).normalized;
@@ -406,8 +406,8 @@ public sealed class RigStrikeFx : MonoBehaviour
     {
         EnsureBuilt();
         float k = 1f + Mathf.Min(count - 1, 3) * .25f;
-        Emit(flash, mid, Vector3.zero, 3.6f * k, .18f, Hot);
-        Emit(flash, mid, Vector3.zero, 2.2f * k, .32f, Cool);
+        Emit(flash, mid, Vector3.zero, 1.8f * k, .14f, Cool);
+        Emit(flash, mid, Vector3.zero, 1.2f * k, .24f, Cool);
         Emit(ring, mid, Vector3.zero, 7.5f * k, .42f, Hot);
         Emit(ring, mid, Vector3.zero, 4.6f * k, .3f, Cool);
         Emit(ring, mid, Vector3.zero, 11f * k, .6f, Cool);
@@ -432,7 +432,7 @@ public sealed class RigStrikeFx : MonoBehaviour
         if (pulse != null)
         {
             pulse.transform.position = mid;
-            pulseLevel = 6f * k;
+            pulseLevel = 2.6f * k;
             pulse.intensity = pulseLevel;
             pulse.enabled = true;
         }
