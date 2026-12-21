@@ -648,7 +648,7 @@ public class PlayerMotor : MonoBehaviour
             rootYaw = Mathf.SmoothDampAngle(rootYaw, grabber.FacingYaw, ref rootYawVel, 0.055f, maxRootTurnSpeed * 2f, dt);
             RootTurnSpeed = Mathf.Clamp(Mathf.DeltaAngle(prevRootYaw, rootYaw) / dt, -maxRootTurnSpeed, maxRootTurnSpeed);
         }
-        else if (weapons != null && weapons.Melee.Active && !InCover)
+        else if (weapons != null && (weapons.Melee.Active || weapons.Melee.Dueling) && !InCover)
         {
             rootYaw = Mathf.SmoothDampAngle(rootYaw, Quaternion.LookRotation(weapons.Melee.Heading).eulerAngles.y, ref rootYawVel, 0.045f, maxRootTurnSpeed * 2f, dt);
             RootTurnSpeed = Mathf.DeltaAngle(prevRootYaw, rootYaw) / dt;

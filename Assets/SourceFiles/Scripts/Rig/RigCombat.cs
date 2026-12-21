@@ -295,6 +295,7 @@ public sealed partial class RigCombat : MonoBehaviour
             reach = module.lightReach * force;
         }
         int before = Combat.Melee.Started;
+        Combat.Melee.Button = (int)slot;
         Combat.Melee.Begin(move, power, reach, heavy);
         LastAttackSlot = slot;
         LastAttackHeavy = heavy;

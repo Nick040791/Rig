@@ -28,6 +28,7 @@ internal sealed class RigGait
         public bool active;          // grounded, free movement, nothing else owns the legs
         public bool driveArms;       // unarmed: arms swing; otherwise another system owns them
         public Vector3 planarVelocity;
+        public bool facingLock;      // locked on: the body faces a target, so travel is often sideways or backwards
         public bool sliding;
         public float slideProgress;
         public Vector3 localAcceleration;
@@ -184,6 +185,12 @@ internal sealed class RigGait
         // Lean, bank and the pelvis motion that goes with the stride.
         float leanTarget = Mathf.Lerp(2f, 24f, Mathf.Pow(speedNorm, 0.8f)) * Smooth(spd / 2.5f)
                          + Mathf.Clamp(f.localAcceleration.z * 0.22f, -7f, 9f) * Smooth(spd / 2f);
+        if (f.facingLock && speed > 0.3f)
+        {
+            // Strafing or backpedalling: only the part of the motion toward the target tips the body forward.
+            float ahead = Mathf.Max(0f, Vector3.Dot(vel / speed, fwd));
+            leanTarget *= Mathf.Lerp(0.3f, 1f, ahead);
+        }
         sLean = Mathf.Lerp(sLean, leanTarget, 1f - Mathf.Exp(-9f * dt));
         float lean = sLean * (1f - sw) * Weight - 15f * sw * Weight;
         float cyc = phase * Mathf.PI * 2f;

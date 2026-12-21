@@ -105,7 +105,7 @@ public sealed class RigStrikeFx : MonoBehaviour
         }
         if (combat == null) return;
         var melee = combat.Melee;
-        bool punch = melee.Massive && melee.Active;
+        bool punch = melee.Massive && melee.Active && !melee.InBoutStrike;
         if (punch && !running) Begin();
         else if (!punch && running) End();
         if (running) Tick(melee);
@@ -228,20 +228,27 @@ public sealed class RigStrikeFx : MonoBehaviour
         if (cam != null && combat.TryGetComponent(out Combatant c) && c.isPlayer) cam.AddShake(.14f);
     }
 
+    Transform StrikeBone(RigMelee melee)
+    {
+        if (pose == null || melee.Style == RigDashStyle.None) return null;
+        switch (melee.Limb)
+        {
+            case StrikeLimb.RightLeg: return pose.RightFootBone;
+            case StrikeLimb.LeftLeg: return melee.Style == RigDashStyle.Knee ? pose.LeftKneeBone : pose.LeftFootBone;
+            case StrikeLimb.LeftArm: return pose.LeftHandBone;
+            default: return melee.Style == RigDashStyle.Elbow ? pose.RightElbowBone : pose.RightHandBone;
+        }
+    }
+
     void AttachTrail(RigMelee melee)
     {
         Transform bone = null;
         Vector3 offset = new Vector3(0f, .09f, 0f);
-        switch (melee.Style)
+        if (!melee.BladeStrike && !melee.GunStrike)   // blades carry their own trail; the gun is in hand
         {
-            case RigDashStyle.Kick:
-                bone = pose != null ? pose.RightFootBone : null;
-                offset = new Vector3(0f, .12f, 0f);
-                break;
-            default:
-                if (melee.BladeStrike || melee.GunStrike) break;   // blades carry their own trail; the gun is in hand
-                bone = pose == null ? null : melee.LeftHanded ? pose.LeftHandBone : pose.RightHandBone;
-                break;
+            bone = StrikeBone(melee);
+            var l = melee.Limb;
+            if (l == StrikeLimb.RightLeg || l == StrikeLimb.LeftLeg) offset = new Vector3(0f, .12f, 0f);
         }
         if (bone == null) { if (trail != null) trail.emitting = false; return; }
         if (trail == null)
@@ -271,8 +278,7 @@ public sealed class RigStrikeFx : MonoBehaviour
         float t = melee.SampleTime, contact = melee.Contact;
         float charge = Mathf.Clamp01(t / Mathf.Max(.05f, contact));
         Vector3 heading = melee.Heading;
-        Transform hand = melee.Style == RigDashStyle.Kick ? (pose != null ? pose.RightFootBone : null)
-            : melee.Style == RigDashStyle.None ? null : (pose != null ? pose.RightHandBone : null);
+        Transform hand = StrikeBone(melee);
         bool bladeFx = melee.Style == RigDashStyle.None && combat.BladeDrawn && combat.Blade != null;
 
         if (hand != null || bladeFx)
@@ -390,6 +396,44 @@ public sealed class RigStrikeFx : MonoBehaviour
             Emit(sparks, point, dir * Random.Range(4f, 11f), Random.Range(.03f, .06f), Random.Range(.18f, .34f), Cool);
         }
         RigShieldFx.PlayAt(Thump(), point, .45f, 1.35f);
+    }
+
+    /// A blow landing on a raised guard: a small ring and a fan of sparks across the guard, a dull thump.
+    public static void BlockHit(Vector3 point, Vector3 heading, float k, bool player, GameObject owner)
+    {
+        var fx = For(owner);
+        fx.BlockBurst(point, heading, k, player);
+    }
+
+    void BlockBurst(Vector3 point, Vector3 heading, float k, bool player)
+    {
+        EnsureBuilt();
+        Vector3 view = Camera.main != null ? (Camera.main.transform.position - point).normalized : -heading;
+        Vector3 spawn = point + view * .1f;
+        Emit(flash, spawn, Vector3.zero, .6f * k, .09f, Cool);
+        Emit(ring, spawn, Vector3.zero, 2.4f * k, .26f, Cool);
+        Emit(ring, spawn, Vector3.zero, 1.5f * k, .18f, Hot);
+        Vector3 side = Vector3.Cross(Vector3.up, heading).normalized;
+        int n = Mathf.RoundToInt(18 * k);
+        for (int i = 0; i < n; i++)
+        {
+            Vector3 dir = (side * Random.Range(-1f, 1f) + Vector3.up * Random.Range(-.5f, 1f) - heading * Random.Range(0f, .5f)).normalized;
+            Emit(sparks, spawn, dir * Random.Range(4f, 13f), Random.Range(.03f, .06f), Random.Range(.16f, .34f), Random.value < .3f ? Ember : Cool);
+        }
+        if (pulse != null)
+        {
+            pulse.transform.position = spawn;
+            pulseLevel = Mathf.Max(pulseLevel, 1.1f * k);
+            pulse.intensity = pulseLevel;
+            pulse.enabled = true;
+        }
+        RigShieldFx.PlayAt(Thump(), spawn, .5f, 1.15f);
+        if (player)
+        {
+            var cam = Camera.main != null ? Camera.main.GetComponent<OverShoulderCamera>() : null;
+            if (cam != null) cam.AddShake(.3f * k);
+            HitStop(.045f);
+        }
     }
 
     /// Two strikes met mid-dash (Zone of the Enders style): a blinding burst at the meeting point, expanding rings,

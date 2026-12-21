@@ -5,7 +5,14 @@ using UnityEngine;
 public enum RigMeleeMove { Combo = 0, Cross = 1, Hook = 2, Slam = 3 }
 
 /// Body language of the unarmed dash strikes (posed procedurally in TacticalCharacterAnimation).
-public enum RigDashStyle { None = 0, Punch = 1, Kick = 2, Uppercut = 3, Slam = 4 }
+public enum RigDashStyle
+{
+    None = 0, Punch = 1, Kick = 2, Uppercut = 3, Slam = 4,
+    Jab = 5, Hook = 6, Elbow = 7, Knee = 8, FrontKick = 9, SpinKick = 10, AxeKick = 11, Sweep = 12
+}
+
+/// Which limb throws a dash strike.
+public enum StrikeLimb { RightArm, LeftArm, RightLeg, LeftLeg }
 
 // PlayerCombat advances contact after the animated fists have moved; RigCombat decides which move to start from the
 // two Rig module slots (tap = light, hold = charged heavy).
@@ -20,6 +27,11 @@ public sealed class RigMelee
     RigLocomotion rig;
     RigStrikeSet.Strike opening, returning, overhead, rush, aerial;
     RigStrikeSet.Strike gun, sprintPunch, dashKick, dashUppercut, dashSlam;
+    readonly Dictionary<RigDashStyle, RigStrikeSet.Strike> styleStrikes = new();
+    readonly Dictionary<RigStrikeSet.Strike, RigDashStyle> strikeStyles = new();
+    RigDashStyle curStyle;
+    /// Which melee button threw this strike: 0 = primary (X), 1 = secondary (Y). Set by the caller before Begin.
+    public int Button;
     bool impactFx, rushFound;
     RigStrikeSet.Strike lastStrike;
     float lastEnd;
@@ -28,16 +40,19 @@ public sealed class RigMelee
     public bool GunStrike => Active && current == gun;
     /// Unarmed-style dash strike in progress (punch, kick, uppercut or slam). The other hand keeps any weapon.
     public bool SprintPunch => Active && Style != RigDashStyle.None;
-    public RigDashStyle Style =>
-        current == null ? RigDashStyle.None :
-        current == sprintPunch ? RigDashStyle.Punch :
-        current == dashKick ? RigDashStyle.Kick :
-        current == dashUppercut ? RigDashStyle.Uppercut :
-        current == dashSlam ? RigDashStyle.Slam : RigDashStyle.None;
+    public RigDashStyle Style => current == null ? RigDashStyle.None : curStyle;
+    public StrikeLimb Limb => LimbOf(curStyle);
+    public static StrikeLimb LimbOf(RigDashStyle s) => s switch
+    {
+        RigDashStyle.Jab or RigDashStyle.Hook => StrikeLimb.LeftArm,
+        RigDashStyle.Kick or RigDashStyle.FrontKick or RigDashStyle.SpinKick or RigDashStyle.AxeKick => StrikeLimb.RightLeg,
+        RigDashStyle.Knee or RigDashStyle.Sweep => StrikeLimb.LeftLeg,
+        _ => StrikeLimb.RightArm
+    };
     /// Every melee strike dashes at the nearest opponent and gets the full force and impact effects.
     public bool Massive => current != null;
     /// The strike swings the left hand (the unarmed hook), for trails and effects.
-    public bool LeftHanded => current != null && current == moves.hook;
+    public bool LeftHanded => Limb == StrikeLimb.LeftArm && current != null && curStyle != RigDashStyle.None;
     /// An aerial dash strike: the dash homes in 3D and gravity is suspended until contact.
     public bool Homing { get; private set; }
     /// Vertical velocity the aerial dash wants this step (valid while Homing).
@@ -54,7 +69,104 @@ public sealed class RigMelee
     /// 1 right after a clash, decaying to 0: drives the recoil pose.
     public float ClashRecoil => Mathf.Clamp01(1f - (Time.unscaledTime - clashAt) / .45f);
     float clashAt = -10f;
-    public bool Heavy => current != null && (current == moves.slam || current == overhead);
+
+    // ---- clash bouts: two fighters trade blows and blocks instead of just bouncing apart (driven by RigClash) ----
+    float boutUntil, blockStart = -10f, blockLen, joltAt = -10f;
+    bool bout, pendingBout, boutContact, boutHover;
+    Vector3 boutPoint, boutHeading, boutPlanar;
+    float boutVertical;
+    RigDashStyle boutStyle;
+    int boutBlade;
+    /// In a clash bout: no normal strikes; presses extend the exchange.
+    public bool Dueling => Time.time < boutUntil;
+    /// A blocked clash-bout blow is playing (poses and trail, but no dash burst).
+    public bool InBoutStrike => bout && Active;
+    public int BoutPresses { get; private set; }
+    public int BlockKind { get; private set; }
+    /// 0..1 guard envelope while blocking.
+    public float BlockWeight
+    {
+        get
+        {
+            float t = Time.time - blockStart;
+            if (t < 0f || t > blockLen) return 0f;
+            return Mathf.SmoothStep(0, 1, t / .07f) * (1f - Mathf.SmoothStep(0, 1, (t - (blockLen - .16f)) / .16f));
+        }
+    }
+    /// 1 at the instant a blow lands on the guard, easing out: the recoil of the block.
+    public float BlockJolt => Mathf.Exp(-(Time.time - joltAt) * 9f);
+
+    public void EnterBout(float seconds)
+    {
+        boutStyle = current != null ? StyleOf(current) : RigDashStyle.None;
+        boutUntil = Time.time + seconds;
+        BoutPresses = 0;
+        boutBlade = 0;
+        Cancel(keepChain: true);
+        blockLen = 0f;
+    }
+
+    public void EndBout()
+    {
+        boutUntil = 0f;
+        blockLen = 0f;
+        Cancel(keepChain: true);
+        if (styleStrikes.TryGetValue(boutStyle, out var last)) { lastStrike = last; lastEnd = Time.time; }
+    }
+
+    public void ExtendBout(float seconds) => boutUntil = Mathf.Max(boutUntil, Time.time + seconds);
+
+    public void SetBoutMotion(Vector3 planar, float vertical, bool hover, Vector3 facing)
+    {
+        boutPlanar = planar;
+        boutVertical = vertical;
+        boutHover = hover;
+        if (facing.sqrMagnitude > .01f) Heading = facing.normalized;
+    }
+
+    public void BeginBlock(int kind, float length)
+    {
+        BlockKind = kind;
+        blockStart = Time.time;
+        blockLen = length;
+    }
+
+    public void Jolt() => joltAt = Time.time;
+
+    public bool ConsumeBoutContact(out Vector3 point)
+    {
+        point = boutPoint;
+        bool hit = boutContact;
+        boutContact = false;
+        return hit;
+    }
+
+    /// Throw a non-damaging strike at the opponent: the next move of this fighter's own chain, in the air as well.
+    public bool BoutStrike(Vector3 heading, bool air, int button)
+    {
+        if (!moves) return false;
+        RigStrikeSet.Strike st;
+        if (player.BladeDrawn)
+        {
+            if (!player.Blade || !player.Blade.Ready) return false;
+            st = air ? aerial : (boutBlade++ % 2 == 0 ? opening : returning);
+        }
+        else
+        {
+            var pick = boutStyle == RigDashStyle.None ? (air ? RigDashStyle.Kick : button == 0 ? RigDashStyle.Punch : RigDashStyle.Kick) : NextStyle(boutStyle, button);
+            if (air && (pick == RigDashStyle.Sweep || pick == RigDashStyle.Slam || pick == RigDashStyle.Uppercut || pick == RigDashStyle.SpinKick))
+                pick = button == 0 ? RigDashStyle.Knee : RigDashStyle.Kick;
+            if (player.IsArmed && pick == RigDashStyle.Jab) pick = RigDashStyle.Punch;
+            if (player.IsArmed && pick == RigDashStyle.Hook) pick = RigDashStyle.Elbow;
+            boutStyle = pick;
+            if (!styleStrikes.TryGetValue(pick, out st)) return false;
+        }
+        boutHeading = heading;
+        pendingBout = true;
+        StartStrike(st, 0f, 1f, air);
+        return true;
+    }
+    public bool Heavy => current != null && (current == moves.slam || current == overhead || curStyle == RigDashStyle.Slam || curStyle == RigDashStyle.AxeKick);
     public bool BladeStrike => current != null && (current == opening || current == returning || current == overhead || current == rush || current == aerial);
     public Vector3 Heading { get; private set; }
     public float Travel { get; private set; }
@@ -68,7 +180,7 @@ public sealed class RigMelee
     bool sampled;
     public float Contact => current?.ContactTime ?? 0;
     public bool Cutting => Active && Mathf.Abs(SampleTime - Contact) <= .082f;
-    public bool Right => current != null && (current == moves.cross || Style != RigDashStyle.None);
+    public bool Right => current != null && (current == moves.cross || curStyle != RigDashStyle.None);
     public AnimationClip Clip => current?.clip;
     float Elapsed => Time.time - started;
     public bool Active => current != null && (pending || Elapsed < Clip.length);
@@ -78,7 +190,7 @@ public sealed class RigMelee
         * (1 - Mathf.SmoothStep(0, 1, (Elapsed - Clip.length - GuardDuration) / .32f));
     float started, entered;
     bool pending;
-    struct Queued { public RigMeleeMove move; public float power, radius; public bool heavy, gunKey; }
+    struct Queued { public RigMeleeMove move; public float power, radius; public bool heavy, gunKey; public int button; }
     Queued? followUp;
     float powerScale = 1f, radiusScale = 1f;
     /// Effective numbers of the most recent resolved strike (after module, charge and CombatForce scaling).
@@ -126,6 +238,26 @@ public sealed class RigMelee
                 clip = moves.slam.clip, contactFrame = moves.slam.contactFrame, radius = .3f,
                 power = moves.slam.power * 1.5f, impact = moves.slam.impact
             };
+            // Procedural strikes carry only a clock: a silent clip of the right length and a contact frame at 60 fps.
+            RigStrikeSet.Strike Timed(RigDashStyle st, float len, float contact, float power) => new()
+            {
+                clip = Clock(st.ToString(), len), contactFrame = Mathf.RoundToInt(contact * 60f), radius = .3f,
+                power = power, impact = moves.hook.impact
+            };
+            float basePower = Mathf.Max(moves.cross.power, moves.hook.power);
+            styleStrikes[RigDashStyle.Punch] = sprintPunch;
+            styleStrikes[RigDashStyle.Kick] = dashKick;
+            styleStrikes[RigDashStyle.Uppercut] = dashUppercut;
+            styleStrikes[RigDashStyle.Slam] = dashSlam;
+            styleStrikes[RigDashStyle.Jab] = Timed(RigDashStyle.Jab, .36f, .10f, basePower * 1.1f);
+            styleStrikes[RigDashStyle.Hook] = Timed(RigDashStyle.Hook, .46f, .15f, basePower * 1.9f);
+            styleStrikes[RigDashStyle.Elbow] = Timed(RigDashStyle.Elbow, .44f, .14f, basePower * 1.8f);
+            styleStrikes[RigDashStyle.Knee] = Timed(RigDashStyle.Knee, .44f, .15f, basePower * 1.9f);
+            styleStrikes[RigDashStyle.FrontKick] = Timed(RigDashStyle.FrontKick, .46f, .16f, basePower * 1.7f);
+            styleStrikes[RigDashStyle.SpinKick] = Timed(RigDashStyle.SpinKick, .66f, .27f, basePower * 2.7f);
+            styleStrikes[RigDashStyle.AxeKick] = Timed(RigDashStyle.AxeKick, .6f, .25f, basePower * 2.3f);
+            styleStrikes[RigDashStyle.Sweep] = Timed(RigDashStyle.Sweep, .52f, .19f, basePower * 1.6f);
+            foreach (var kv in styleStrikes) strikeStyles[kv.Value] = kv.Key;
             opening = Blade("Opening",17,80);
             returning = Blade("ReturnCut",18,90);
             overhead = Blade("Overhead",31,140);
@@ -135,17 +267,25 @@ public sealed class RigMelee
         if (!moves) Debug.LogError("Missing strike set. Bake Nicholas strikes from Tools/Rig.");
     }
 
+    static AnimationClip Clock(string name, float length)
+    {
+        var clip = new AnimationClip { name = "Strike " + name, frameRate = 60f };
+        clip.SetCurve("", typeof(Transform), "localPosition.x", AnimationCurve.Constant(0f, length, 0f));
+        return clip;
+    }
+
     /// Legacy entry point: false = light combo, true = slam.
     public void Begin(bool heavy) => Begin(heavy ? RigMeleeMove.Slam : RigMeleeMove.Combo, 1f, 1f, heavy);
 
     public void Begin(RigMeleeMove move, float power, float radius, bool heavy = false)
     {
         if (!moves) return;
+        if (Dueling) { BoutPresses++; return; }
         if (Active)
         {
             // One buffered press in recovery. Every clip starts and ends in the same guard.
             if (Elapsed >= current.ContactTime - .05f && Clip.length - Elapsed <= .36f)
-                followUp = new Queued { move = move, power = power, radius = radius, heavy = heavy };
+                followUp = new Queued { move = move, power = power, radius = radius, heavy = heavy, button = Button };
             return;
         }
         bool hook = current == moves.cross && Elapsed < Clip.length + GuardDuration;
@@ -165,7 +305,7 @@ public sealed class RigMelee
             next = airborne ? aerial : heavy ? overhead : sprinting ? rush
                 : current == opening && Elapsed < Clip.length + .55f ? returning : opening;
         }
-        next = ChainSelect(next, heavy || move == RigMeleeMove.Slam, sprinting, airborne);
+        next = ChainSelect(next, heavy, sprinting, airborne);
         if (next?.clip == null) return;
         StartStrike(next, power, radius, airborne);
     }
@@ -176,17 +316,19 @@ public sealed class RigMelee
             (rig && rig.IsAbilityState && motor.Grounded) ||
             (player.Current.kind != PlayerWeaponKind.Hitscan && player.Current.kind != PlayerWeaponKind.Rocket))
             return false;
+        if (Dueling) { BoutPresses++; return true; }
         if (Active)
         {
             // One buffered press in recovery, like the unarmed slots.
             if (Elapsed >= current.ContactTime - .05f && Clip.length - Elapsed <= .36f)
-                followUp = new Queued { move = RigMeleeMove.Combo, power = force, radius = 1f, gunKey = true };
+                followUp = new Queued { move = RigMeleeMove.Combo, power = force, radius = 1f, gunKey = true, button = 0 };
             return true;
         }
         bool running = motor.Sprinting && motor.PlanarSpeed > 5f;
         sprinting = motor.Grounded;
         // Sprinting or mid-chain: the unarmed dash set with the weapon kept in the off hand. Otherwise the gun swing.
         bool air = !motor.Grounded;
+        Button = 0;
         StartStrike(ChainSelect(gun, false, running, air), force, 1, air);
         return true;
     }
@@ -208,18 +350,49 @@ public sealed class RigMelee
             return next;
         }
         if (sprintPunch?.clip == null) return next;
+        bool armed = player.IsArmed;
+        RigDashStyle prevStyle = chaining ? StyleOf(prev) : RigDashStyle.None;
+        RigDashStyle pick;
         if (airborne)
         {
-            // Aerial dash attacks: a flying kick, then a diving smash, trading off while the chain holds.
-            if (heavy) return dashSlam;
-            return chaining && prev == dashKick ? dashSlam : dashKick;
+            // Aerial dash attacks: flying kick > flying knee > dash punch; secondary dives with an axe kick, heavy with a slam.
+            if (heavy) pick = RigDashStyle.Slam;
+            else if (Button == 1) pick = RigDashStyle.AxeKick;
+            else pick = prevStyle == RigDashStyle.Kick ? RigDashStyle.Knee : prevStyle == RigDashStyle.Knee ? RigDashStyle.Punch : RigDashStyle.Kick;
         }
-        if (heavy) return next;
-        if (chaining && (prev == sprintPunch || prev == moves.hook)) return dashKick;
-        if (chaining && prev == dashKick) return dashUppercut;
-        if (chaining && prev == dashUppercut) return dashSlam;
-        if (running) return sprintPunch;
-        return next;
+        else if (heavy) pick = Button == 1 ? RigDashStyle.AxeKick : RigDashStyle.Slam;
+        else if (prevStyle != RigDashStyle.None) pick = NextStyle(prevStyle, Button);
+        else if (chaining && prev == gun) pick = NextStyle(RigDashStyle.Punch, Button);
+        else if (running) pick = Button == 1 ? RigDashStyle.SpinKick : RigDashStyle.Punch;
+        else if (armed && next == gun && Button == 0) return next;   // the standing gun swing
+        else pick = Button == 1 ? RigDashStyle.FrontKick : RigDashStyle.Jab;
+        // The off hand is holding the weapon: no left-arm strikes.
+        if (armed && pick == RigDashStyle.Jab) pick = RigDashStyle.Punch;
+        if (armed && pick == RigDashStyle.Hook) pick = RigDashStyle.Elbow;
+        return styleStrikes.TryGetValue(pick, out var strike) ? strike : next;
+    }
+
+    RigDashStyle StyleOf(RigStrikeSet.Strike s) => s != null && strikeStyles.TryGetValue(s, out var st) ? st : RigDashStyle.None;
+
+    // The unarmed combo graph: every strike leads to two others, one per button.
+    static RigDashStyle NextStyle(RigDashStyle prev, int button)
+    {
+        bool p = button == 0;
+        switch (prev)
+        {
+            case RigDashStyle.Jab: return p ? RigDashStyle.Punch : RigDashStyle.Knee;
+            case RigDashStyle.Punch: return p ? RigDashStyle.Hook : RigDashStyle.Kick;
+            case RigDashStyle.Hook: return p ? RigDashStyle.Uppercut : RigDashStyle.Elbow;
+            case RigDashStyle.Elbow: return p ? RigDashStyle.Punch : RigDashStyle.SpinKick;
+            case RigDashStyle.Knee: return p ? RigDashStyle.Uppercut : RigDashStyle.Kick;
+            case RigDashStyle.Kick: return p ? RigDashStyle.Elbow : RigDashStyle.SpinKick;
+            case RigDashStyle.Uppercut: return p ? RigDashStyle.Slam : RigDashStyle.AxeKick;
+            case RigDashStyle.SpinKick: return p ? RigDashStyle.Punch : RigDashStyle.Sweep;
+            case RigDashStyle.AxeKick: return p ? RigDashStyle.Slam : RigDashStyle.Sweep;
+            case RigDashStyle.Sweep: return p ? RigDashStyle.Jab : RigDashStyle.FrontKick;
+            case RigDashStyle.FrontKick: return p ? RigDashStyle.Punch : RigDashStyle.Knee;
+            default: return p ? RigDashStyle.Jab : RigDashStyle.FrontKick;   // Slam: back to the start
+        }
     }
 
     void StartStrike(RigStrikeSet.Strike next, float power, float radius, bool airborne)
@@ -228,9 +401,11 @@ public sealed class RigMelee
             var prev = current ?? lastStrike;
             float end = current != null ? started + Clip.length : lastEnd;
             ChainCount = prev != null && Time.time - end < ChainWindow ? ChainCount + 1 : 0;
+            if (pendingBout) ChainCount = 0;
         }
         entered = Time.time - BlendIn * GuardWeight;
         current = next;
+        curStyle = StyleOf(next);
         airStrike = airborne;
         Homing = false;
         powerScale = power;
@@ -245,6 +420,16 @@ public sealed class RigMelee
         victims.Clear();
         parts.Clear();
         bodies.Clear();
+        bout = pendingBout;
+        pendingBout = false;
+        if (bout)
+        {
+            Heading = boutHeading;
+            Travel = 0f;
+            progress = 0f;
+            reach = .95f;
+            return;
+        }
         PrepareTravel(airborne);
         // Only announce committed, in-range duel attacks to the Rig dodge system.
         var owner = player.GetComponent<Combatant>();
@@ -264,6 +449,7 @@ public sealed class RigMelee
         {
             var q = followUp.Value;
             followUp = null;
+            Button = q.button;
             if (q.gunKey) BeginGunStrike(q.power); else Begin(q.move, q.power, q.radius, q.heavy);
         }
     }
@@ -272,7 +458,7 @@ public sealed class RigMelee
     public void Clash()
     {
         clashAt = Time.unscaledTime;
-        lastStrike = current;
+        lastStrike = current ?? lastStrike;
         lastEnd = Time.time;
         Cancel(keepChain: true);
     }
@@ -286,6 +472,7 @@ public sealed class RigMelee
         current = null;
         followUp = null;
         pending = false;
+        bout = false;
     }
 
     // Commit to the nearest opponent. Openers favour what the player is facing; follow-ups and aerial strikes search all
@@ -353,15 +540,20 @@ public sealed class RigMelee
         {
             // Commit to the nearest opponent ahead, otherwise a long dash.
             float r = AimRush(airborne);
-            float open = Style == RigDashStyle.Kick ? 3.8f : Style == RigDashStyle.Uppercut ? 3.3f : Style == RigDashStyle.Slam ? 4f
-                : Style == RigDashStyle.Punch || current == rush ? 4.6f : 3.4f;
+            float open = Style switch
+            {
+                RigDashStyle.Kick => 3.8f, RigDashStyle.Uppercut => 3.3f, RigDashStyle.Slam => 4f, RigDashStyle.Punch => 4.6f,
+                RigDashStyle.Jab => 2.8f, RigDashStyle.Hook => 3f, RigDashStyle.Elbow => 2.6f, RigDashStyle.Knee => 3.2f,
+                RigDashStyle.FrontKick => 3.6f, RigDashStyle.SpinKick => 4f, RigDashStyle.AxeKick => 3.4f, RigDashStyle.Sweep => 3.2f,
+                _ => current == rush ? 4.6f : 3.4f
+            };
             max = rushFound ? Mathf.Min(r, ChainCount > 0 || airborne ? 9f : 6.5f) : open;
             if (!BladeStrike) reach = .95f * Mathf.Clamp(radiusScale, 1, 1.14f);
             if (airborne)
             {
                 // Home in on the target's height; with nobody there, a flying kick stays level and a dive slam drops.
-                vertical = rushFound ? vertical + (Style == RigDashStyle.Kick ? .55f : Style == RigDashStyle.Slam ? .25f : .35f)
-                    : Style == RigDashStyle.Slam ? -3.2f : 0f;
+                vertical = rushFound ? vertical + (Style == RigDashStyle.Kick || Style == RigDashStyle.FrontKick || Style == RigDashStyle.Knee ? .55f : Style == RigDashStyle.Slam ? .25f : .35f)
+                    : Style == RigDashStyle.Slam || Style == RigDashStyle.AxeKick ? -3.2f : 0f;
             }
         }
         Travel = max;
@@ -388,6 +580,13 @@ public sealed class RigMelee
         planar = default;
         StepVertical = 0f;
         Homing = false;
+        if (Dueling)
+        {
+            planar = boutPlanar;
+            Homing = boutHover;
+            StepVertical = boutVertical;
+            return true;
+        }
         if (dt <= 0 || !Active || (!pending && Elapsed > Contact + .10f) || motor && motor.InCover) return false;
         float t = Mathf.Clamp01(Elapsed / Contact);
         // Constant entry speed, then a linear brake across the final 30 percent.
@@ -418,6 +617,17 @@ public sealed class RigMelee
         if (!Active) return;
         var owner = player.GetComponent<Combatant>();
         if (!owner || !owner.Alive) { Cancel(); return; }
+        if (bout)
+        {
+            // A clash-bout blow: it is blocked, so it only reports the moment of contact.
+            if (pending && Elapsed >= Contact)
+            {
+                pending = false;
+                boutContact = true;
+                boutPoint = pose ? pose.StrikePoint : owner.AimPoint.position + Heading * .8f;
+            }
+            return;
+        }
         bool blade = BladeStrike;
         if (blade && (!player.Blade || !player.Blade.Ready)) { Cancel(); return; }
         Vector3 tip = blade ? player.Blade.Tip : pose ? pose.StrikePoint : owner.AimPoint.position + Heading * .65f;
